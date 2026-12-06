@@ -1,0 +1,2 @@
+# Build tooling, not game content. Kept out of Godot's resource scan so the
+# export never packs the release scripts or the player README template.

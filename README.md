@@ -6,7 +6,8 @@ A two-body spring platformer about falling down a shaft and breaking through it.
 
 ![Godot](https://img.shields.io/badge/Godot-4.4%2B-478cbf?style=for-the-badge&logo=godotengine&logoColor=white)
 ![GDScript](https://img.shields.io/badge/GDScript-100%25-355570?style=for-the-badge)
-![Status](https://img.shields.io/badge/status-playable%20prototype-7ef2ce?style=for-the-badge)
+![Release](https://img.shields.io/badge/release-v1.0.0-7ef2ce?style=for-the-badge)
+![Status](https://img.shields.io/badge/status-playable%20prototype-ffb476?style=for-the-badge)
 
 </div>
 
@@ -30,11 +31,60 @@ The goal is to descend a five-room shaft. Each room is sealed by orange **cracke
 | `1` – `5` | Jump to a room for practice |
 | `P` | Pause |
 
-The rig stands 1.5 grid cells tall and crouches to 1 cell, so a one-cell gap can be squeezed through by charging while you walk.
+The rig stands 1.5 grid cells tall and crouches to 1 cell, so a one-cell gap can be squeezed through by charging while you walk. The window auto-pauses whenever it loses focus.
 
-## Quick Start
+## Play the release
 
-You need **Godot 4.4 or newer** (developed and tested on 4.7.2, no other dependencies, no plugins).
+The release build is **one self-contained executable** — the whole game (scripts, scenes, tile atlas) is embedded inside it, so there is nothing to install and no `Godot` needed on the target machine.
+
+1. Take `build/COILFALL-1.0.0-win64.zip` (or the folder of the same name next to it).
+2. Unzip it anywhere — Desktop, a USB stick, another PC.
+3. Double-click **`COILFALL.exe`**.
+
+| | |
+|---|---|
+| Size | ~104 MB exe, ~36 MB zipped |
+| Requirements | Windows 10 / 11, 64-bit, GPU with OpenGL 3.3 (~anything from 2010 on) |
+| Installer / registry / save files | none — delete the folder to remove it |
+| Integrity | `SHA256SUMS.txt` ships next to the exe |
+
+The exe also carries its own icon, product name and version, so it looks right in Explorer, the taskbar and the Start menu shortcut you might make for it.
+
+## Building a release
+
+Requires **Godot 4.4 or newer** and, one time, the **export templates** for that exact engine version. In the editor: *Editor → Manage Export Templates → Download and Install*. This checkout was built with `4.7.2.stable`; the templates live in `%APPDATA%\Godot\export_templates\<version>\` (or `<godot>\editor_data\export_templates\<version>\` for a portable install).
+
+```powershell
+# Windows: exe + README.txt + SHA256SUMS.txt + zip, all under build/
+powershell -ExecutionPolicy Bypass -File tools/build_release.ps1
+
+# explicit engine, or re-export without a second asset import
+powershell -ExecutionPolicy Bypass -File tools/build_release.ps1 -Godot "C:\Godot\godot.exe" -SkipImport
+```
+
+The script locates Godot, checks the templates *before* doing any work, reads the version from `project.godot`, exports through the `Windows Desktop` preset in `export_presets.cfg`, and writes the player-facing `README.txt` from `tools/release_readme.txt`.
+
+Every export setting that matters lives in `export_presets.cfg`:
+
+| Setting | Value | Why |
+|---|---|---|
+| `binary_format/embed_pck` | `true` | one file instead of exe + `.pck` |
+| `binary_format/architecture` | `x86_64` | the common Windows target |
+| `application/icon` | `res://icon.ico` | icon baked into the exe |
+| `application/modify_resources` | `true` | lets Godot patch version info and icon |
+| `debug/export_console_wrapper` | `0` | no stray `.console.exe` in the release |
+
+Bump `config/version` in `project.godot` and the artifact name follows automatically. Want Linux or Web too? Add a preset for it in the editor, then pass its name to Godot's `--export-release`; the script's structure stays the same.
+
+### Regenerating the icon
+
+`icon.png` (window/taskbar) and `icon.ico` (multi-size, embedded in the exe) are drawn from code in the game's palette — no design tool involved:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/make_icon.ps1
+```
+
+## Running from source
 
 **Windows — just double-click `试玩.cmd`.** It finds Godot on `PATH` or in a common install folder, imports the assets if this is a fresh copy, and launches the project. Extra arguments are forwarded to the engine.
 
@@ -58,11 +108,22 @@ Fall_Game/
 ├── docs/
 │   ├── .gdignore       # keeps the README screenshot out of the asset pipeline
 │   └── screenshot.png
+├── tools/
+│   ├── .gdignore       # build tooling is not a game asset
+│   ├── build_release.ps1   # one-command shippable build
+│   ├── make_icon.ps1       # draws icon.png / icon.ico
+│   └── release_readme.txt  # player-facing README text for the zip
+├── build/              # generated releases, gitignored
+│   ├── .gdignore       # stops build artifacts being packed into the game
+│   └── COILFALL-1.0.0-win64{,.zip}
 ├── .gitattributes
 ├── .gitignore
 ├── README.md
+├── export_presets.cfg  # Windows Desktop preset: single-file exe, custom icon
+├── icon.png            # window icon, generated by tools/make_icon.ps1
+├── icon.ico            # 7 sizes, embedded into the exe at export time
 ├── 试玩.cmd            # Windows launcher: finds Godot, imports once, runs
-├── project.godot       # entry point: res://main.tscn, 1140x720
+├── project.godot       # entry point: res://main.tscn, 1140x720, v1.0.0
 ├── main.tscn           # root scene: Coilfall + ShaftMap
 ├── shaft_map.tscn      # the level: five TileMapLayers of room data
 ├── shaft_tiles.png     # 4-tile atlas (solid / shelf / gate / dock)
@@ -92,9 +153,11 @@ Fall_Game/
 
 ## Notes
 
-- The interface text is Chinese; the HUD uses `Microsoft YaHei` with `PingFang SC` and `Noto Sans CJK SC` fallbacks, and a monospace face for numbers.
+- The interface text is Chinese; the HUD uses `Microsoft YaHei` with `PingFang SC` and `Noto Sans CJK SC` fallbacks, and a monospace face for numbers. These are system fonts, so no font files are shipped.
 - `.godot/` is intentionally ignored — it caches absolute paths and imported assets per machine and is rebuilt on first open.
+- `build/` is ignored too, but its `.gdignore` is committed: without it Godot would treat previous release artifacts as project resources and pack them back into the next build.
 - This is a prototype: `project.godot` targets the `gl_compatibility` renderer so it runs on almost any GPU.
+- Release builds are not code-signed, so Windows SmartScreen will show "unknown publisher" on first run — expected for a jam prototype. Signing needs a paid certificate and the `codesign/*` keys already present in `export_presets.cfg`.
 
 ## License
 

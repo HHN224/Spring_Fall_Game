@@ -30,3 +30,5 @@
 *.ctex     binary
 *.res      binary
 *.pck      binary
+*.ico      binary
+*.exe      binary

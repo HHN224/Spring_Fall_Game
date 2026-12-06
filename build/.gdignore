@@ -1,0 +1,3 @@
+# Keep Godot's filesystem scanner out of the release output.
+# Export artifacts are generated, never imported, and must not be packed back
+# into the game: without this file build/*.png would become a project resource.

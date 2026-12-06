@@ -3,8 +3,10 @@
 # committed -- it is also where Godot stores absolute paths from *your* machine.
 .godot/
 
-# Export output.
-/build/
+# Export output. The directory itself stays tracked because its .gdignore is
+# what stops Godot from packing previous build artifacts back into the game.
+/build/*
+!/build/.gdignore
 /export/
 *.pck
 *.zip
