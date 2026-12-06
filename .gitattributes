@@ -1,0 +1,32 @@
+# Normalise line endings in the repository, check out native ones.
+* text=auto
+
+# Source and scene files: Git-friendly LF in the repo, platform-native on disk.
+*.gd       text
+*.tscn     text
+*.tres     text
+*.godot    text
+*.cfg      text
+*.import   text
+*.md       text
+*.json     text
+
+# Batch files must keep CRLF or cmd.exe mis-parses them.
+*.cmd      text eol=crlf
+*.bat      text eol=crlf
+*.sh       text eol=lf
+
+# Binary assets: never touch these.
+*.png      binary
+*.jpg      binary
+*.jpeg     binary
+*.webp     binary
+*.svg      text
+*.wav      binary
+*.ogg      binary
+*.mp3      binary
+*.ttf      binary
+*.otf      binary
+*.ctex     binary
+*.res      binary
+*.pck      binary

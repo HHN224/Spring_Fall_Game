@@ -1,0 +1,21 @@
+# Godot 4 editor cache, imported textures and per-machine settings.
+# Everything in here is regenerated on first open or run, so it must not be
+# committed -- it is also where Godot stores absolute paths from *your* machine.
+.godot/
+
+# Export output.
+/build/
+/export/
+*.pck
+*.zip
+
+# Android build artifacts.
+/android/
+
+# OS / editor noise.
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+.vscode/
+.idea/
