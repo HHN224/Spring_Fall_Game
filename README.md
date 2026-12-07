@@ -30,6 +30,7 @@ The goal is to descend a five-room shaft. Each room is sealed by orange **cracke
 | `Shift` + `R` | Restart the whole shaft |
 | `1` – `5` | Jump to a room for practice |
 | `P` | Pause |
+| `L` | Switch between the shaft and the component lab |
 
 The rig stands 1.5 grid cells tall and crouches to 1 cell, so a one-cell gap can be squeezed through by charging while you walk. The window auto-pauses whenever it loses focus.
 
@@ -49,6 +50,33 @@ The release build is **one self-contained executable** — the whole game (scrip
 | Integrity | `SHA256SUMS.txt` ships next to the exe |
 
 The exe also carries its own icon, product name and version, so it looks right in Explorer, the taskbar and the Start menu shortcut you might make for it.
+
+## Map components (jam build)
+
+The jam build adds twelve reusable pieces of level furniture on top of the shaft:
+sticky panels, trampolines, one-way platforms, membranes, fully solid blocks,
+breakable plates, impact pressure plates, pushable crates, ice, conveyor belts,
+damping volumes and pistons. They live in `components/`, snap to the same 64 px
+grid as the tile rooms, and can be dragged into any map from
+`components/prefabs/`. A pressure plate can drive pistons, belts and breakables
+by sharing an activation channel name.
+
+Play them one by one in the lab:
+
+```bash
+godot --path . lab/lab.tscn        # or press L in the shaft
+```
+
+![The thirteen component stations](docs/lab.png)
+
+Every station has a caption, the HUD lists all thirteen, and `TAB` cycles.
+Full parameter reference, wiring rules and the known limitations are in
+**[docs/COMPONENTS.md](docs/COMPONENTS.md)**.
+
+```bash
+godot --headless --path . --script tools/component_test.gd   # 52 behaviour checks
+godot --headless --path . --script tools/build_lab_map.gd    # rebuild the lab map
+```
 
 ## Building a release
 
@@ -112,6 +140,9 @@ Fall_Game/
 │   ├── .gdignore       # build tooling is not a game asset
 │   ├── build_release.ps1   # one-command shippable build
 │   ├── make_icon.ps1       # draws icon.png / icon.ico
+│   ├── build_lab_map.gd    # regenerates lab/lab_map.tscn
+│   ├── component_test.gd   # headless behaviour tests for every component
+│   ├── lab_tour.tscn/.gd   # screenshot driver, walks all 13 stations
 │   └── release_readme.txt  # player-facing README text for the zip
 ├── build/              # generated releases, gitignored
 │   ├── .gdignore       # stops build artifacts being packed into the game
@@ -131,7 +162,18 @@ Fall_Game/
 ├── coil_rig.gd         # the two-body spring rig and its solver
 ├── coil_hud.gd         # HUD, telemetry and objective panel (immediate mode)
 ├── shaft_art.gd        # procedural shaft, platforms, gates and character art
-└── shaft_room.gd       # @tool room metadata; draws room bounds in the editor
+├── shaft_room.gd       # @tool room metadata; draws room bounds in the editor
+├── components/         # jam map components (see docs/COMPONENTS.md)
+│   ├── map_component.gd    # @tool base: grid snap, drawing, collision hooks
+│   ├── *.gd                # sticky, trampoline, one-way, membrane, solid,
+│   │                       # breakable, plate, crate, ice, belt, medium, piston
+│   └── prefabs/*.tscn      # drag-and-drop scenes for the editor
+├── lab/
+│   ├── lab.tscn        # component test map (13 stations)
+│   ├── lab.gd          # station switching, inherits coil_demo.gd
+│   ├── lab_hud.gd      # station index + live telemetry
+│   └── lab_map.tscn    # generated: 13 rooms of components
+└── docs/COMPONENTS.md  # component manual: parameters, wiring, limitations
 ```
 
 ### How the pieces fit

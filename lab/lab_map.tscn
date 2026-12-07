@@ -1,0 +1,461 @@
+[gd_scene format=4]
+
+[ext_resource type="Texture2D" path="res://shaft_tiles.png" id="1_6rc2g"]
+[ext_resource type="Script" path="res://components/sticky_platform.gd" id="2_fkimy"]
+[ext_resource type="Script" path="res://components/solid_block.gd" id="3_jd5l2"]
+[ext_resource type="Script" path="res://components/trampoline.gd" id="4_4f6d2"]
+[ext_resource type="Script" path="res://components/breakable_platform.gd" id="5_morrf"]
+[ext_resource type="Script" path="res://components/one_way_platform.gd" id="6_lmltn"]
+[ext_resource type="Script" path="res://components/membrane.gd" id="7_uh31i"]
+[ext_resource type="Script" path="res://components/goal_pad.gd" id="8_cbuu3"]
+[ext_resource type="Script" path="res://components/impact_plate.gd" id="9_4qiav"]
+[ext_resource type="Script" path="res://components/piston.gd" id="10_8t2yp"]
+[ext_resource type="Script" path="res://components/pushable_block.gd" id="11_f8ah8"]
+[ext_resource type="Script" path="res://components/ice_floor.gd" id="12_opn2l"]
+[ext_resource type="Script" path="res://components/conveyor.gd" id="13_vplu2"]
+[ext_resource type="Script" path="res://components/damping_medium.gd" id="14_4gcfc"]
+[ext_resource type="Script" path="res://shaft_room.gd" id="15_hsotr"]
+
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_dj2d0"]
+texture = ExtResource("1_6rc2g")
+texture_region_size = Vector2i(64, 64)
+0:0/0 = 0
+1:0/0 = 0
+2:0/0 = 0
+3:0/0 = 0
+
+[sub_resource type="TileSet" id="TileSet_uw2qq"]
+tile_size = Vector2i(64, 64)
+sources/0 = SubResource("TileSetAtlasSource_dj2d0")
+
+[node name="LabMap" type="Node2D" unique_id=2088684014]
+
+[node name="Walls" type="TileMapLayer" parent="." unique_id=1517841455]
+texture_filter = 1
+tile_set = SubResource("TileSet_uw2qq")
+
+[node name="Components" type="Node2D" parent="." unique_id=180142041]
+
+[node name="StickyPlatform01" type="Node2D" parent="Components" unique_id=1490641810]
+position = Vector2(128, 64)
+script = ExtResource("2_fkimy")
+cells = Vector2i(6, 1)
+label = "粘性"
+
+[node name="StickyPlatform02" type="Node2D" parent="Components" unique_id=1484351938]
+position = Vector2(640, 192)
+script = ExtResource("2_fkimy")
+cells = Vector2i(1, 3)
+label = "粘性"
+
+[node name="SolidBlock03" type="Node2D" parent="Components" unique_id=599829510]
+position = Vector2(320, 256)
+script = ExtResource("3_jd5l2")
+cells = Vector2i(3, 1)
+label = "实体"
+
+[node name="Trampoline04" type="Node2D" parent="Components" unique_id=1560890808]
+position = Vector2(832, 384)
+script = ExtResource("4_4f6d2")
+cells = Vector2i(4, 1)
+label = "蹦床"
+
+[node name="BreakablePlatform05" type="Node2D" parent="Components" unique_id=1798605292]
+position = Vector2(832, 128)
+script = ExtResource("5_morrf")
+threshold = 170.0
+face = 1
+cells = Vector2i(4, 1)
+label = "裂纹板"
+
+[node name="SolidBlock06" type="Node2D" parent="Components" unique_id=2060418938]
+position = Vector2(1216, 256)
+script = ExtResource("3_jd5l2")
+cells = Vector2i(4, 1)
+label = "实体"
+
+[node name="OneWayPlatform07" type="Node2D" parent="Components" unique_id=366442796]
+position = Vector2(1664, 320)
+script = ExtResource("6_lmltn")
+cells = Vector2i(5, 1)
+label = "单向"
+
+[node name="OneWayPlatform08" type="Node2D" parent="Components" unique_id=1374030280]
+position = Vector2(1856, 192)
+script = ExtResource("6_lmltn")
+cells = Vector2i(5, 1)
+label = "单向"
+
+[node name="Membrane09" type="Node2D" parent="Components" unique_id=1087594796]
+position = Vector2(320, 704)
+script = ExtResource("7_uh31i")
+cells = Vector2i(1, 2)
+label = "半透膜"
+
+[node name="GoalPad10" type="Node2D" parent="Components" unique_id=1836333977]
+position = Vector2(576, 832)
+script = ExtResource("8_cbuu3")
+label = "目标"
+
+[node name="SolidBlock11" type="Node2D" parent="Components" unique_id=1992098384]
+position = Vector2(960, 640)
+script = ExtResource("3_jd5l2")
+cells = Vector2i(5, 1)
+label = "实体"
+
+[node name="GoalPad12" type="Node2D" parent="Components" unique_id=1098842539]
+position = Vector2(1344, 832)
+script = ExtResource("8_cbuu3")
+label = "目标"
+
+[node name="SolidBlock13" type="Node2D" parent="Components" unique_id=1386936055]
+position = Vector2(1600, 512)
+script = ExtResource("3_jd5l2")
+cells = Vector2i(10, 1)
+label = "实体"
+
+[node name="BreakablePlatform14" type="Node2D" parent="Components" unique_id=1729388084]
+position = Vector2(1600, 704)
+script = ExtResource("5_morrf")
+threshold = 120.0
+cells = Vector2i(3, 1)
+label = "裂纹板"
+
+[node name="BreakablePlatform15" type="Node2D" parent="Components" unique_id=246202713]
+position = Vector2(1856, 704)
+script = ExtResource("5_morrf")
+threshold = 250.0
+cells = Vector2i(3, 1)
+label = "裂纹板"
+
+[node name="BreakablePlatform16" type="Node2D" parent="Components" unique_id=1437721604]
+position = Vector2(2112, 704)
+script = ExtResource("5_morrf")
+threshold = 420.0
+cells = Vector2i(3, 1)
+label = "裂纹板"
+
+[node name="BreakablePlatform17" type="Node2D" parent="Components" unique_id=176459298]
+position = Vector2(2176, 576)
+script = ExtResource("5_morrf")
+threshold = 260.0
+face = 2
+cells = Vector2i(1, 2)
+label = "裂纹板"
+
+[node name="ImpactPlate18" type="Node2D" parent="Components" unique_id=1341574714]
+position = Vector2(192, 1280)
+script = ExtResource("9_4qiav")
+threshold = 170.0
+channel = "a"
+label = "压力板"
+
+[node name="Piston19" type="Node2D" parent="Components" unique_id=1152459848]
+position = Vector2(512, 1280)
+script = ExtResource("10_8t2yp")
+mode = 1
+channel = "a"
+label = "活塞"
+
+[node name="BreakablePlatform20" type="Node2D" parent="Components" unique_id=52240090]
+position = Vector2(384, 960)
+script = ExtResource("5_morrf")
+threshold = 300.0
+cells = Vector2i(4, 1)
+channel = "a"
+label = "裂纹板"
+
+[node name="PushableBlock21" type="Node2D" parent="Components" unique_id=1270909068]
+position = Vector2(896, 1216)
+script = ExtResource("11_f8ah8")
+cells = Vector2i(1, 1)
+label = "物块"
+
+[node name="SolidBlock22" type="Node2D" parent="Components" unique_id=264716345]
+position = Vector2(960, 1152)
+script = ExtResource("3_jd5l2")
+cells = Vector2i(3, 1)
+label = "实体"
+
+[node name="PushableBlock23" type="Node2D" parent="Components" unique_id=919179210]
+position = Vector2(1024, 1088)
+script = ExtResource("11_f8ah8")
+mass = 1.4
+cells = Vector2i(1, 1)
+label = "物块"
+
+[node name="BreakablePlatform24" type="Node2D" parent="Components" unique_id=1642105942]
+position = Vector2(1152, 1216)
+script = ExtResource("5_morrf")
+threshold = 150.0
+cells = Vector2i(3, 1)
+label = "裂纹板"
+
+[node name="IceFloor25" type="Node2D" parent="Components" unique_id=2001993148]
+position = Vector2(1600, 1280)
+script = ExtResource("12_opn2l")
+cells = Vector2i(9, 1)
+label = "冰面"
+
+[node name="SolidBlock26" type="Node2D" parent="Components" unique_id=1287175471]
+position = Vector2(2176, 1152)
+script = ExtResource("3_jd5l2")
+cells = Vector2i(1, 2)
+label = "实体"
+
+[node name="PushableBlock27" type="Node2D" parent="Components" unique_id=1036146309]
+position = Vector2(1728, 1216)
+script = ExtResource("11_f8ah8")
+mass = 0.8
+cells = Vector2i(1, 1)
+label = "物块"
+
+[node name="Conveyor28" type="Node2D" parent="Components" unique_id=1418745577]
+position = Vector2(64, 1728)
+script = ExtResource("13_vplu2")
+speed = 210.0
+cells = Vector2i(4, 1)
+label = "传送带"
+
+[node name="Conveyor29" type="Node2D" parent="Components" unique_id=516920245]
+position = Vector2(448, 1728)
+script = ExtResource("13_vplu2")
+direction = 0
+speed = 210.0
+cells = Vector2i(4, 1)
+label = "传送带"
+
+[node name="PushableBlock30" type="Node2D" parent="Components" unique_id=1878901857]
+position = Vector2(128, 1664)
+script = ExtResource("11_f8ah8")
+cells = Vector2i(1, 1)
+label = "物块"
+
+[node name="SolidBlock31" type="Node2D" parent="Components" unique_id=974889788]
+position = Vector2(832, 1408)
+script = ExtResource("3_jd5l2")
+cells = Vector2i(3, 1)
+label = "实体"
+
+[node name="DampingMedium32" type="Node2D" parent="Components" unique_id=730511049]
+position = Vector2(896, 1472)
+script = ExtResource("14_4gcfc")
+drag = 3.4
+cells = Vector2i(7, 5)
+label = "缓冲介质"
+
+[node name="Piston33" type="Node2D" parent="Components" unique_id=96201039]
+position = Vector2(1664, 1728)
+script = ExtResource("10_8t2yp")
+period = 2.2
+label = "活塞"
+
+[node name="Piston34" type="Node2D" parent="Components" unique_id=724748982]
+position = Vector2(1984, 1344)
+script = ExtResource("10_8t2yp")
+axis = 1
+period = 2.2
+phase = 0.5
+label = "活塞"
+
+[node name="StickyPlatform35" type="Node2D" parent="Components" unique_id=986572198]
+position = Vector2(128, 1792)
+script = ExtResource("2_fkimy")
+cells = Vector2i(4, 1)
+label = "粘性"
+
+[node name="Conveyor36" type="Node2D" parent="Components" unique_id=443029020]
+position = Vector2(64, 2176)
+script = ExtResource("13_vplu2")
+speed = 240.0
+cells = Vector2i(4, 1)
+label = "传送带"
+
+[node name="PushableBlock37" type="Node2D" parent="Components" unique_id=1289564032]
+position = Vector2(128, 2112)
+script = ExtResource("11_f8ah8")
+mass = 1.2
+cells = Vector2i(1, 1)
+label = "物块"
+
+[node name="ImpactPlate38" type="Node2D" parent="Components" unique_id=1698776823]
+position = Vector2(448, 2176)
+script = ExtResource("9_4qiav")
+threshold = 120.0
+channel = "c"
+label = "压力板"
+
+[node name="BreakablePlatform39" type="Node2D" parent="Components" unique_id=376399975]
+position = Vector2(384, 1856)
+script = ExtResource("5_morrf")
+threshold = 300.0
+cells = Vector2i(4, 1)
+channel = "c"
+label = "裂纹板"
+
+[node name="Piston40" type="Node2D" parent="Components" unique_id=279849484]
+position = Vector2(640, 2176)
+script = ExtResource("10_8t2yp")
+mode = 1
+channel = "c"
+label = "活塞"
+
+[node name="Station01" type="TileMapLayer" parent="." unique_id=379748057]
+texture_filter = 1
+tile_map_data = PackedByteArray("AAAAAAYAAAAAAAAAAAABAAYAAAAAAAAAAAACAAYAAAAAAAAAAAADAAYAAAAAAAAAAAAEAAYAAAAAAAAAAAAFAAYAAAAAAAAAAAAGAAYAAAAAAAAAAAAHAAYAAAAAAAAAAAAIAAYAAAAAAAAAAAAJAAYAAAAAAAAAAAAKAAYAAAAAAAAAAAALAAYAAAAAAAAAAAAAAAAAAAAAAAAAAAALAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAALAAEAAAAAAAAAAAAAAAIAAAAAAAAAAAALAAIAAAAAAAAAAAAAAAMAAAAAAAAAAAALAAMAAAAAAAAAAAAAAAQAAAAAAAAAAAALAAQAAAAAAAAAAAAAAAUAAAAAAAAAAAALAAUAAAAAAAAAAAA=")
+tile_set = SubResource("TileSet_uw2qq")
+script = ExtResource("15_hsotr")
+checkpoint_cell = Vector2i(2, 6)
+title = "粘性平台"
+hint = "头部或脚部碰到琥珀色胶板会被粘住。
+按住 S 蓄力，松开把另一端甩出去；
+C 回收，或朝反方向按 A/D 从墙上揭下来。"
+
+[node name="Station02" type="TileMapLayer" parent="." unique_id=156323280]
+texture_filter = 1
+tile_map_data = PackedByteArray("AAAMAAYAAAAAAAAAAAANAAYAAAAAAAAAAAAOAAYAAAAAAAAAAAAPAAYAAAAAAAAAAAAQAAYAAAAAAAAAAAARAAYAAAAAAAAAAAASAAYAAAAAAAAAAAATAAYAAAAAAAAAAAAUAAYAAAAAAAAAAAAVAAYAAAAAAAAAAAAWAAYAAAAAAAAAAAAXAAYAAAAAAAAAAAAMAAAAAAAAAAAAAAAXAAAAAAAAAAAAAAAMAAEAAAAAAAAAAAAXAAEAAAAAAAAAAAAMAAIAAAAAAAAAAAAXAAIAAAAAAAAAAAAMAAMAAAAAAAAAAAAXAAMAAAAAAAAAAAAMAAQAAAAAAAAAAAAXAAQAAAAAAAAAAAAMAAUAAAAAAAAAAAAXAAUAAAAAAAAAAAA=")
+tile_set = SubResource("TileSet_uw2qq")
+script = ExtResource("15_hsotr")
+room_cells = Rect2i(12, 0, 12, 7)
+camera_cell = Vector2i(12, 0)
+checkpoint_cell = Vector2i(13, 6)
+title = "蹦床"
+hint = "落在苔绿色垫面上会按冲击速度反弹。
+跳上去顶碎上方那块单向裂纹板。"
+
+[node name="Station03" type="TileMapLayer" parent="." unique_id=1332650364]
+texture_filter = 1
+tile_map_data = PackedByteArray("AAAYAAYAAAAAAAAAAAAZAAYAAAAAAAAAAAAaAAYAAAAAAAAAAAAbAAYAAAAAAAAAAAAcAAYAAAAAAAAAAAAdAAYAAAAAAAAAAAAeAAYAAAAAAAAAAAAfAAYAAAAAAAAAAAAgAAYAAAAAAAAAAAAhAAYAAAAAAAAAAAAiAAYAAAAAAAAAAAAjAAYAAAAAAAAAAAAYAAAAAAAAAAAAAAAjAAAAAAAAAAAAAAAYAAEAAAAAAAAAAAAjAAEAAAAAAAAAAAAYAAIAAAAAAAAAAAAjAAIAAAAAAAAAAAAYAAMAAAAAAAAAAAAjAAMAAAAAAAAAAAAYAAQAAAAAAAAAAAAjAAQAAAAAAAAAAAAYAAUAAAAAAAAAAAAjAAUAAAAAAAAAAAA=")
+tile_set = SubResource("TileSet_uw2qq")
+script = ExtResource("15_hsotr")
+room_cells = Rect2i(24, 0, 12, 7)
+camera_cell = Vector2i(24, 0)
+checkpoint_cell = Vector2i(25, 6)
+title = "单向平台"
+hint = "从下往上可以直接穿过，
+从上面则会站住。"
+
+[node name="Station04" type="TileMapLayer" parent="." unique_id=585875335]
+texture_filter = 1
+tile_map_data = PackedByteArray("AAAAAA0AAAAAAAAAAAABAA0AAAAAAAAAAAACAA0AAAAAAAAAAAADAA0AAAAAAAAAAAAEAA0AAAAAAAAAAAAFAA0AAAAAAAAAAAAGAA0AAAAAAAAAAAAHAA0AAAAAAAAAAAAIAA0AAAAAAAAAAAAJAA0AAAAAAAAAAAAKAA0AAAAAAAAAAAALAA0AAAAAAAAAAAAAAAcAAAAAAAAAAAALAAcAAAAAAAAAAAAAAAgAAAAAAAAAAAALAAgAAAAAAAAAAAAAAAkAAAAAAAAAAAALAAkAAAAAAAAAAAAAAAoAAAAAAAAAAAALAAoAAAAAAAAAAAAAAAsAAAAAAAAAAAALAAsAAAAAAAAAAAAAAAwAAAAAAAAAAAALAAwAAAAAAAAAAAA=")
+tile_set = SubResource("TileSet_uw2qq")
+script = ExtResource("15_hsotr")
+room_cells = Rect2i(0, 7, 12, 7)
+camera_cell = Vector2i(0, 7)
+checkpoint_cell = Vector2i(1, 13)
+title = "半透膜"
+hint = "膜只挡身体、放行弹簧。
+把头顶过墙顶，按住 C 把脚收过去，
+再落到右边的目标台。"
+
+[node name="Station05" type="TileMapLayer" parent="." unique_id=1990250608]
+texture_filter = 1
+tile_map_data = PackedByteArray("AAAMAA0AAAAAAAAAAAANAA0AAAAAAAAAAAAOAA0AAAAAAAAAAAAPAA0AAAAAAAAAAAAQAA0AAAAAAAAAAAARAA0AAAAAAAAAAAASAA0AAAAAAAAAAAATAA0AAAAAAAAAAAAUAA0AAAAAAAAAAAAVAA0AAAAAAAAAAAAWAA0AAAAAAAAAAAAXAA0AAAAAAAAAAAAMAAcAAAAAAAAAAAAXAAcAAAAAAAAAAAAMAAgAAAAAAAAAAAAXAAgAAAAAAAAAAAAMAAkAAAAAAAAAAAAXAAkAAAAAAAAAAAAMAAoAAAAAAAAAAAAXAAoAAAAAAAAAAAAMAAsAAAAAAAAAAAAXAAsAAAAAAAAAAAAMAAwAAAAAAAAAAAAXAAwAAAAAAAAAAAA=")
+tile_set = SubResource("TileSet_uw2qq")
+script = ExtResource("15_hsotr")
+room_cells = Rect2i(12, 7, 12, 7)
+camera_cell = Vector2i(12, 7)
+checkpoint_cell = Vector2i(13, 13)
+title = "实体平台"
+hint = "实体连弹簧一起挡：想翻上去，
+线圈会变红并把你卡在墙边。
+从下面走过去，目标台在右边。"
+
+[node name="Station06" type="TileMapLayer" parent="." unique_id=2120692133]
+texture_filter = 1
+tile_map_data = PackedByteArray("AAAYAA0AAAAAAAAAAAAZAA0AAAAAAAAAAAAaAA0AAAAAAAAAAAAbAA0AAAAAAAAAAAAcAA0AAAAAAAAAAAAdAA0AAAAAAAAAAAAeAA0AAAAAAAAAAAAfAA0AAAAAAAAAAAAgAA0AAAAAAAAAAAAhAA0AAAAAAAAAAAAiAA0AAAAAAAAAAAAjAA0AAAAAAAAAAAAYAAcAAAAAAAAAAAAjAAcAAAAAAAAAAAAYAAgAAAAAAAAAAAAjAAgAAAAAAAAAAAAYAAkAAAAAAAAAAAAjAAkAAAAAAAAAAAAYAAoAAAAAAAAAAAAjAAoAAAAAAAAAAAAYAAsAAAAAAAAAAAAjAAsAAAAAAAAAAAAYAAwAAAAAAAAAAAAjAAwAAAAAAAAAAAA=")
+tile_set = SubResource("TileSet_uw2qq")
+script = ExtResource("15_hsotr")
+room_cells = Rect2i(24, 7, 12, 7)
+camera_cell = Vector2i(24, 7)
+checkpoint_cell = Vector2i(26, 8)
+title = "可破碎"
+hint = "三块阈值不同：120 / 250 / 420。
+自由落体 3 格约 272 能量，
+420 那块要蓄力砸下去。右边竖板从侧面撞。"
+
+[node name="Station07" type="TileMapLayer" parent="." unique_id=2050220358]
+texture_filter = 1
+tile_map_data = PackedByteArray("AAAAABQAAAAAAAAAAAABABQAAAAAAAAAAAACABQAAAAAAAAAAAADABQAAAAAAAAAAAAEABQAAAAAAAAAAAAFABQAAAAAAAAAAAAGABQAAAAAAAAAAAAHABQAAAAAAAAAAAAIABQAAAAAAAAAAAAJABQAAAAAAAAAAAAKABQAAAAAAAAAAAALABQAAAAAAAAAAAAAAA4AAAAAAAAAAAALAA4AAAAAAAAAAAAAAA8AAAAAAAAAAAALAA8AAAAAAAAAAAAAABAAAAAAAAAAAAALABAAAAAAAAAAAAAAABEAAAAAAAAAAAALABEAAAAAAAAAAAAAABIAAAAAAAAAAAALABIAAAAAAAAAAAAAABMAAAAAAAAAAAALABMAAAAAAAAAAAA=")
+tile_set = SubResource("TileSet_uw2qq")
+script = ExtResource("15_hsotr")
+room_cells = Rect2i(0, 14, 12, 7)
+camera_cell = Vector2i(0, 14)
+checkpoint_cell = Vector2i(1, 20)
+title = "冲击压力板"
+hint = "踩上圆盘并给出足够冲击，
+就会点亮通道 a。
+活塞弹出、天花板板碎裂。"
+
+[node name="Station08" type="TileMapLayer" parent="." unique_id=532975256]
+texture_filter = 1
+tile_map_data = PackedByteArray("AAAMABQAAAAAAAAAAAANABQAAAAAAAAAAAAOABQAAAAAAAAAAAAPABQAAAAAAAAAAAAQABQAAAAAAAAAAAARABQAAAAAAAAAAAASABQAAAAAAAAAAAATABQAAAAAAAAAAAAUABQAAAAAAAAAAAAVABQAAAAAAAAAAAAWABQAAAAAAAAAAAAXABQAAAAAAAAAAAAMAA4AAAAAAAAAAAAXAA4AAAAAAAAAAAAMAA8AAAAAAAAAAAAXAA8AAAAAAAAAAAAMABAAAAAAAAAAAAAXABAAAAAAAAAAAAAMABEAAAAAAAAAAAAXABEAAAAAAAAAAAAMABIAAAAAAAAAAAAXABIAAAAAAAAAAAAMABMAAAAAAAAAAAAXABMAAAAAAAAAAAA=")
+tile_set = SubResource("TileSet_uw2qq")
+script = ExtResource("15_hsotr")
+room_cells = Rect2i(12, 14, 12, 7)
+camera_cell = Vector2i(12, 14)
+checkpoint_cell = Vector2i(13, 20)
+title = "可移动物块"
+hint = "推它、用头顶它、站上去。
+把台上的箱子推下来，砸碎下面的板。"
+
+[node name="Station09" type="TileMapLayer" parent="." unique_id=1580414680]
+texture_filter = 1
+tile_map_data = PackedByteArray("AAAYABQAAAAAAAAAAAAZABQAAAAAAAAAAAAaABQAAAAAAAAAAAAbABQAAAAAAAAAAAAcABQAAAAAAAAAAAAdABQAAAAAAAAAAAAeABQAAAAAAAAAAAAfABQAAAAAAAAAAAAgABQAAAAAAAAAAAAhABQAAAAAAAAAAAAiABQAAAAAAAAAAAAjABQAAAAAAAAAAAAYAA4AAAAAAAAAAAAjAA4AAAAAAAAAAAAYAA8AAAAAAAAAAAAjAA8AAAAAAAAAAAAYABAAAAAAAAAAAAAjABAAAAAAAAAAAAAYABEAAAAAAAAAAAAjABEAAAAAAAAAAAAYABIAAAAAAAAAAAAjABIAAAAAAAAAAAAYABMAAAAAAAAAAAAjABMAAAAAAAAAAAA=")
+tile_set = SubResource("TileSet_uw2qq")
+script = ExtResource("15_hsotr")
+room_cells = Rect2i(24, 14, 12, 7)
+camera_cell = Vector2i(24, 14)
+checkpoint_cell = Vector2i(25, 20)
+title = "冰面"
+hint = "摩擦力很低、速度上限更高。
+冲出去以后很难刹车。"
+
+[node name="Station10" type="TileMapLayer" parent="." unique_id=121291285]
+texture_filter = 1
+tile_map_data = PackedByteArray("AAAAABsAAAAAAAAAAAABABsAAAAAAAAAAAACABsAAAAAAAAAAAADABsAAAAAAAAAAAAEABsAAAAAAAAAAAAFABsAAAAAAAAAAAAGABsAAAAAAAAAAAAHABsAAAAAAAAAAAAIABsAAAAAAAAAAAAJABsAAAAAAAAAAAAKABsAAAAAAAAAAAALABsAAAAAAAAAAAAAABUAAAAAAAAAAAALABUAAAAAAAAAAAAAABYAAAAAAAAAAAALABYAAAAAAAAAAAAAABcAAAAAAAAAAAALABcAAAAAAAAAAAAAABgAAAAAAAAAAAALABgAAAAAAAAAAAAAABkAAAAAAAAAAAALABkAAAAAAAAAAAAAABoAAAAAAAAAAAALABoAAAAAAAAAAAA=")
+tile_set = SubResource("TileSet_uw2qq")
+script = ExtResource("15_hsotr")
+room_cells = Rect2i(0, 21, 12, 7)
+camera_cell = Vector2i(0, 21)
+checkpoint_cell = Vector2i(1, 27)
+title = "传送带"
+hint = "站上去会被带走，
+逆着走可以对抗。箱子也会被送走。"
+
+[node name="Station11" type="TileMapLayer" parent="." unique_id=1795950373]
+texture_filter = 1
+tile_map_data = PackedByteArray("AAAMABsAAAAAAAAAAAANABsAAAAAAAAAAAAOABsAAAAAAAAAAAAPABsAAAAAAAAAAAAQABsAAAAAAAAAAAARABsAAAAAAAAAAAASABsAAAAAAAAAAAATABsAAAAAAAAAAAAUABsAAAAAAAAAAAAVABsAAAAAAAAAAAAWABsAAAAAAAAAAAAXABsAAAAAAAAAAAAMABUAAAAAAAAAAAAXABUAAAAAAAAAAAAMABYAAAAAAAAAAAAXABYAAAAAAAAAAAAMABcAAAAAAAAAAAAXABcAAAAAAAAAAAAMABgAAAAAAAAAAAAXABgAAAAAAAAAAAAMABkAAAAAAAAAAAAXABkAAAAAAAAAAAAMABoAAAAAAAAAAAAXABoAAAAAAAAAAAA=")
+tile_set = SubResource("TileSet_uw2qq")
+script = ExtResource("15_hsotr")
+room_cells = Rect2i(12, 21, 12, 7)
+camera_cell = Vector2i(12, 21)
+checkpoint_cell = Vector2i(14, 22)
+title = "缓冲介质"
+hint = "穿过蓝色介质会迅速掉速，
+重力也被削弱，像在水里。"
+
+[node name="Station12" type="TileMapLayer" parent="." unique_id=405516845]
+texture_filter = 1
+tile_map_data = PackedByteArray("AAAYABsAAAAAAAAAAAAZABsAAAAAAAAAAAAaABsAAAAAAAAAAAAbABsAAAAAAAAAAAAcABsAAAAAAAAAAAAdABsAAAAAAAAAAAAeABsAAAAAAAAAAAAfABsAAAAAAAAAAAAgABsAAAAAAAAAAAAhABsAAAAAAAAAAAAiABsAAAAAAAAAAAAjABsAAAAAAAAAAAAYABUAAAAAAAAAAAAjABUAAAAAAAAAAAAYABYAAAAAAAAAAAAjABYAAAAAAAAAAAAYABcAAAAAAAAAAAAjABcAAAAAAAAAAAAYABgAAAAAAAAAAAAjABgAAAAAAAAAAAAYABkAAAAAAAAAAAAjABkAAAAAAAAAAAAYABoAAAAAAAAAAAAjABoAAAAAAAAAAAA=")
+tile_set = SubResource("TileSet_uw2qq")
+script = ExtResource("15_hsotr")
+room_cells = Rect2i(24, 21, 12, 7)
+camera_cell = Vector2i(24, 21)
+checkpoint_cell = Vector2i(25, 27)
+title = "活塞"
+hint = "绿灯亮起时活塞正在伸出。
+被顶起来、被夹住都正常。"
+
+[node name="Station13" type="TileMapLayer" parent="." unique_id=1827446892]
+texture_filter = 1
+tile_map_data = PackedByteArray("AAAAACIAAAAAAAAAAAABACIAAAAAAAAAAAACACIAAAAAAAAAAAADACIAAAAAAAAAAAAEACIAAAAAAAAAAAAFACIAAAAAAAAAAAAGACIAAAAAAAAAAAAHACIAAAAAAAAAAAAIACIAAAAAAAAAAAAJACIAAAAAAAAAAAAKACIAAAAAAAAAAAALACIAAAAAAAAAAAAAABwAAAAAAAAAAAALABwAAAAAAAAAAAAAAB0AAAAAAAAAAAALAB0AAAAAAAAAAAAAAB4AAAAAAAAAAAALAB4AAAAAAAAAAAAAAB8AAAAAAAAAAAALAB8AAAAAAAAAAAAAACAAAAAAAAAAAAALACAAAAAAAAAAAAAAACEAAAAAAAAAAAALACEAAAAAAAAAAAA=")
+tile_set = SubResource("TileSet_uw2qq")
+script = ExtResource("15_hsotr")
+room_cells = Rect2i(0, 28, 12, 7)
+camera_cell = Vector2i(0, 28)
+checkpoint_cell = Vector2i(1, 34)
+title = "组合"
+hint = "传送带把箱子运进压力板 c，
+压力板击碎天花板并弹出活塞。
+顶上的胶板可以挂住观看。"

@@ -97,6 +97,13 @@ func _draw_telemetry() -> void:
 		state = "弹簧释放"
 	elif not rig.foot.grounded:
 		state = "自由落体" if game.free_fall else "腾空"
+	if game.spring_blocked > 0.0:
+		state = "弹簧被实体挡住"
+		hue = Color("ff8a6a")
+	elif rig.head.is_stuck() or rig.foot.is_stuck():
+		state = "粘附 · S 蓄力 / C 回收 / 反向移动脱离"
+	elif rig.foot.surface != "":
+		state += " · " + game.surface_title(rig.foot.surface)
 	_text(Vector2(860, 409), state, 14, hue)
 	if game.impact_time > 0.0:
 		var result := "击穿" if game.impact_broke else ("冲击不足" if game.impact_gate >= 0 else "落地")
@@ -123,6 +130,7 @@ func _draw_footer() -> void:
 	_text(Vector2(157, 692), "SHIFT + R  从头重开", 15, MUTED)
 	_text(Vector2(384, 692), "1–4  选层练习", 15, MUTED)
 	_text(Vector2(537, 692), "P  暂停", 15, MUTED)
+	_text(Vector2(660, 692), "L  组件试验场", 15, MUTED)
 	var t: float = game.elapsed
 	_text(Vector2(1000, 692), "%02d:%04.1f" % [int(t / 60.0), fmod(t, 60.0)], 17, MUTED, true)
 

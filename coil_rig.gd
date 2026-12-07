@@ -1,6 +1,14 @@
 extends RefCounted
 
-# Character clearances use the same map cell as the level editor.
+# Prototype question: can moving one body against the other make deliberate
+# takeoffs, landings and downward routes interesting across a short shaft?
+#
+# The jam build adds three hooks that the map components need, all optional:
+#   - per-body surface modifiers (ice traction, conveyor carry, conveyor speed)
+#   - per-body environment drag (damping medium)
+#   - a sticky pin (the head or the foot glued to a sticky panel)
+# and one the "solid" component needs: a spring blocker that refuses body moves
+# which would drag the spring through a fully solid platform.
 const FOOT_MASS := 1.35
 const CELL := 64
 const GRAVITY := 1050.0
@@ -12,6 +20,7 @@ const REST_LENGTH := STANDING_SPAN + GRAVITY / REST_STIFFNESS
 const MIN_LENGTH := CELL - HEAD_RADIUS - FOOT_RADIUS
 const MAX_LENGTH := 230.0
 const WALK_SPEED := 220.0
+const STICK_HOLD := 210.0
 
 class Body:
 	var pos := Vector2.ZERO
@@ -19,6 +28,28 @@ class Body:
 	var grounded := false
 	var mass: float
 	var radius: float
+	## Multiplies ground traction while steering: 1.0 normal ground, ~0.5 on ice.
+	var traction := 1.0
+	## Multiplies the braking grip when no direction is held: ice keeps sliding.
+	var brake := 1.0
+	## Multiplies top walking speed: 1.0 normal ground, ~1.5 on ice.
+	var speed_scale := 1.0
+	## Velocity the surface adds while the body rests on it (conveyor belt).
+	var carried := Vector2.ZERO
+	## Drag coefficient in 1/s (damping medium).
+	var drag := 0.0
+	## Gravity multiplier (damping medium can float a body).
+	var gravity_scale := 1.0
+	## Human readable surface for the HUD.
+	var surface := ""
+	## Sticky attachment.
+	var stuck_to: Node2D = null
+	var stuck_point := Vector2.ZERO
+	var stuck_normal := Vector2.ZERO
+	var stick_cool := 0.0
+	var pull_time := 0.0
+	## Maximum spring stretch before the sticky pin rips off.
+	var stick_hold := 210.0
 
 	func _init(body_mass: float, body_radius: float) -> void:
 		mass = body_mass
@@ -28,6 +59,23 @@ class Body:
 		pos = at
 		vel = Vector2.ZERO
 		grounded = false
+		stuck_to = null
+		stuck_point = Vector2.ZERO
+		stuck_normal = Vector2.ZERO
+		stick_cool = 0.0
+		drag = 0.0
+		gravity_scale = 1.0
+		traction = 1.0
+		brake = 1.0
+		speed_scale = 1.0
+		carried = Vector2.ZERO
+		surface = ""
+
+	func is_stuck() -> bool:
+		return stuck_to != null and is_instance_valid(stuck_to)
+
+	func is_head() -> bool:
+		return radius == HEAD_RADIUS
 
 var head := Body.new(1.0, HEAD_RADIUS)
 var foot := Body.new(FOOT_MASS, FOOT_RADIUS)
@@ -37,6 +85,15 @@ var charge := 0.0
 var facing := 1.0
 var release_glow := 0.0
 var air_release := false
+## Set by the level: Callable(body, from, to) -> Vector2, clamps a body move so
+## the spring cannot be pulled through a fully solid platform.
+var spring_block := Callable()
+## Filled in whenever a body lets go of a sticky surface; the level turns this
+## into particles and sound, then clears it.
+var last_release := {}
+## foot.pos - head.pos captured before this step's integration, used to catch a
+## fast reel that would tunnel straight through the other body.
+var _prev_span := Vector2.ZERO
 
 
 func place(at: Vector2, supported: bool) -> void:
@@ -49,27 +106,61 @@ func place(at: Vector2, supported: bool) -> void:
 	release_glow = 0.0
 	air_release = false
 	facing = 1.0
+	last_release = {}
 
 
 func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, collide: Callable) -> void:
 	release_glow = maxf(release_glow - dt, 0.0)
+	foot.stick_cool = maxf(foot.stick_cool - dt, 0.0)
+	head.stick_cool = maxf(head.stick_cool - dt, 0.0)
 	var span := foot.pos - head.pos
 	var axis := span.normalized() if span.length_squared() > 0.000001 else Vector2.DOWN
 	var compression := clampf((REST_LENGTH - span.length()) / (REST_LENGTH - MIN_LENGTH), 0.0, 1.0)
+	_tick_sticky(dt, steer)
+	_prev_span = foot.pos - head.pos
+	var head_stuck := head.is_stuck()
+	var foot_stuck := foot.is_stuck()
+
 	if hold:
-		charge = minf(charge + dt * 2.8 * minf(compression * 1.5, 1.0), 1.0)
+		# While one end is glued it cannot compress the coil by itself, so the
+		# charge ramp borrows a floor value: gluing is a deliberate "load the
+		# spring" action, not a dead end.
+		var load := maxf(compression, 0.55) if (head_stuck or foot_stuck) else compression
+		charge = minf(charge + dt * 2.8 * minf(load * 1.5, 1.0), 1.0)
 	elif charging:
 		var amount := charge * (0.4 + 0.6 * compression)
 		if amount > 0.035:
 			var impulse := axis * (1160.0 * amount)
-			head.vel -= impulse / head.mass
-			foot.vel += impulse / foot.mass
+			# A pinned end cannot recoil, so its half of the reaction is added to
+			# the free body: gluing the head to a ceiling turns a charge into a
+			# much harder downward slam, and gluing the foot to the floor turns
+			# it into a springboard launch.
+			if head_stuck and not foot_stuck:
+				foot.vel += impulse / foot.mass + impulse / head.mass
+			elif foot_stuck and not head_stuck:
+				head.vel -= impulse / head.mass + impulse / foot.mass
+			else:
+				head.vel -= impulse / head.mass
+				foot.vel += impulse / foot.mass
+			# The glued end stays glued while the coil fires: the anchor takes
+			# the reaction instead of being knocked away, so the whole impulse
+			# goes into the free end. The panel's tension limit is what lets go
+			# afterwards, which is what makes this a springboard rather than a
+			# normal launch.
 			air_release = not foot.grounded
 			release_glow = 0.20
 			effect.call("slam" if air_release else "launch", foot.pos, amount)
 		charge = 0.0
 	charging = hold
 	tucked = retract and not hold
+	if retract and (head_stuck or foot_stuck) and not hold:
+		# Retracting always wins over the glue: it is the "reel in" verb.
+		if head_stuck:
+			_release(head, 0.18, "retract")
+		if foot_stuck:
+			_release(foot, 0.18, "retract")
+		head_stuck = false
+		foot_stuck = false
 
 	var target := REST_LENGTH
 	var stiffness := REST_STIFFNESS
@@ -85,30 +176,105 @@ func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, 
 	var relative := foot.vel - head.vel
 	var axial := clampf(stiffness * (span.length() - target) + damping * relative.dot(axis), -40000.0, 40000.0)
 	var force := axis * axial + Vector2(span.x * 180.0 + relative.x * 9.0, 0)
-	head.vel += (Vector2.DOWN * GRAVITY + force / head.mass) * dt
-	foot.vel += (Vector2.DOWN * GRAVITY - force / foot.mass) * dt
+	head.vel += (Vector2.DOWN * GRAVITY * head.gravity_scale + force / head.mass) * dt
+	foot.vel += (Vector2.DOWN * GRAVITY * foot.gravity_scale - force / foot.mass) * dt
 
 	if steer != 0.0:
 		facing = signf(steer)
-	if foot.grounded:
-		var traction := 650.0 if steer != 0.0 else 2600.0
-		foot.vel.x = move_toward(foot.vel.x, steer * WALK_SPEED, traction * dt)
+	if foot.grounded and not foot.is_stuck():
+		var traction := (650.0 * foot.traction) if steer != 0.0 else (2600.0 * foot.brake)
+		var top_speed := steer * WALK_SPEED * foot.speed_scale + foot.carried.x
+		foot.vel.x = move_toward(foot.vel.x, top_speed, traction * dt)
+		if absf(foot.carried.y) > 0.5:
+			foot.vel.y = move_toward(foot.vel.y, foot.carried.y, traction * dt)
 	else:
 		foot.vel.x = (foot.vel.x + steer * 440.0 * dt) * (1.0 - 0.25 * dt)
-	if not head.grounded:
+	if not head.grounded and not head.is_stuck():
 		head.vel.x += steer * 200.0 * dt
 
 	for body: Body in [head, foot]:
+		if body.drag > 0.0:
+			body.vel /= 1.0 + body.drag * dt
 		body.vel = body.vel.clamp(Vector2(-396, -2200), Vector2(396, 2400))
 		body.grounded = false
-		body.pos += body.vel * dt
+		if body.is_stuck():
+			body.pos = body.stuck_point
+			body.vel = Vector2.ZERO
+			body.grounded = true
+			continue
+		var next := body.pos + body.vel * dt
+		if spring_block.is_valid():
+			next = spring_block.call(body, body.pos, next)
+		body.pos = next
 		collide.call(body, true)
 	for pass_index in 3:
+		_separate_bodies()
 		_limit_length()
-		collide.call(head, false)
-		collide.call(foot, false)
+		for body: Body in [head, foot]:
+			if not body.is_stuck():
+				collide.call(body, false)
 
 
+## Sticky panels pin one body in place. Three ways out: peel off a wall by
+## steering away from it, let the spring stretch past the panel's limit, or use
+## an explicit verb (charge-release or retract) which is handled in step().
+func _tick_sticky(dt: float, steer: float) -> void:
+	for body: Body in [head, foot]:
+		if not body.is_stuck():
+			if body.stuck_to != null:
+				body.stuck_to = null
+			continue
+		var other: Body = foot if body == head else head
+		var stretch := (other.pos - body.pos).length()
+		if stretch > body.stick_hold:
+			_release(body, 0.25, "snap")
+			continue
+		if absf(body.stuck_normal.x) > 0.5 and steer * body.stuck_normal.x > 0.3:
+			body.pull_time += dt
+			var peel: float = body.stuck_to.get("peel_time") if body.stuck_to != null else 0.10
+			if body.pull_time > peel:
+				_release(body, 0.15, "peel")
+		else:
+			body.pull_time = 0.0
+
+
+func stick(body: Body, at: Vector2, normal: Vector2, panel: Node2D, hold: float) -> bool:
+	if body.is_stuck() or body.stick_cool > 0.0:
+		return false
+	body.stuck_to = panel
+	body.stuck_point = at
+	body.stuck_normal = normal
+	body.stick_hold = hold
+	body.vel = Vector2.ZERO
+	body.grounded = true
+	return true
+
+
+func _release(body: Body, cooldown: float, reason: String) -> void:
+	if not body.is_stuck():
+		body.stuck_to = null
+		return
+	last_release = {"body": body, "point": body.stuck_point, "normal": body.stuck_normal,
+		"reason": reason}
+	body.stuck_to = null
+	body.stuck_point = Vector2.ZERO
+	body.stuck_normal = Vector2.ZERO
+	body.stick_cool = cooldown
+	body.pull_time = 0.0
+
+
+func release_all(reason: String) -> void:
+	_release(head, 0.2, reason)
+	_release(foot, 0.2, reason)
+
+
+## Shortens/lengthens the coil back into [MIN_LENGTH, MAX_LENGTH].
+##
+## Distribution is by *inverse* mass: 1/m is how far a body moves for a given
+## impulse, so the light end travels further. A glued end is an anchor of
+## infinite mass (1/m = 0) and must not move at all — using plain masses here
+## (as the prototype did) handed the whole correction to the pinned body and
+## shoved it through the panel, which is what flipped the rig upside down.
 func _limit_length() -> void:
 	var span := foot.pos - head.pos
 	var length := span.length()
@@ -117,11 +283,61 @@ func _limit_length() -> void:
 		return
 	var axis := span / length if length > 0.001 else Vector2.DOWN
 	var correction := axis * clampf(error, -12.0, 12.0)
-	var mass_sum := head.mass + foot.mass
-	head.pos += correction * foot.mass / mass_sum
-	foot.pos -= correction * head.mass / mass_sum
+	var head_inv := 0.0 if head.is_stuck() else 1.0 / head.mass
+	var foot_inv := 0.0 if foot.is_stuck() else 1.0 / foot.mass
+	var total := head_inv + foot_inv
+	if total <= 0.0:
+		return
+	head.pos += correction * (head_inv / total)
+	foot.pos -= correction * (foot_inv / total)
 	var relative := (foot.vel - head.vel).dot(axis)
 	if error * relative > 0.0:
-		var impulse := axis * relative / (1.0 / head.mass + 1.0 / foot.mass)
-		head.vel += impulse / head.mass
-		foot.vel -= impulse / foot.mass
+		var impulse := relative / total
+		head.vel += axis * impulse * head_inv
+		foot.vel -= axis * impulse * foot_inv
+
+
+## The head and the foot are solid bodies: they may not occupy the same space.
+## This is what keeps the coil from folding through itself when the free end is
+## reeled in — without it the foot can pass the head, which leaves the rig
+## hanging upside down and is impossible to fix without locking its rotation.
+func _separate_bodies() -> void:
+	var delta := foot.pos - head.pos
+	var distance := delta.length()
+	var minimum := head.radius + foot.radius
+	var head_inv := 0.0 if head.is_stuck() else 1.0 / head.mass
+	var foot_inv := 0.0 if foot.is_stuck() else 1.0 / foot.mass
+	var total := head_inv + foot_inv
+	if total <= 0.0:
+		return
+	var axis := delta / distance if distance > 0.0001 else Vector2.DOWN
+	var corrected := Vector2.ZERO
+	if distance < minimum:
+		# Overlapping: push the pair apart by inverse mass.
+		head.pos -= axis * (minimum - distance) * (head_inv / total)
+		foot.pos += axis * (minimum - distance) * (foot_inv / total)
+		corrected = axis
+	else:
+		# The reel can close 15 px in a single 240 Hz step, so an overlap test
+		# alone would let the foot teleport past the head. Sweep the relative
+		# path instead and put the pair back on the side it came from.
+		var path := delta - _prev_span
+		var length_sq := path.length_squared()
+		if length_sq < 0.000001:
+			return
+		var t := clampf(-_prev_span.dot(path) / length_sq, 0.0, 1.0)
+		var closest := _prev_span + path * t
+		if closest.length() >= minimum or _prev_span.length() < minimum:
+			return
+		var back := _prev_span.normalized()
+		var adjust := back * minimum - delta
+		head.pos -= adjust * (head_inv / total)
+		foot.pos += adjust * (foot_inv / total)
+		corrected = back
+	if corrected == Vector2.ZERO:
+		return
+	var closing := (foot.vel - head.vel).dot(corrected)
+	if closing < 0.0:
+		var impulse := -closing / total
+		head.vel -= corrected * impulse * head_inv
+		foot.vel += corrected * impulse * foot_inv

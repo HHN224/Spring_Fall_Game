@@ -5,12 +5,15 @@ extends Node2D
 const Rig := preload("res://coil_rig.gd")
 const ShaftArt := preload("res://shaft_art.gd")
 const Hud := preload("res://coil_hud.gd")
+const MapComponent := preload("res://components/map_component.gd")
 const VIEW_SIZE := Vector2(792, 552)
 const Room := preload("res://shaft_room.gd")
 const CELL := Rig.CELL
 const ENERGY_SCALE := 1000.0
 const CAMERA_DURATION := 0.23
 const CAMERA_MARGIN := 12.0
+const MINT := Color("7ef2ce")
+const AMBER := Color("ffb476")
 
 var rooms: Array[Room] = []
 var gates: Array[Dictionary] = []
@@ -45,6 +48,19 @@ var hud: Node2D
 var sounds: Dictionary = {}
 var level_loaded := false
 
+## --- map components (jam addition) -----------------------------------------
+## Every placeable component under ShaftMap, in scene order.
+var components: Array[Node] = []
+## The dynamic subset (pushable blocks) that needs its own physics pass.
+var blocks: Array[Node] = []
+## Show component captions in-game (the lab map turns this on).
+var show_component_labels := false
+## Seconds left on the "the coil is being stopped by a solid platform" feedback.
+var spring_blocked := 0.0
+var spring_block_at := Vector2.ZERO
+## Goal pads (lab maps only) and how many of them the player has touched down on.
+var goals: Array[Node] = []
+
 
 func _ready() -> void:
 	font.font_names = PackedStringArray(["Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Arial"])
@@ -53,6 +69,7 @@ func _ready() -> void:
 	_bind("coil_right", [KEY_D, KEY_RIGHT])
 	_bind("coil_charge", [KEY_S, KEY_DOWN])
 	_bind("coil_tuck", [KEY_C])
+	rig.spring_block = _spring_block
 	if not has_node("ShaftMap"):
 		_fail_configuration("res://shaft_map.tscn could not be loaded, so the shaft is missing.")
 		return
@@ -69,12 +86,17 @@ func _ready() -> void:
 	add_child(frame)
 	shaft = ShaftArt.new(self)
 	frame.add_child(shaft)
-	hud = Hud.new(self)
+	hud = _make_hud()
 	add_child(hud)
 	rng.randomize()
 	_build_audio()
 	_reset(true)
 	level_loaded = true
+
+
+## Overridden by the lab so it can swap in its own station readout.
+func _make_hud() -> Node2D:
+	return Hud.new(self)
 
 
 ## Reported instead of a wall of null-reference errors when the level is absent.
@@ -102,7 +124,10 @@ func _bind(action: StringName, keys: Array) -> void:
 
 
 func _build_terrain() -> void:
-	for layer: TileMapLayer in $ShaftMap.get_children():
+	for child in $ShaftMap.get_children():
+		if not child is TileMapLayer:
+			continue  # a map component or a grouping node, collected below
+		var layer: TileMapLayer = child
 		var gate := -1
 		var origin := layer.position.snapped(Vector2(CELL, CELL))
 		if layer is Room:
@@ -138,6 +163,28 @@ func _build_terrain() -> void:
 					gates[gate].y = minf(gates[gate].y, rect.position.y)
 				elif tile == 3:
 					dock = rect if not dock.has_area() else dock.merge(rect)
+	_collect_components()
+
+
+## Walks ShaftMap (and an optional "Components" child) and registers every
+## node that looks like a map component.
+func _collect_components() -> void:
+	components.clear()
+	blocks.clear()
+	goals.clear()
+	var stack: Array[Node] = [$ShaftMap]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for child in node.get_children():
+			if child.has_method("grid_rect") and child.has_method("draw_on"):
+				components.append(child)
+				if child.is_dynamic():
+					blocks.append(child)
+				if child.has_method("is_goal"):
+					goals.append(child)
+				child.prepare(self)
+			else:
+				stack.append(child)
 
 
 func _has_tile_row(cells: Dictionary, start: Vector2i, width: int) -> bool:
@@ -191,9 +238,11 @@ func _reset(all_gates: bool) -> void:
 	var checkpoint_room: int = gates[broken].room if broken < gates.size() else rooms.size() - 1
 	if all_gates:
 		checkpoint_room = 0
-	var checkpoint := checkpoints[checkpoint_room]
-	rig.place(checkpoint, false)
-	support_row = roundi((checkpoint.y + rig.foot.radius) / CELL)
+	_clear_run()
+	_spawn(checkpoint_room)
+
+
+func _clear_run() -> void:
 	free_fall = true
 	impact_cells = 0
 	particles.clear()
@@ -202,7 +251,21 @@ func _reset(all_gates: bool) -> void:
 	impact_time = 0.0
 	impact_score = 0.0
 	impact_gate = -1
-	active_room = _room_at(checkpoint, 0)
+	impact_broke = false
+	for component in components:
+		component.reset_state()
+	spring_blocked = 0.0
+	for block in blocks:
+		block.vel = Vector2.ZERO
+
+
+## Places the rig at a room's checkpoint without touching the gate counter.
+func _spawn(room: int) -> void:
+	var index := clampi(room, 0, rooms.size() - 1)
+	var checkpoint := checkpoints[index]
+	rig.place(checkpoint, false)
+	support_row = roundi((checkpoint.y + rig.foot.radius) / CELL)
+	active_room = _room_at(checkpoint, index)
 	camera = room_camera(active_room)
 	camera_start = camera
 	camera_time = CAMERA_DURATION
@@ -219,6 +282,8 @@ func _input(event: InputEvent) -> void:
 	elif key == KEY_R:
 		_reset(event.shift_pressed)
 		_set_paused(false)
+	elif key == KEY_L:
+		get_tree().change_scene_to_file("res://lab/lab.tscn")
 	elif key >= KEY_1 and key < KEY_1 + mini(gates.size(), 9):
 		broken = key - KEY_1
 		completed = false
@@ -252,19 +317,61 @@ func _physics_process(dt: float) -> void:
 func _advance(dt: float, steer: float, hold: bool, retract: bool) -> void:
 	if not completed:
 		elapsed += dt
+	_tick_world(dt)
 	var operating_spring := hold or retract or rig.charging or rig.tucked
 	if operating_spring:
 		free_fall = false
 	elif rig.foot.grounded and absf(rig.foot.vel.y) < 1.0:
 		free_fall = true
 	rig.step(dt, steer, hold, retract, _on_action, _collide)
+	if not rig.last_release.is_empty():
+		_report_release(rig.last_release)
+		rig.last_release = {}
 	_tick_effects(dt)
 	_tick_camera(dt)
 	shaft.queue_redraw()
 	hud.queue_redraw()
 
 
+## One pass over everything that moves before the rig integrates: components
+## (pistons, plates, belts) and then the dynamic blocks they may be shoving.
+func _tick_world(dt: float) -> void:
+	for component in components:
+		component.tick(self, dt)
+	for block in blocks:
+		block.tick_block(self, dt)
+		if block.landed_speed > 140.0:
+			_block_impact(block)
+			block.landed_speed = 0.0
+
+
+func _report_release(release: Dictionary) -> void:
+	var at: Vector2 = release.point
+	var reason: String = release.reason
+	var hue := AMBER if reason == "snap" else MINT
+	_burst(at, hue, 6 if reason != "snap" else 10, 150.0)
+	_ring(at, hue, 26.0)
+	if reason == "snap":
+		_play("land", 0.9)
+
+
+# --- collision --------------------------------------------------------------
+
 func _collide(body: Rig.Body, allow_impact: bool) -> void:
+	if allow_impact:
+		# Surface modifiers are re-derived from scratch every step; components
+		# re-apply theirs when they are touched below.
+		body.traction = 1.0
+		body.brake = 1.0
+		body.speed_scale = 1.0
+		body.carried = Vector2.ZERO
+		body.surface = ""
+		body.drag = 0.0
+		body.gravity_scale = 1.0
+	# Components run before the tile geometry: a plate that sits flush in the
+	# floor row must see the landing speed before the floor tile eats it.
+	_collide_components(body, allow_impact)
+	_collide_blocks(body, allow_impact)
 	for solid in terrain:
 		var gate: int = solid.gate
 		if gate >= 0 and gate < broken:
@@ -311,6 +418,314 @@ func _collide(body: Rig.Body, allow_impact: bool) -> void:
 			body.vel -= normal * incoming * (1.0 + bounce)
 		if normal.y < -0.65:
 			body.grounded = true
+
+
+## Static map components: same circle/rect maths, but the component decides
+## whether it accepts the hit and what happens afterwards.
+func _collide_components(body: Rig.Body, allow_impact: bool) -> void:
+	for component in components:
+		if component.is_dynamic() or not component.active or not component.blocks_bodies():
+			continue
+		var rect: Rect2 = component.collision_rect()
+		var info: Dictionary = component.deepest_contact(body.pos, body.radius,
+			component.contact_skin())
+		if info.is_empty() or not component.accept_hit(body, info):
+			continue
+		var normal: Vector2 = info.normal
+		var incoming: float = body.vel.dot(normal)
+		var contact := _contact_energy(body, rect, normal, incoming, allow_impact)
+		info["speed"] = contact.speed
+		info["energy"] = contact.energy
+		info["drop_cells"] = contact.drop
+		info["vel_before"] = body.vel
+		body.pos += normal * float(info.penetration)
+		if incoming < 0.0:
+			body.vel -= normal * incoming
+		if normal.y < -0.65:
+			body.grounded = true
+			if body == rig.foot:
+				support_row = roundi(rect.position.y / CELL)
+		_apply_surface(body, component)
+		component.on_hit(self, body, info)
+
+
+## Pushable blocks are solid to the rig, but they also take momentum from it and
+## carry whoever stands on top.
+func _collide_blocks(body: Rig.Body, allow_impact: bool) -> void:
+	for block in blocks:
+		if not block.active:
+			continue
+		var rect: Rect2 = block.grid_rect()
+		var info: Dictionary = MapComponent.circle_rect(body.pos, body.radius, rect,
+			block.contact_skin())
+		if info.is_empty():
+			continue
+		var normal: Vector2 = info.normal
+		var incoming: float = body.vel.dot(normal)
+		body.pos += normal * float(info.penetration)
+		if incoming < 0.0:
+			block.push(normal, -incoming, body.mass)
+			if absf(normal.x) < 0.5:
+				# Vertical contact (landing on it / butting it): stop the body.
+				body.vel -= normal * incoming
+			# Horizontal contact: keep the walker's speed. The body is pushed
+			# out positionally each frame, so it keeps feeding the block while
+			# the key is held instead of dying on the first contact.
+		if normal.y < -0.65:
+			body.grounded = true
+			body.carried += block.vel
+			body.surface = "block"
+			if body == rig.foot:
+				support_row = roundi(rect.position.y / CELL)
+			if allow_impact and incoming < -240.0:
+				_land(info.point, -incoming, 0.5 * body.mass * incoming * incoming / ENERGY_SCALE, -1, 0)
+
+
+func _contact_energy(body: Rig.Body, rect: Rect2, normal: Vector2, incoming: float,
+		allow_impact: bool) -> Dictionary:
+	var speed := maxf(-incoming, 0.0)
+	var energy := 0.5 * body.mass * speed * speed / ENERGY_SCALE
+	var drop := 0
+	if allow_impact and free_fall and body == rig.foot and normal.y < -0.55 and body.vel.y > 0.0:
+		var row := roundi(rect.position.y / CELL)
+		drop = row - support_row
+		if drop > 0:
+			energy = free_fall_energy(body.mass, drop)
+			body.vel.y = sqrt(2.0 * Rig.GRAVITY * CELL * drop)
+	return {"energy": energy, "drop": drop, "speed": speed}
+
+
+func _apply_surface(body: Rig.Body, component: Node) -> void:
+	var data: Dictionary = component.surface()
+	if data.is_empty():
+		return
+	body.traction = float(data.get("traction", 1.0))
+	body.brake = float(data.get("brake", 1.0))
+	body.speed_scale = float(data.get("speed", 1.0))
+	body.carried = data.get("carried", Vector2.ZERO)
+	body.surface = String(data.get("name", ""))
+
+
+## Refuses a body move that would drag the spring through a solid platform.
+## The move is only trimmed, never cancelled outright: whatever part of it does
+## not drag the coil through the block is kept, so the body slides along the
+## platform instead of freezing (freezing read as "the controls died").
+func _spring_block(body: Rig.Body, from: Vector2, to: Vector2) -> Vector2:
+	var other: Vector2 = rig.head.pos if body == rig.foot else rig.foot.pos
+	for component in components:
+		if not component.active or component.is_dynamic() or not component.blocks_spring():
+			continue
+		var hit := false
+		var probe: Rect2 = Rect2()
+		for piece: Rect2 in component.collision_rects():
+			var rect := piece.grow(-3.0)
+			if rect.size.x <= 0.0 or rect.size.y <= 0.0:
+				continue
+			if _segment_rect(to, other, rect) and not _segment_rect(from, other, rect):
+				hit = true
+				probe = rect
+				break
+		if not hit:
+			continue
+		var rect := probe
+		spring_blocked = 0.12
+		spring_block_at = closest_point_on_segment(other, to, rect)
+		var slide_x := Vector2(to.x, from.y)
+		if not _segment_rect(slide_x, other, rect):
+			to = slide_x
+			continue
+		var slide_y := Vector2(from.x, to.y)
+		if not _segment_rect(slide_y, other, rect):
+			to = slide_y
+			continue
+		to = from
+	return to
+
+
+## Where to draw the "coil is snagging" spark: the point of the body move that
+## is closest to the platform that refused it.
+func closest_point_on_segment(a: Vector2, b: Vector2, rect: Rect2) -> Vector2:
+	var ab := b - a
+	var t := clampf((rect.get_center() - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+	return a + ab * t
+
+
+func _segment_rect(a: Vector2, b: Vector2, rect: Rect2) -> bool:
+	var delta := b - a
+	var enter := 0.0
+	var exit := 1.0
+	for axis in 2:
+		var origin: float = a[axis]
+		var direction: float = delta[axis]
+		var low: float = rect.position[axis]
+		var high: float = rect.end[axis]
+		if absf(direction) < 0.000001:
+			if origin < low or origin > high:
+				return false
+		else:
+			var t1 := (low - origin) / direction
+			var t2 := (high - origin) / direction
+			if t1 > t2:
+				var swap := t1
+				t1 = t2
+				t2 = swap
+			enter = maxf(enter, t1)
+			exit = minf(exit, t2)
+			if enter > exit:
+				return false
+	return true
+
+
+# --- components: blocks, channels, effects ----------------------------------
+
+func _block_impact(block: Node) -> void:
+	var energy: float = 0.5 * block.mass * block.landed_speed * block.landed_speed / ENERGY_SCALE
+	if energy < 20.0:
+		return
+	var point: Vector2 = block.landed_at
+	for component in components:
+		if component == block or component.is_dynamic() or not component.active:
+			continue
+		var rect: Rect2 = Rect2()
+		for piece: Rect2 in component.collision_rects():
+			if absf(piece.position.y - (block.position.y + block.size().y)) > 6.0:
+				continue
+			if block.position.x + block.size().x < piece.position.x or block.position.x > piece.end.x:
+				continue
+			rect = piece
+			break
+		if not rect.has_area():
+			continue
+		component.on_block_hit(self, block, {"normal": Vector2.UP, "energy": energy,
+			"speed": block.landed_speed, "point": point, "penetration": 0.0,
+			"drop_cells": 0, "vel_before": block.vel})
+	var hue := Color("85a9bc")
+	_burst(point, hue, 6, block.landed_speed * 0.2)
+	if block.landed_speed > 420.0:
+		_shake_at(4.0)
+
+
+## Solid rectangles a falling block has to resolve against.
+func block_solids(exclude: Node) -> Array:
+	var rects: Array = []
+	for solid in terrain:
+		var gate: int = solid.gate
+		if gate >= 0 and gate < broken:
+			continue
+		rects.append(solid.rect)
+	for component in components:
+		if component == exclude or component.is_dynamic():
+			continue
+		if not component.active or not component.blocks_bodies():
+			continue
+		for piece: Rect2 in component.collision_rects():
+			rects.append(piece)
+	for block in blocks:
+		if block != exclude and block.active:
+			rects.append(block.grid_rect())
+	return rects
+
+
+## The surface a block is standing on, used for belt carry and ice friction.
+func surface_below(block: Node) -> Dictionary:
+	var bottom: float = block.position.y + block.size().y
+	for component in components:
+		if component == block or component.is_dynamic() or not component.active:
+			continue
+		for piece: Rect2 in component.collision_rects():
+			if absf(piece.position.y - bottom) > 4.0:
+				continue
+			if block.position.x + block.size().x < piece.position.x or block.position.x > piece.end.x:
+				continue
+			return component.surface()
+	return {}
+
+
+## Pressure plates announce on their channel; every component sharing the name
+## reacts (pistons fire, belts reverse, breakables shatter, membranes open).
+func activate(channel: String, on: bool) -> void:
+	if channel == "":
+		return
+	for component in components:
+		if component.channel == channel:
+			component.on_channel(self, on)
+
+
+func break_group(group: String) -> void:
+	if group == "":
+		return
+	for component in components:
+		if component.get("group") == group and not component.get("broken"):
+			component.shatter_from_group(self)
+
+
+func shatter(rect: Rect2, hue: Color, at: Vector2) -> void:
+	var columns := maxi(3, int(rect.size.x / 18.0))
+	for i in columns:
+		var x := lerpf(rect.position.x + 6.0, rect.end.x - 6.0, float(i) / float(maxi(columns - 1, 1)))
+		_burst(Vector2(x, rect.position.y + 6.0), hue, 3, 340.0)
+	_burst(at, Color(1.0, 0.85, 0.65), 8, 240.0)
+	_ring(at, hue, 46.0)
+	_shake_at(5.0)
+
+
+# --- public effects API used by components ----------------------------------
+
+func burst(at: Vector2, hue: Color, count: int, speed: float) -> void:
+	_burst(at, hue, count, speed)
+
+
+func ring(at: Vector2, hue: Color, radius: float) -> void:
+	_ring(at, hue, radius)
+
+
+func play(key: String, strength: float) -> void:
+	if sounds.has(key):
+		_play(key, strength)
+
+
+func shake_by(amount: float) -> void:
+	shake = maxf(shake, amount)
+
+
+func _shake_at(amount: float) -> void:
+	shake = maxf(shake, amount)
+
+
+func goals_in_room(index: int) -> Array:
+	var region := _room_region(index)
+	var found: Array = []
+	for goal in goals:
+		if region.has_point(goal.center()):
+			found.append(goal)
+	return found
+
+
+func goals_lit(only_room := -1) -> int:
+	var subset: Array = goals if only_room < 0 else goals_in_room(only_room)
+	var lit := 0
+	for goal in subset:
+		if goal.lit:
+			lit += 1
+	return lit
+
+
+func surface_title(key: String) -> String:
+	match key:
+		"ice": return "冰面"
+		"conveyor": return "传送带"
+		"block": return "物块"
+		"one-way": return "单向平台"
+		"breakable": return "裂纹板"
+		"trampoline": return "蹦床"
+		"solid": return "实体"
+		"membrane": return "半透膜"
+	return key
+
+
+func draw_components(canvas: CanvasItem) -> void:
+	for component in components:
+		component.draw_on(canvas)
 
 
 func _break_gate(gate: int, contact: Vector2, energy: float, cells: int) -> void:
@@ -367,6 +782,7 @@ func _ring(at: Vector2, hue: Color, radius: float) -> void:
 
 func _tick_effects(dt: float) -> void:
 	impact_time = maxf(impact_time - dt, 0.0)
+	spring_blocked = maxf(spring_blocked - dt, 0.0)
 	shake = move_toward(shake, 0.0, 50.0 * dt)
 	for i in range(particles.size() - 1, -1, -1):
 		var particle := particles[i]

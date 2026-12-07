@@ -1,0 +1,507 @@
+extends SceneTree
+
+## Headless behaviour test for every map component.
+##
+##   godot --headless --path . --script tools/component_test.gd
+##
+## Loads the lab map, teleports to each station, drives the real solver with
+## scripted input and asserts the mechanic actually happens. It is the closest
+## thing to "I played all twelve" that a headless run can give us, and it exits
+## non-zero on the first broken expectation.
+
+const DT := 1.0 / 240.0
+const CELL := 64
+
+var lab: Node
+var frame := 0
+var passed := 0
+var failed := 0
+
+
+func _initialize() -> void:
+	lab = load("res://lab/lab.tscn").instantiate()
+	root.add_child(lab)
+	# Drive the solver by hand from here on: the engine's own physics pass would
+	# move the bodies between our scripted steps and make the checks flaky.
+	# process_mode is the reliable switch; set_physics_process() gets re-enabled
+	# by the scene tree once the next frame starts.
+	lab.process_mode = Node.PROCESS_MODE_DISABLED
+	lab.set_physics_process(false)
+
+
+func _process(_delta: float) -> bool:
+	frame += 1
+	if frame < 3:
+		return false
+	_run_all()
+	print("\n%d passed, %d failed" % [passed, failed])
+	quit(1 if failed > 0 else 0)
+	return true
+
+
+func _run_all() -> void:
+	_sticky()
+	_trampoline()
+	_one_way()
+	_spring_rules()
+	_goal_stations()
+	_breakable()
+	_impact_plate()
+	_blocks()
+	_ice()
+	_conveyor()
+	_damping()
+	_piston()
+	_regressions()
+	_lab_structure()
+	_shaft_regression()
+
+
+# --- helpers ----------------------------------------------------------------
+
+func _station(index: int) -> void:
+	lab._jump(index)
+	lab.free_fall = false
+
+
+## `drop_row` emulates "the player walked off a ledge at that row": the game's
+## whole-cell fall rule then decides the impact energy, exactly like the shaft.
+func _place(foot: Vector2, speed := Vector2.ZERO, drop_row := -1) -> void:
+	lab.rig.place(foot, false)   # also puts the head at the natural standing span
+	lab.rig.head.vel = speed
+	lab.rig.foot.vel = speed
+	lab.free_fall = drop_row >= 0
+	if drop_row >= 0:
+		lab.support_row = drop_row
+
+
+
+func _step(count: int, steer := 0.0, hold := false, retract := false) -> void:
+	for i in count:
+		lab._advance(DT, steer, hold, retract)
+
+
+func _check(name: String, ok: bool, detail := "") -> void:
+	if ok:
+		passed += 1
+		print("  PASS  ", name, "" if detail == "" else "  (" + detail + ")")
+	else:
+		failed += 1
+		print("  FAIL  ", name, "  ", detail)
+
+
+## Finds a component whose authoring rect starts at the given cell.
+func _at(cell: Vector2i) -> Node:
+	var target := Vector2(cell) * CELL
+	for component in lab.components:
+		if component.grid_rect().position.is_equal_approx(target):
+			return component
+	return null
+
+
+# --- component tests --------------------------------------------------------
+
+func _sticky() -> void:
+	print("\n[1] sticky panel")
+	_station(0)
+	var panel := _at(Vector2i(2, 1))
+	_check("panel exists", panel != null)
+	if panel == null:
+		return
+	_place(Vector2(5 * CELL, 400))
+	lab.rig.head.pos = Vector2(5 * CELL, 2 * CELL + 22)
+	lab.rig.head.vel = Vector2(0, -520)
+	lab.rig.foot.pos = lab.rig.head.pos + Vector2(0, 78)
+	_step(30)
+	_check("head sticks to ceiling", lab.rig.head.is_stuck())
+	# A pinned end must not fall: it stays exactly on the contact point.
+	var held: Vector2 = lab.rig.head.pos
+	_step(60)
+	_check("pinned head does not move", lab.rig.head.pos.is_equal_approx(held))
+	# Charging and releasing with a glued head throws the foot down hard.
+	_step(60, 0.0, true)
+	_step(6, 0.0, false)   # sample the launch before the foot reaches the floor
+	_check("glued end holds through the launch", lab.rig.head.is_stuck())
+	_check("pinned release slams the foot", lab.rig.foot.vel.y > 300.0,
+		"foot vy=%.0f" % lab.rig.foot.vel.y)
+	_check("no flip: foot stays below the head", lab.rig.foot.pos.y > lab.rig.head.pos.y)
+	_step(20, 0.0, false, true)
+	_check("retract still lets go", not lab.rig.head.is_stuck())
+
+
+
+func _trampoline() -> void:
+	print("\n[2] trampoline")
+	_station(1)
+	var pad := _at(Vector2i(13, 6))
+	_check("pad exists", pad != null)
+	if pad == null:
+		return
+	var top: float = pad.collision_rect().position.y
+	_place(Vector2(15 * CELL, top - 110), Vector2(0, 380))
+	var peak := 0.0
+	for i in 120:
+		_step(1)
+		peak = minf(peak, lab.rig.foot.vel.y)
+	_check("bounces upward", peak < -300.0, "peak vy=%.0f" % peak)
+	# A resting body must not be re-launched by gravity alone.
+	_step(120)
+	var slow: bool = absf(lab.rig.foot.vel.y) < 400.0 or not lab.rig.foot.grounded
+	_check("no endless re-bounce", slow)
+
+
+func _one_way() -> void:
+	print("\n[3] one-way platform")
+	_station(2)
+	var platform := _at(Vector2i(26, 5))
+	_check("platform exists", platform != null)
+	if platform == null:
+		return
+	var top: float = platform.grid_rect().position.y
+	# Rising from below: must pass straight through.
+	_place(Vector2(28 * CELL, top + 40), Vector2(0, -420))
+	_step(60)
+	_check("passes upward through it", lab.rig.foot.pos.y < top - 10.0,
+		"foot y=%.0f top=%.0f" % [lab.rig.foot.pos.y, top])
+	# Falling from above: must land.
+	_place(Vector2(28 * CELL, top - 80), Vector2(0, 260))
+	_step(60)
+	_check("lands from above", lab.rig.foot.pos.y < top and lab.rig.foot.pos.y > top - 60.0,
+		"foot y=%.0f" % lab.rig.foot.pos.y)
+
+
+func _spring_rules() -> void:
+	print("\n[4/5] membrane vs solid")
+	_station(3)
+	var film := _at(Vector2i(5, 11))
+	_check("membrane exists", film != null)
+	_check("membrane lets the spring pass", film != null and not film.blocks_spring())
+	var film_rect: Rect2 = film.collision_rect()
+	var across := Vector2(film_rect.end.x + 40, film_rect.position.y + 60)
+	var from_left := Vector2(film_rect.position.x - 40, film_rect.position.y + 60)
+	_check("membrane never trims a crossing move",
+		lab._spring_block(lab.rig.foot, from_left, across).is_equal_approx(across))
+	_check("station 4 has a goal pad", _at(Vector2i(9, 13)) != null and _at(Vector2i(9, 13)).is_goal())
+
+	_station(4)
+	var slab := _at(Vector2i(15, 10))
+	_check("solid slab exists and blocks the spring", slab != null and slab.blocks_spring())
+	var rect: Rect2 = slab.collision_rect()
+	var crossing_from := Vector2(rect.position.x - 40, rect.position.y + 30)
+	var crossing_to := Vector2(rect.end.x + 40, rect.position.y + 20)
+	var trimmed: Vector2 = lab._spring_block(lab.rig.foot, crossing_from, crossing_to)
+	_check("blocked move does not reach the far side", trimmed.x <= crossing_from.x + 0.01,
+		"x %.0f -> %.0f" % [crossing_from.x, trimmed.x])
+	_check("blocked move still slides vertically", absf(trimmed.y - crossing_from.y) > 1.0,
+		"y %.0f -> %.0f" % [crossing_from.y, trimmed.y])
+
+
+## The two comparison stations must be completable: the membrane one by leading
+## with the head, the solid one by walking under the low slab.
+func _goal_stations() -> void:
+	print("\n[4/5] goal stations")
+	_station(3)
+	var film_pad := _at(Vector2i(9, 13))
+	if film_pad != null:
+		_place(Vector2(film_pad.collision_rect().get_center().x, film_pad.collision_rect().position.y - 40))
+		_step(60)
+		_check("landing lights the goal pad", film_pad.lit)
+		_check("lab counts lit goals", lab.goals_lit() >= 1, str(lab.goals_lit()))
+	_station(4)
+	var slab := _at(Vector2i(15, 10))
+	var pad := _at(Vector2i(21, 13))
+	_check("station 5 has a goal pad", pad != null)
+	if slab != null:
+		# The slab is a low ceiling: a standing rig fits under it (2 free cells).
+		var clearance: float = 13 * CELL - slab.collision_rect().end.y
+		_check("slab leaves walking headroom", clearance >= 110.0, "%.0f px" % clearance)
+		lab.rig.place(Vector2(14 * CELL, 13 * CELL - 16), false)
+		step_walk(700)
+		_check("can walk under the solid slab", lab.rig.foot.pos.x > 19 * CELL,
+			"x=%.0f" % lab.rig.foot.pos.x)
+
+
+func step_walk(count: int) -> void:
+	for i in count:
+		lab._advance(DT, 1.0, false, false)
+
+
+func _breakable() -> void:
+	print("\n[6] breakable platform")
+	_station(5)
+	var weak := _at(Vector2i(25, 11))
+	var strong := _at(Vector2i(33, 11))
+	_check("three thresholds exist", weak != null and strong != null
+		and int(weak.threshold) == 120 and int(strong.threshold) == 420)
+	if weak == null:
+		return
+	# 600 px/s on a 1.35 body is 243 energy: enough for 120, not for 420.
+	var top: float = weak.grid_rect().position.y
+	_place(Vector2(26 * CELL, top - 18), Vector2.ZERO, 8)
+	_step(30)
+	_check("120 plate shatters", weak.broken)
+	var top_strong: float = strong.grid_rect().position.y
+	_place(Vector2(34 * CELL, top_strong - 18), Vector2.ZERO, 8)
+	_step(30)
+	_check("420 plate survives a 243 hit", not strong.broken)
+	# Independence: the first one breaking must not take the second with it.
+	_check("plates break independently", weak.broken and not strong.broken)
+	# A vertical plate only accepts side impacts.
+	var side := _at(Vector2i(34, 9))
+	_check("side-facing plate rejects top hits", side != null and side._face_matches(Vector2.UP) == false)
+
+
+func _impact_plate() -> void:
+	print("\n[7] impact plate")
+	_station(6)
+	var plate := _at(Vector2i(3, 20))
+	var piston := _at(Vector2i(8, 20))
+	var board := _at(Vector2i(6, 15))
+	_check("plate, piston and board exist", plate != null and piston != null and board != null)
+	if plate == null or piston == null:
+		return
+	var top: float = plate.collision_rect().position.y
+	_place(Vector2(4 * CELL, top - 18), Vector2.ZERO, 17)
+	_step(30)
+	_check("plate triggers on a hard landing", plate.triggered)
+	_check("channel fires the piston", piston.powered or piston.extension > 0.05)
+	_check("channel shatters the board", board != null and board.broken)
+	# A soft touchdown must not fire it again.
+	_station(6)
+	var soft := _at(Vector2i(3, 20))
+	_place(Vector2(4 * CELL, soft.collision_rect().position.y - 30), Vector2(0, 90))
+	_step(30)
+	_check("soft landing leaves it idle", not soft.triggered)
+
+
+func _blocks() -> void:
+	print("\n[8] pushable block")
+	_station(7)
+	var crate := _at(Vector2i(14, 19))
+	_check("crate exists", crate != null)
+	if crate == null:
+		return
+	# Settle first, then walk into it.
+	_step(60)
+	var start: float = crate.position.x
+	_place(Vector2(crate.position.x - 40, crate.position.y + CELL - 16))
+	lab.rig.foot.vel = Vector2(240, 0)
+	_step(60, 1.0)
+	_check("walking pushes it", crate.position.x > start + 4.0,
+		"dx=%.1f" % (crate.position.x - start))
+	# Dropping the heavy crate on the weak board breaks it.
+	var board := _at(Vector2i(18, 19))
+	var heavy := _at(Vector2i(16, 17))
+	if board != null and heavy != null:
+		heavy.position = Vector2(board.grid_rect().position.x, board.grid_rect().position.y - 260)
+		heavy.vel = Vector2.ZERO
+		heavy.frozen = false
+		_step(220)
+		_check("falling crate breaks the board", board.broken)
+
+
+func _ice() -> void:
+	print("\n[9] ice")
+	_station(8)
+	var ice := _at(Vector2i(25, 20))
+	_check("ice strip exists", ice != null)
+	if ice == null:
+		return
+	_place(Vector2(26 * CELL, ice.collision_rect().position.y - 16))
+	_step(6)
+	_check("foot reports ice", lab.rig.foot.surface == "ice", lab.rig.foot.surface)
+	_check("grip drops", lab.rig.foot.traction < 0.7 and lab.rig.foot.brake < 0.2,
+		"traction=%.2f brake=%.2f" % [lab.rig.foot.traction, lab.rig.foot.brake])
+	_check("speed ceiling rises", lab.rig.foot.speed_scale > 1.3, "%.2f" % lab.rig.foot.speed_scale)
+	lab.rig.foot.vel = Vector2(300, 0)
+	var start_x: float = lab.rig.foot.pos.x
+	_step(60, 1.0)
+	_step(60)
+	_check("slides on after releasing the key", lab.rig.foot.pos.x > start_x + 40.0,
+		"dx=%.0f" % (lab.rig.foot.pos.x - start_x))
+
+
+func _conveyor() -> void:
+	print("\n[10] conveyor")
+	_station(9)
+	var belt := _at(Vector2i(1, 27))
+	_check("belt exists", belt != null)
+	if belt == null:
+		return
+	_place(Vector2(3 * CELL, belt.collision_rect().position.y - 16))
+	_step(40)
+	_check("belt carries a standing body", lab.rig.foot.vel.x > 60.0,
+		"vx=%.0f" % lab.rig.foot.vel.x)
+	# Opposite belt pushes the other way.
+	var left := _at(Vector2i(7, 27))
+	_place(Vector2(9 * CELL, left.collision_rect().position.y - 16))
+	_step(40)
+	_check("second belt runs the other way", lab.rig.foot.vel.x < -60.0,
+		"vx=%.0f" % lab.rig.foot.vel.x)
+
+
+func _damping() -> void:
+	print("\n[11] damping medium")
+	_station(10)
+	var medium := _at(Vector2i(14, 23))
+	_check("volume exists", medium != null)
+	if medium == null:
+		return
+	var middle: Vector2 = medium.grid_rect().get_center()
+	_place(Vector2(middle.x, middle.y), Vector2(0, 700))
+	_step(2)
+	_check("volume sees both bodies", medium.occupancy == 2, str(medium.occupancy))
+	var before: float = lab.rig.foot.vel.y
+	_step(30)
+	_check("momentum is eaten", lab.rig.foot.vel.y < before * 0.8,
+		"%.0f -> %.0f" % [before, lab.rig.foot.vel.y])
+	# Outside the volume the same drop keeps its speed.
+	_station(10)
+	_place(Vector2(1360, 1500), Vector2(0, 700))
+	_step(30)
+	print("    DBG freefall foot=", lab.rig.foot.pos, " head=", lab.rig.head.pos, " vy=", lab.rig.foot.vel.y, " gnd=", lab.rig.foot.grounded)
+	_check("free fall outside keeps speed", lab.rig.foot.vel.y > 700.0,
+		"%.0f" % lab.rig.foot.vel.y)
+
+
+func _piston() -> void:
+	print("\n[12] piston")
+	_station(11)
+	var piston := _at(Vector2i(26, 27))
+	_check("piston exists", piston != null)
+	if piston == null:
+		return
+	var start: float = piston.extension
+	_step(120)
+	_check("rod extends on its cycle", piston.extension > start + 0.1,
+		"%.2f -> %.2f" % [start, piston.extension])
+	# A body standing on the rod head gets lifted.
+	piston.reset_state()
+	var rod_top: float = piston.rod_rect().position.y
+	lab.rig.place(Vector2(27 * CELL, rod_top - 30), false)
+	lab.rig.foot.vel = Vector2.ZERO
+	var y0: float = lab.rig.foot.pos.y
+	_step(140)
+	_check("rod lifts what stands on it", lab.rig.foot.pos.y < y0 - 10.0,
+		"%.0f -> %.0f" % [y0, lab.rig.foot.pos.y])
+
+
+## The four defects reported from the playtest, one assertion block each.
+func _regressions() -> void:
+	print("\n[regressions]")
+	# 1) Standing on a sticky panel: the foot must stay glued while the coil
+	#    fires, and the rig must not end up on its head.
+	_station(0)
+	var panel := _at(Vector2i(2, 1))
+	panel.position = Vector2(2 * 64, 6 * 64)
+	panel.cells = Vector2i(4, 1)
+	lab.rig.place(Vector2(3 * 64, 6 * 64 - 16), false)
+	lab.free_fall = false
+	_step(10)
+	var foot_before: Vector2 = lab.rig.foot.pos
+	_step(70, 0.0, true)
+	_check("sticky: foot is glued on the pad", lab.rig.foot.is_stuck())
+	_step(6, 0.0, false)
+	_check("sticky: pad still holds right after the launch", lab.rig.foot.is_stuck())
+	_check("sticky: foot did not slide", lab.rig.foot.pos.distance_to(foot_before) < 2.0,
+		"moved %.1f px" % lab.rig.foot.pos.distance_to(foot_before))
+	_check("sticky: head is launched above the foot", lab.rig.head.pos.y < lab.rig.foot.pos.y - 30.0,
+		"head %s foot %s" % [lab.rig.head.pos.round(), lab.rig.foot.pos.round()])
+	panel.cells = Vector2i(3, 1)
+	panel.position = Vector2(2 * 64, 64)
+
+	# 2) One-way platform: launch, then reel — the foot must end up ON the
+	#    platform with the head above it, not upside down.
+	_station(2)
+	lab.rig.place(Vector2(1760, 368), false)
+	lab.free_fall = false
+	_step(220, 0.0, true)
+	_step(24)
+	_step(280, 0.0, false, true)
+	_step(480)
+	var foot_end: Vector2 = lab.rig.foot.pos
+	var head_end: Vector2 = lab.rig.head.pos
+	_check("one-way: foot lands on the platform", absf(foot_end.y - 304.0) < 8.0, "y=%.0f" % foot_end.y)
+	_check("one-way: ends upright", head_end.y < foot_end.y - 40.0,
+		"head %s foot %s" % [head_end.round(), foot_end.round()])
+
+	# 3) Sustained pushing: the crate keeps moving while the key is held.
+	_station(7)
+	var crate: Node = null
+	var region: Rect2 = lab._room_region(7)
+	for component in lab.components:
+		if component.get_script().resource_path.ends_with("pushable_block.gd") \
+				and region.has_point(component.center()):
+			crate = component
+			break
+	if crate != null:
+		# Right of the overhead ledge, so the player's head can follow it.
+		crate.position = Vector2(1213, 1216)
+		crate.vel = Vector2.ZERO
+		lab.rig.place(Vector2(1172, 1264), false)
+		lab.free_fall = false
+		var x0: float = crate.position.x
+		_step(120, 1.0)
+		var x1: float = crate.position.x
+		_step(240, 1.0)
+		var x2: float = crate.position.x
+		_check("crate moves under held input", x1 > x0 + 20.0, "%.0f px" % (x1 - x0))
+		_check("crate keeps moving, no stall", x2 > x1 + 150.0 or x2 >= 1404.0,
+			"x=%.0f vx=%.0f" % [x2, crate.vel.x])
+
+	# 4) Piston: the rod is narrow, and the space beside it is empty.
+	_station(11)
+	var piston: Node = _at(Vector2i(26, 27))
+	_check("piston exposes body + rod separately", piston.collision_rects().size() == 2)
+	piston.reset_state()
+	var beside := Vector2(piston.grid_rect().position.x + 6.0, piston.grid_rect().position.y - 90.0)
+	_check("no invisible wall beside the rod", piston.deepest_contact(beside, 16.0).is_empty())
+	piston.extension = 1.0
+	var inside_rod: Vector2 = piston.rod_rect().get_center()
+	_check("rod itself is solid", not piston.deepest_contact(inside_rod, 16.0).is_empty())
+
+
+## The original five-room shaft must still work: same gates, same energies.
+func _shaft_regression() -> void:
+	print("\n[+] original shaft")
+	var shaft = load("res://main.tscn").instantiate()
+	root.add_child(shaft)
+	shaft.process_mode = Node.PROCESS_MODE_DISABLED
+	_check("five rooms", shaft.rooms.size() == 5, str(shaft.rooms.size()))
+	_check("four gates", shaft.gates.size() == 4, str(shaft.gates.size()))
+	_check("no components in the shaft", shaft.components.is_empty())
+	var rect := Rect2()
+	for solid in shaft.terrain:
+		if int(solid.gate) == 0:
+			rect = solid.rect
+			break
+	if not rect.has_area():
+		_check("first gate found", false)
+		shaft.queue_free()
+		return
+	# Drop three whole cells onto the 250-energy board.
+	shaft.rig.place(Vector2(rect.get_center().x, rect.position.y - 30.0), false)
+	shaft.free_fall = true
+	shaft.support_row = roundi(rect.position.y / CELL) - 3
+	for i in 40:
+		shaft._advance(1.0 / 240.0, 0.0, false, false)
+	_check("gate 1 breaks on a 3-cell drop", shaft.broken == 1, str(shaft.broken))
+	shaft.queue_free()
+
+
+func _lab_structure() -> void:
+	print("\n[+] lab structure")
+	_check("thirteen stations", lab.rooms.size() == 13, str(lab.rooms.size()))
+	_check("components collected", lab.components.size() >= 25, str(lab.components.size()))
+	_check("blocks registered", lab.blocks.size() >= 4, str(lab.blocks.size()))
+	var kinds := {}
+	for component in lab.components:
+		kinds[component.get_script().resource_path.get_file().get_basename()] = true
+	_check("all twelve kinds placed", kinds.size() >= 12, str(kinds.size()))
+	# Every component must snap to the 64 px grid the tile map uses.
+	var snapped := true
+	for component in lab.components:
+		var p: Vector2 = component.spawn_position
+		if not p.is_equal_approx(p.snapped(Vector2(CELL, CELL))):
+			snapped = false
+	_check("components sit on the grid", snapped)

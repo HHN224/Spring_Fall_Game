@@ -32,6 +32,7 @@ func _draw() -> void:
 				_draw_gate(solid.rect, gate)
 		else:
 			_draw_platform(solid.rect, solid.shelf, solid.wall)
+	game.draw_components(self)
 	_draw_effects()
 	_draw_rig(-game.camera + tremor)
 
@@ -147,6 +148,22 @@ func _draw_rig(position_offset: Vector2) -> void:
 	var hue := MINT.lerp(AMBER, rig.charge)
 	if rig.release_glow > 0.0 and rig.air_release:
 		hue = AMBER
+	# The coil is being stopped by a solid platform: say so with colour.
+	if game.spring_blocked > 0.0:
+		var snag: Color = Color("ff6a4a").lerp(Color("ffd0a0"), clampf(game.spring_blocked / 0.12, 0.0, 1.0) * 0.3)
+		hue = snag
+		draw_circle(game.spring_block_at, 5.0 + 4.0 * game.spring_blocked, Color(1.0, 0.42, 0.29, 0.45))
+		draw_arc(game.spring_block_at, 8.0 + 6.0 * game.spring_blocked, 0.0, TAU, 12,
+			Color(1.0, 0.55, 0.35, 0.8), 1.6, true)
+	# Sticky panels pin one end of the coil: show the glue pad and the tension.
+	for body in [rig.head, rig.foot]:
+		if not body.is_stuck():
+			continue
+		var stretch: float = (rig.foot.pos - rig.head.pos).length()
+		var tension := clampf(stretch / maxf(body.stick_hold, 1.0), 0.0, 1.0)
+		var glue: Color = AMBER.lerp(Color("ff6a4a"), tension)
+		draw_circle(body.stuck_point, 7.0 + 3.0 * tension, Color(glue, 0.22))
+		draw_arc(body.stuck_point, 9.0 + 4.0 * tension, 0.0, TAU, 20, Color(glue, 0.85), 2.0, true)
 	var coil := PackedVector2Array([start])
 	for i in range(1, 12):
 		var across := 10.5 if i % 2 == 0 else -10.5

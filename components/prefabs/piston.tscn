@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://components/piston.gd" id="1_script"]
+
+[node name="Piston" type="Node2D"]
+script = ExtResource("1_script")
+cells = Vector2i(2, 1)
