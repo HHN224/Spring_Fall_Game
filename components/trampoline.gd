@@ -24,7 +24,13 @@ var squash := 0.0
 var fired_at := -99.0
 
 
+func own_bounce() -> bool:
+	return true
+
+
 func on_hit(g: Node, body, info: Dictionary) -> void:
+	if not bool(info.get("allow_impact", true)):
+		return
 	if info.speed < min_impact:
 		return
 	if clock - fired_at < cooldown:

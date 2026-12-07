@@ -33,6 +33,8 @@ func _armed() -> bool:
 
 
 func on_hit(g: Node, body, info: Dictionary) -> void:
+	if not bool(info.get("allow_impact", true)):
+		return
 	if not _armed():
 		return
 	if foot_only and g != null and body == g.rig.head:

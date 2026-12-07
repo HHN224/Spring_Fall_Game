@@ -11,6 +11,7 @@ extends SceneTree
 
 const DT := 1.0 / 240.0
 const CELL := 64
+const MapComponent := preload("res://components/map_component.gd")
 
 var lab: Node
 var frame := 0
@@ -21,6 +22,7 @@ var failed := 0
 func _initialize() -> void:
 	lab = load("res://lab/lab.tscn").instantiate()
 	root.add_child(lab)
+	_silence_test_audio(lab)
 	# Drive the solver by hand from here on: the engine's own physics pass would
 	# move the bodies between our scripted steps and make the checks flaky.
 	# process_mode is the reliable switch; set_physics_process() gets re-enabled
@@ -40,6 +42,7 @@ func _process(_delta: float) -> bool:
 
 
 func _run_all() -> void:
+	_web_reference()
 	_sticky()
 	_trampoline()
 	_one_way()
@@ -55,21 +58,34 @@ func _run_all() -> void:
 	_regressions()
 	_lab_structure()
 	_shaft_regression()
+	_contact_regressions()
 
 
 # --- helpers ----------------------------------------------------------------
+
+func _silence_test_audio(game: Node) -> void:
+	# Fast manual physics tests must not leave WAV playback queued on the audio
+	# mixing thread at immediate exit. Audio is not part of these assertions.
+	for player: AudioStreamPlayer in game.sounds.values():
+		player.stop()
+		player.stream = null
+
 
 func _station(index: int) -> void:
 	lab._jump(index)
 	lab.free_fall = false
 
 
-## `drop_row` emulates "the player walked off a ledge at that row": the game's
-## whole-cell fall rule then decides the impact energy, exactly like the shaft.
+## A near-impact fixture. If a drop row is supplied, seed the REAL velocity
+## accumulated from that height. support_row is telemetry, not a speed cheat.
 func _place(foot: Vector2, speed := Vector2.ZERO, drop_row := -1) -> void:
-	lab.rig.place(foot, false)   # also puts the head at the natural standing span
-	lab.rig.head.vel = speed
-	lab.rig.foot.vel = speed
+	lab.rig.place(foot, false)
+	var incoming := speed
+	if drop_row >= 0 and speed == Vector2.ZERO:
+		var height: float = maxf(foot.y + lab.rig.foot.radius - drop_row * CELL, 0.0)
+		incoming.y = sqrt(2.0 * lab.Rig.GRAVITY * height)
+	lab.rig.head.vel = incoming
+	lab.rig.foot.vel = incoming
 	lab.free_fall = drop_row >= 0
 	if drop_row >= 0:
 		lab.support_row = drop_row
@@ -441,7 +457,9 @@ func _regressions() -> void:
 		lab.rig.place(Vector2(1172, 1264), false)
 		lab.free_fall = false
 		var x0: float = crate.position.x
-		_step(120, 1.0)
+		# Allow the Web-sized rig to close the gap at the unchanged 650 px/s²
+		# walking acceleration before measuring sustained push (0.75 s).
+		_step(180, 1.0)
 		var x1: float = crate.position.x
 		_step(240, 1.0)
 		var x2: float = crate.position.x
@@ -466,6 +484,7 @@ func _shaft_regression() -> void:
 	print("\n[+] original shaft")
 	var shaft = load("res://main.tscn").instantiate()
 	root.add_child(shaft)
+	_silence_test_audio(shaft)
 	shaft.process_mode = Node.PROCESS_MODE_DISABLED
 	_check("five rooms", shaft.rooms.size() == 5, str(shaft.rooms.size()))
 	_check("four gates", shaft.gates.size() == 4, str(shaft.gates.size()))
@@ -483,6 +502,9 @@ func _shaft_regression() -> void:
 	shaft.rig.place(Vector2(rect.get_center().x, rect.position.y - 30.0), false)
 	shaft.free_fall = true
 	shaft.support_row = roundi(rect.position.y / CELL) - 3
+	var incoming := Vector2(0, sqrt(2.0 * shaft.Rig.GRAVITY * CELL * 3))
+	shaft.rig.head.vel = incoming
+	shaft.rig.foot.vel = incoming
 	for i in 40:
 		shaft._advance(1.0 / 240.0, 0.0, false, false)
 	_check("gate 1 breaks on a 3-cell drop", shaft.broken == 1, str(shaft.broken))
@@ -505,3 +527,209 @@ func _lab_structure() -> void:
 		if not p.is_equal_approx(p.snapped(Vector2(CELL, CELL))):
 			snapped = false
 	_check("components sit on the grid", snapped)
+
+
+# --- Web feel regression ----------------------------------------------------
+# Reference samples are from the original physics.js World(1), dt=1/240,
+# spawn foot=(120,334), head=(120,278), a flat floor at y=350. They are measured
+# trajectories, not a second copy of the GDScript solver. Vector2 is float32,
+# hence small tolerances rather than a bitwise equality with JS doubles.
+var reference_rig = null
+var reference_rects: Array[Rect2] = [Rect2(-10000, 350, 20000, 30)]
+
+func _reference_collision(body, allow_impact: bool) -> void:
+	for rect in reference_rects:
+		var info := MapComponent.circle_rect(body.pos, body.radius, rect)
+		if info.is_empty():
+			continue
+		var normal: Vector2 = info.normal
+		body.pos += normal * float(info.penetration)
+		var incoming: float = body.vel.dot(normal)
+		if incoming < 0.0:
+			var bounce := 0.12 if allow_impact and incoming < -220.0 else 0.0
+			body.vel -= normal * incoming * (1.0 + bounce)
+		if normal.y < -0.65:
+			body.grounded = true
+
+func _reference_step(count: int, steer := 0.0, hold := false, retract := false) -> void:
+	for i in count:
+		reference_rig.step(DT, steer, hold, retract, func(_a, _b, _c): pass, _reference_collision)
+
+func _web_reference() -> void:
+	print("\n[Web feel] same input / same flat geometry")
+	reference_rig = preload("res://coil_rig.gd").new()
+	reference_rig.place(Vector2(120, 334), false)
+	_reference_step(480)
+	var rest_span: float = reference_rig.foot.pos.y - reference_rig.head.pos.y
+	_check("Web resting span", absf(rest_span - 55.01855) < 0.12, "%.4f / Web 55.0186" % rest_span)
+	_reference_step(168, 0.0, true)
+	var compressed_span: float = reference_rig.foot.pos.y - reference_rig.head.pos.y
+	_check("Web compressed span", absf(compressed_span - 29.99513) < 0.12,
+		"%.4f / Web 29.9951" % compressed_span)
+	_check("Web full charge", reference_rig.charge > 0.999)
+	_reference_step(1)
+	_check("Web launch head velocity", absf(reference_rig.head.vel.y + 1147.0558) < 1.0,
+		"%.3f / Web -1147.056" % reference_rig.head.vel.y)
+	var head_peak: float = reference_rig.head.pos.y
+	var foot_peak: float = reference_rig.foot.pos.y
+	for i in 200:
+		_reference_step(1, 0.0, false, i > 12 and i < 130)
+		head_peak = minf(head_peak, reference_rig.head.pos.y)
+		foot_peak = minf(foot_peak, reference_rig.foot.pos.y)
+	_check("Web head apex after retract", absf(head_peak - 152.88861) < 0.3,
+		"%.3f / Web 152.889" % head_peak)
+	_check("Web foot apex after retract", absf(foot_peak - 191.37138) < 0.3,
+		"%.3f / Web 191.371" % foot_peak)
+	reference_rig.place(Vector2(120, 334), false)
+	_reference_step(480)
+	_reference_step(120, 1.0)
+	_check("Web acceleration / walking distance", absf(reference_rig.foot.pos.x - 178.34798) < 0.15,
+		"%.3f / Web 178.348" % reference_rig.foot.pos.x)
+	_reference_step(120)
+	_check("Web braking distance", absf(reference_rig.foot.pos.x - 189.89191) < 0.15,
+		"%.3f / Web 189.892" % reference_rig.foot.pos.x)
+
+	# Same 65px tunnel as Web scene 0: normal walking must not passively
+	# squeeze the spring; intentional S compression must fit without snapping.
+	reference_rects.assign([Rect2(0, 330, 1000, 24), Rect2(220, 180, 220, 85)])
+	reference_rig.place(Vector2(105, 314), false)
+	_reference_step(240)
+	_reference_step(528, 1.0)
+	_check("Web low tunnel blocks uncompressed walking", reference_rig.foot.pos.x < 250.0)
+	reference_rig.place(Vector2(105, 314), false)
+	_reference_step(240)
+	_reference_step(168, 0.0, true)
+	_reference_step(576, 1.0, true)
+	_check("Web low tunnel accepts compressed body", reference_rig.foot.pos.x > 455.0)
+
+	# Internal spring impulse in free air must conserve vertical COM momentum,
+	# apart from the gravity added by this one fixed step.
+	reference_rects.clear()
+	reference_rig.place(Vector2(450, 200), false)
+	reference_rig.head.pos.y = 170.0
+	reference_rig.head.vel.y = 200.0
+	reference_rig.foot.vel.y = 200.0
+	reference_rig.charge = 1.0
+	reference_rig.charging = true
+	_reference_step(1)
+	var momentum: float = reference_rig.head.vel.y * reference_rig.head.mass + reference_rig.foot.vel.y * reference_rig.foot.mass
+	var expected: float = (reference_rig.head.mass + reference_rig.foot.mass) * (200.0 + reference_rig.GRAVITY * DT)
+	_check("Web aerial release fires two opposite bodies", reference_rig.head.vel.y < 0.0 and reference_rig.foot.vel.y > 900.0)
+	_check("Web aerial impulse conserves COM momentum", absf(momentum - expected) < 0.001,
+		"%.5f / %.5f" % [momentum, expected])
+
+	reference_rects.assign([Rect2(-10000, 350, 20000, 30)])
+	reference_rig.place(Vector2(120, 334), false)
+	var stable := true
+	for i in 240 * 45:
+		var cycle := i % 360
+		_reference_step(1, 1.0 if i % 1800 < 900 else -1.0, cycle < 160, cycle > 170 and cycle < 240)
+		stable = stable and reference_rig.head.pos.is_finite() and reference_rig.foot.pos.is_finite()
+		stable = stable and reference_rig.head.vel.is_finite() and reference_rig.foot.vel.is_finite()
+		stable = stable and reference_rig.head.pos.distance_to(reference_rig.foot.pos) <= reference_rig.MAX_LENGTH + 1.0
+	_check("45-second fixed-step physics stays finite and connected", stable)
+	reference_rig = null
+
+
+func _contact_regressions() -> void:
+	print("\n[Web feel] pre-contact speed / component collision parity")
+	var game = load("res://main.tscn").instantiate()
+	root.add_child(game)
+	_silence_test_audio(game)
+	game.process_mode = Node.PROCESS_MODE_DISABLED
+	game.terrain.assign([{"rect": Rect2(0, 350, 1000, 24), "gate": 0,
+		"shelf": false, "dock": false, "wall": false}])
+	game.gates.assign([{"need": 120.0, "room": 0, "name": "test", "tip": [], "y": 350.0}])
+	game.components.clear()
+	game.blocks.clear()
+
+	# The old clean-drop branch turned 50 px/s into ~635 px/s just because the
+	# support row was three cells away. A grid label is not physical momentum.
+	game.broken = 0
+	game.rig.place(Vector2(500, 335), false)
+	game.rig.foot.vel = Vector2(0, 50)
+	game.support_row = 2
+	game.free_fall = true
+	game._collide(game.rig.foot, true)
+	_check("grid metadata alone cannot shatter a board", game.broken == 0)
+	_check("slow landing does not gain fake bounce", absf(game.rig.foot.vel.y) < 0.001,
+		"vy=%.3f" % game.rig.foot.vel.y)
+
+	# With identical incoming velocity, toggling the free_fall bookkeeping must
+	# have no effect whatsoever on the collision result.
+	var reference_velocity := 0.0
+	for clean in [false, true]:
+		game.broken = 0
+		game.rig.place(Vector2(500, 335), false)
+		game.rig.foot.vel = Vector2(0, 500)
+		game.free_fall = clean
+		game.support_row = 1
+		game._collide(game.rig.foot, true)
+		if not clean:
+			reference_velocity = game.rig.foot.vel.y
+		else:
+			_check("S/C bookkeeping cannot change an identical impact",
+				absf(game.rig.foot.vel.y - reference_velocity) < 0.001)
+
+	# A component plate and a tile plate must both break-and-continue in the
+	# SAME step, with the same 0.83 retained normal velocity.
+	game.broken = 0
+	game.rig.place(Vector2(500, 335), false)
+	game.rig.foot.vel = Vector2(0, 800)
+	game._collide(game.rig.foot, true)
+	var tile_y: float = game.rig.foot.pos.y
+	var tile_speed: float = game.rig.foot.vel.y
+	var plate = preload("res://components/breakable_platform.gd").new()
+	plate.position = Vector2(0, 350)
+	plate.cells = Vector2i(16, 1)
+	plate.threshold = 120.0
+	game.components.assign([plate])
+	game.terrain.clear()
+	game.rig.place(Vector2(500, 335), false)
+	game.rig.foot.vel = Vector2(0, 800)
+	game._collide(game.rig.foot, true)
+	_check("component shatters on pre-resolution speed", plate.broken)
+	_check("broken plate does not stop or push out the foot",
+		absf(game.rig.foot.vel.y - tile_speed) < 0.001 and absf(game.rig.foot.pos.y - tile_y) < 0.001,
+		"vy=%.1f / tile %.1f, y=%.1f / tile %.1f" % [game.rig.foot.vel.y, tile_speed, game.rig.foot.pos.y, tile_y])
+	_check("broken plate keeps downward momentum", game.rig.foot.vel.y > 600.0 and not game.rig.foot.grounded)
+
+	plate.reset_state()
+	game.rig.place(Vector2(500, 335), false)
+	game.rig.foot.vel = Vector2(0, 800)
+	game._collide(game.rig.foot, false)
+	_check("constraint corrections cannot shatter geometry", not plate.broken)
+
+	# Ordinary hard components use the same 0.12 restitution as tile geometry.
+	var solid = preload("res://components/solid_block.gd").new()
+	solid.position = Vector2(0, 350)
+	solid.cells = Vector2i(16, 1)
+	game.components.assign([solid])
+	game.rig.place(Vector2(500, 335), false)
+	game.rig.foot.vel = Vector2(0, 800)
+	game._collide(game.rig.foot, true)
+	_check("hard components preserve Web landing rebound", absf(game.rig.foot.vel.y + 96.0) < 0.01)
+	var pressure = preload("res://components/impact_plate.gd").new()
+	pressure.position = Vector2(0, 350)
+	pressure.cells = Vector2i(16, 1)
+	pressure.threshold = 0.0
+	game.components.assign([pressure])
+	game.rig.place(Vector2(500, 335), false)
+	game.rig.foot.vel = Vector2(0, 800)
+	game._collide(game.rig.foot, false)
+	_check("constraint pass cannot fire even a zero-threshold plate", not pressure.triggered)
+	var trampoline = preload("res://components/trampoline.gd").new()
+	trampoline.position = Vector2(0, 350)
+	trampoline.cells = Vector2i(16, 1)
+	trampoline.min_impact = 0.0
+	game.components.assign([trampoline])
+	game.rig.place(Vector2(500, 335), false)
+	game.rig.foot.vel = Vector2(0, 800)
+	game._collide(game.rig.foot, false)
+	_check("constraint pass cannot launch even a zero-minimum trampoline", game.rig.foot.vel.y == 0.0 and trampoline.squash == 0.0)
+	game.components.clear()
+	plate.free()
+	solid.free()
+	pressure.free()
+	trampoline.free()
+	game.free()

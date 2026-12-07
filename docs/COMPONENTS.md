@@ -5,7 +5,7 @@
 
 - **试验场**：`lab/lab.tscn`（13 个站点，1–12 号各一个组件，13 号是组合关）
 - **生成脚本**：`tools/build_lab_map.gd`（重新生成 `lab/lab_map.tscn`）
-- **行为测试**：`tools/component_test.gd`（52 项断言，无头运行）
+- **行为测试**：`tools/component_test.gd`（96 项断言，无头运行）
 
 ```bash
 # 主井（原有 5 关）
@@ -14,7 +14,7 @@ godot --path .
 # 组件试验场
 godot --path . lab/lab.tscn
 
-# 回归 + 组件行为测试（全部通过会打印 "52 passed, 0 failed"）
+# 回归 + 组件行为测试（全部通过会打印 "96 passed, 0 failed"）
 godot --headless --path . --script tools/component_test.gd
 
 # 重新生成试验场（会覆盖 lab/lab_map.tscn）
@@ -83,7 +83,7 @@ components/prefabs/
 **玩法**
 - 悬挂：把头顶到天花板胶板上，脚在下面吊着。
 - 借力：钉住时按住 `S` 蓄力，松开——**粘住的那一端在弹射瞬间保持不动**，
-  反作用力全部加到自由端上，所以这一下比普通起跳猛得多（测试里脚部下击速度 852 px/s）。
+  反作用力全部加到自由端上，所以这一下比普通起跳猛得多（测试里脚部下击速度 896 px/s）。
   弹射后胶面会一直吸住，直到弹簧被拉到 `hold` 才会「啪」地放开。
 - 回收：按 `C` 立即脱胶并把另一端收回来。
 - 从竖墙上「揭下来」：朝背离墙的方向按 A/D 约 0.1 秒。
@@ -151,7 +151,9 @@ components/prefabs/
 | `group` | "" | 同名的板会一起碎（留空 = 各自独立） |
 | `channel` | "" | 被压力板点亮时直接碎裂 |
 
-**能量单位**：`½mv² / 1000`，或者整格下落 `m·g·64·格数 / 1000`
+**能量单位**：始终按真实碰撞前速度计算 `½mv² / 1000`。整格高度公式只作为关卡设计估算，不再覆盖实际速度。Web 的 `m·v↓` 是另一种冲击代理，阈值不能直接照抄。
+
+碎板使用 `on_impact()` 在角色被推出和停下之前判定；达到阈值时当步移除碰撞，保留 83% 法线速度继续穿过。普通硬组件和瓦片地形使用一致的 0.12 回弹，蹦床则保留自身参数。位置约束迭代不触发新的撞击事件。
 （脚部一格 = 90.72，所以 3 格 ≈ 272）。阈值不同、朝向不同、独立破碎都支持。
 
 ### 7) 冲击压力板 `impact_plate.gd`
@@ -296,7 +298,7 @@ components/prefabs/
 | `lab/lab_hud.gd` | 站点列表 + 实时遥测面板 |
 | `lab/lab_map.tscn` | 13 个房间，由生成脚本写出 |
 | `tools/build_lab_map.gd` | 试验场生成器（`--script` 运行） |
-| `tools/component_test.gd` | 52 项行为/回归断言 |
+| `tools/component_test.gd` | 96 项行为/回归断言 |
 | `tools/lab_tour.tscn` | 截图用驱动场景（每 2.5 秒换一站） |
 | `coil_demo.gd` | 组件收集、碰撞分发、通道广播、物块物理 |
 | `coil_rig.gd` | 双体弹簧；新增 `traction/brake/carried/drag/gravity_scale` 与粘附状态 |

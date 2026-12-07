@@ -78,9 +78,6 @@ func _draw_telemetry() -> void:
 	_text(Vector2(860, 359), "脚部下击能量", 15, MUTED)
 	var downward := maxf(rig.foot.vel.y, 0.0)
 	var energy: float = 0.5 * rig.foot.mass * downward * downward / game.ENERGY_SCALE
-	if game.free_fall and not rig.foot.grounded:
-		var row := floori((rig.foot.pos.y + rig.foot.radius) / game.CELL)
-		energy = game.free_fall_energy(rig.foot.mass, row - game.support_row)
 	_text(Vector2(1035, 359), "%4.0f" % energy, 16, AMBER, true)
 	_meter(Vector2(860, 369), energy / 1600.0, AMBER)
 	if game.broken < game.gates.size():
@@ -111,8 +108,7 @@ func _draw_telemetry() -> void:
 		_text(Vector2(860, 437), "%s · %.0f%s" % [result, game.impact_score, distance], 15,
 			MINT if game.impact_broke else AMBER)
 	elif game.broken < game.gates.size():
-		var per_cell: float = game.free_fall_energy(rig.foot.mass, 1)
-		_text(Vector2(860, 437), "脚部自由落体每格 +%.2f 能量" % per_cell, 13, MUTED)
+		_text(Vector2(860, 437), "真实速度判定 · 同时观察两端运动", 13, MUTED)
 
 
 
@@ -122,7 +118,9 @@ func _draw_controls() -> void:
 	_control_row(522, "A / D", "左右移动")
 	_control_row(554, "S / ↓", "压缩蓄力 · 松开释放")
 	_control_row(586, "C", "按住回收 · 弹起后提脚")
-	_text(Vector2(860, 634), "1 格 = 64 px · 直立 1.5 格 · 蹲下 1 格", 14, MUTED)
+	_text(Vector2(860, 613), "上v %.0f / 下v %.0f / 距 %.1f px" % [game.rig.head.vel.y,
+		game.rig.foot.vel.y, game.rig.head.pos.distance_to(game.rig.foot.pos)], 12, MINT)
+	_text(Vector2(860, 634), "1 格 = 64 px · 直立约 84 / 蹲下 59 px", 13, MUTED)
 
 
 func _draw_footer() -> void:

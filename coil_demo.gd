@@ -226,6 +226,8 @@ func _tick_camera(dt: float) -> void:
 	camera = camera_start.lerp(room_camera(active_room), blend)
 
 
+## Analytic height estimate for design tools only. The collision solver and HUD
+## intentionally do not substitute this for the spring's real velocity.
 func free_fall_energy(mass: float, cells: int) -> float:
 	return mass * Rig.GRAVITY * CELL * maxi(cells, 0) / ENERGY_SCALE
 
@@ -390,21 +392,19 @@ func _collide(body: Rig.Body, allow_impact: bool) -> void:
 			var nearest: float = depths.min()
 			normal = [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN][depths.find(nearest)]
 			penetration = body.radius + nearest
-		if allow_impact and normal.y < -0.55 and body.vel.y > 0.0:
+		if allow_impact and normal.y < -0.55 and body.vel.y > 90.0:
 			var row := roundi(rect.position.y / CELL)
-			var drop := row - support_row if free_fall else 0
-			var is_grid_drop := drop > 0 and body == rig.foot
+			# Grid distance is telemetry only. Never replace the real pre-contact
+			# velocity: the spring, drag, and recoil have already changed it.
+			var drop := maxi(row - support_row, 0) if body == rig.foot else 0
 			var energy := 0.5 * body.mass * body.vel.y * body.vel.y / ENERGY_SCALE
-			if is_grid_drop:
-				energy = free_fall_energy(body.mass, drop)
-				body.vel.y = sqrt(2.0 * Rig.GRAVITY * CELL * drop)
 			if gate == broken and gate >= 0 and energy >= gates[gate].need:
-				_break_gate(gate, closest, energy, drop if is_grid_drop else 0)
+				_break_gate(gate, closest, energy, drop)
 				body.vel.y *= 0.83
 				free_fall = false
 				continue
 			if body.vel.y > 150.0:
-				_land(closest, body.vel.y, energy, gate, drop if is_grid_drop else 0)
+				_land(closest, body.vel.y, energy, gate, drop)
 			if body == rig.foot and normal.y < -0.65:
 				support_row = row
 				if solid.dock and broken == gates.size() and not completed:
@@ -438,14 +438,25 @@ func _collide_components(body: Rig.Body, allow_impact: bool) -> void:
 		info["energy"] = contact.energy
 		info["drop_cells"] = contact.drop
 		info["vel_before"] = body.vel
+		info["allow_impact"] = allow_impact
+		if allow_impact:
+			component.on_impact(self, body, info)
+			if not component.blocks_bodies():
+				# A shattered board is no longer a wall this very step. Keep the
+				# impact velocity and position, as in the Web break-and-continue.
+				continue
 		body.pos += normal * float(info.penetration)
 		if incoming < 0.0:
-			body.vel -= normal * incoming
+			var bounce := 0.12 if allow_impact and incoming < -220.0 else 0.0
+			# Trampolines supply their own outgoing velocity in on_hit().
+			if component.has_method("own_bounce") and component.own_bounce():
+				bounce = 0.0
+			body.vel -= normal * incoming * (1.0 + bounce)
 		if normal.y < -0.65:
 			body.grounded = true
 			if body == rig.foot:
 				support_row = roundi(rect.position.y / CELL)
-		_apply_surface(body, component)
+			_apply_surface(body, component)
 		component.on_hit(self, body, info)
 
 
@@ -483,15 +494,14 @@ func _collide_blocks(body: Rig.Body, allow_impact: bool) -> void:
 
 func _contact_energy(body: Rig.Body, rect: Rect2, normal: Vector2, incoming: float,
 		allow_impact: bool) -> Dictionary:
-	var speed := maxf(-incoming, 0.0)
+	# Positional constraint passes still resolve geometry, but must never fire
+	# another impact/launch. In particular they are not an extra source of energy.
+	var speed := maxf(-incoming, 0.0) if allow_impact else 0.0
 	var energy := 0.5 * body.mass * speed * speed / ENERGY_SCALE
 	var drop := 0
-	if allow_impact and free_fall and body == rig.foot and normal.y < -0.55 and body.vel.y > 0.0:
+	if allow_impact and body == rig.foot and normal.y < -0.55 and body.vel.y > 0.0:
 		var row := roundi(rect.position.y / CELL)
-		drop = row - support_row
-		if drop > 0:
-			energy = free_fall_energy(body.mass, drop)
-			body.vel.y = sqrt(2.0 * Rig.GRAVITY * CELL * drop)
+		drop = maxi(row - support_row, 0)
 	return {"energy": energy, "drop": drop, "speed": speed}
 
 

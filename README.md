@@ -32,7 +32,7 @@ The goal is to descend a five-room shaft. Each room is sealed by orange **cracke
 | `P` | Pause |
 | `L` | Switch between the shaft and the component lab |
 
-The rig stands 1.5 grid cells tall and crouches to 1 cell, so a one-cell gap can be squeezed through by charging while you walk. The window auto-pauses whenever it loses focus.
+The physics rig matches the Web prototype: 66 px natural spring length, 30 px compressed length, and 230 px maximum stretch. Under gravity it stands about 84 px tall and compresses to about 59 px, so a 64 px one-cell gap requires charging while you walk. Tile size does not redefine the spring lengths. The window auto-pauses whenever it loses focus.
 
 ## Play the release
 
@@ -74,7 +74,7 @@ Full parameter reference, wiring rules and the known limitations are in
 **[docs/COMPONENTS.md](docs/COMPONENTS.md)**.
 
 ```bash
-godot --headless --path . --script tools/component_test.gd   # 52 behaviour checks
+godot --headless --path . --script tools/component_test.gd   # 96 component / Web feel checks
 godot --headless --path . --script tools/build_lab_map.gd    # rebuild the lab map
 ```
 
@@ -181,7 +181,31 @@ Fall_Game/
 - **`coil_rig.gd`** is a small physics solver: a head body (mass 1.0) and a foot body (mass 1.35) connected by a damped spring. Charging drives the rest length toward a crouch, releasing applies an impulse along the head→foot axis. Three relaxation passes keep the pair from violating min/max length.
 - **`coil_demo.gd`** builds collision data by scanning the tile layers: every horizontal run of tiles becomes one rectangle, so the level is authored in the editor and read back as a flat list of boxes. It also runs a fixed camera frame per room with a 0.23 s blend, and synthesises all audio as `AudioStreamWAV` at startup.
 - **`shaft_room.gd`** is a `@tool` script. Select any of the five layers in `shaft_map.tscn` and you can edit its `room_cells`, `camera_cell`, `checkpoint_cell`, `break_energy`, `title` and `hint` from the inspector; the script draws the room and camera bounds directly in the viewport.
-- Impact energy is `½·m·v² / 1000` for a physical hit, or `m·g·cell·cells / 1000` when you fall a whole number of grid cells, so drop height is what really matters.
+- Impact energy is always `½·m·v² / 1000`, calculated from the **actual pre-contact velocity**. Whole-cell drop distance is telemetry only and never overwrites velocity. The Godot maps retain their authored energy thresholds; the Web demo uses the different momentum proxy `m·v↓`, so the numerical thresholds are not interchangeable.
+
+### Web 手感对齐修复（2026-12-07）
+
+本次保留现有主井、组件和美术，只修复移植改变的基础运动规则：
+
+1. **角色尺寸与弹簧长度恢复原值。** 原版 Godot 为适配网格，把自然长度设成约 78.05 px、压缩长度 35 px、出生间距 67 px；现在分别恢复 Web 的 **66 / 30 / 56 px**。自然站立时的两端距离由重力与刚度决定，约 55 px，不再强行凑成 1.5 格。
+2. **不再用下落格数重写速度。** 删除碰撞前 `sqrt(2*g*CELL*drop)` 的速度覆盖和纯下落能量替换。按过 S/C、在介质中减速、弹簧拉回下身等情况，全部使用同一条真实运动轨迹；HUD 同样读取真实速度。
+3. **组件地板先判破碎，再解算碰撞。** 新增 `on_impact()` 预碰撞阶段。击碎的板当步不再把角色推回板面或清零速度，保留 83% 的法线速度继续下坠，与 Web 的 `break-and-continue` 一致。
+4. **普通组件的落地回弹与地形一致。** 硬组件使用 0.12 恢复系数；蹦床保留自身的回弹，避免重复加成。三个位置约束迭代只修正接触，不额外触发撞击、碎板或蹦床发射。地面材质只在顶部支撑接触时生效，不在侧擦时改变行走。
+5. **保留本来正确的移动参数。** 240 Hz、重力 1050、质量 1/1.35、释放冲量 1160、回收刚度 185、地面加速 650 / 制动 2600 均未改大来掩盖问题。主井和试验场都增加两端向下速度及实际间距读数。
+
+`tools/component_test.gd` 新增 Web 实测轨迹参考断言。在同样的平地与输入时间线上：
+
+| 观测项 | Web | 修复前 Godot | 修复后 Godot |
+|---|---:|---:|---:|
+| 自然稳定距离（2 s） | 55.0186 px | 67.0000 px | 55.0185 px |
+| 压缩后距离（再按 S 0.7 s） | 29.9951 px | 34.9951 px | 29.9951 px |
+| 释放首步上身速度 | -1147.056 px/s | -1149.847 px/s | -1147.056 px/s |
+| 同时机回收后的上身最高点 y | 152.889 px | 142.283 px | 152.889 px |
+| 同时机回收后的下身最高点 y | 191.371 px | 190.674 px | 191.372 px |
+
+坐标 y 越小越高。参考断言允许少量 float32/JS double 差异，同时覆盖窄道、空中反向释放、质心动量、移动制动和 45 秒稳定性。新增碰撞回归验证“同一真实速度不因纯下落标记而改变结果”“碎板当步继续下坠”“约束迭代不触发二次撞击”。旧测试中的近碰撞下落夹具改为显式赋予真实落速，不再靠格数标记制造冲击。
+
+**兼容边界：** 现有关卡仍使用 Godot 的能量阈值；粘附发射、阻挡弹簧的实体、冰面、推箱等是项目原有扩展，不声称这些行为与没有相应组件的 Web Demo 完全相同。未重新发布旧 `build/` 可执行文件；请 F5 从源码测试，之后再重新导出。
 
 ### The shaft
 
