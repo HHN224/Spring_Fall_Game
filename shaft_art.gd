@@ -24,8 +24,13 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, game.VIEW_SIZE), INK)
 	var tremor: Vector2 = Vector2(sin(game.shake * 7.0), cos(game.shake * 5.8)) * game.shake * 0.52
 	draw_set_transform(-game.camera + tremor)
-	_draw_shaft()
+	# One view rect for the whole pass: the shaft draws five rooms and the lab
+	# draws thirteen, and everything outside this box is invisible work.
+	var view: Rect2 = game.view_rect()
+	_draw_shaft(view)
 	for solid in game.terrain:
+		if not view.intersects(solid.rect):
+			continue
 		var gate: int = solid.gate
 		if gate >= 0:
 			if gate >= game.broken:
@@ -33,11 +38,11 @@ func _draw() -> void:
 		else:
 			_draw_platform(solid.rect, solid.shelf, solid.wall)
 	game.draw_components(self)
-	_draw_effects()
+	_draw_effects(view)
 	_draw_rig(-game.camera + tremor)
 
 
-func _draw_shaft() -> void:
+func _draw_shaft(view: Rect2) -> void:
 	var cell: int = game.CELL
 	var top: int = floori(game.camera.y / cell) * cell
 	var left: int = floori(game.camera.x / cell) * cell
@@ -53,15 +58,19 @@ func _draw_shaft() -> void:
 	for i in game.rooms.size():
 		var room = game.rooms[i]
 		var at: Vector2 = game.room_camera(i) + Vector2(100, 128)
+		if not view.intersects(Rect2(at - Vector2(16, 26), Vector2(210, 40))):
+			continue
 		draw_rect(Rect2(at - Vector2(12, 22), Vector2(141, 31)), Color("0c1721"))
 		draw_rect(Rect2(at - Vector2(12, 22), Vector2(2, 31)), Color("3b6868"))
 		draw_string(game.mono, at + Vector2(0, -1), "%02d" % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, MINT.darkened(0.37))
 		draw_string(game.font, at + Vector2(31, 0), room.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("86a6ad"))
-	_draw_dock()
+	_draw_dock(view)
 
 
-func _draw_dock() -> void:
+func _draw_dock(view: Rect2) -> void:
 	if not game.dock.has_area():
+		return
+	if not view.intersects(game.dock.grow(160.0)):
 		return
 	var base := Vector2(game.dock.get_center().x, game.dock.position.y - 2)
 	var lit: bool = game.completed
@@ -120,8 +129,10 @@ func _draw_gate(rect: Rect2, id: int) -> void:
 	draw_line(Vector2(center, y + 34), Vector2(center + 9, y + 28), light.darkened(0.2), 1.5, true)
 
 
-func _draw_effects() -> void:
+func _draw_effects(view: Rect2) -> void:
 	for ring in game.rings:
+		if not view.has_point(ring.pos):
+			continue
 		var points := PackedVector2Array()
 		var hue: Color = ring.hue
 		hue.a = (1.0 - ring.age) * 0.5
@@ -130,6 +141,8 @@ func _draw_effects() -> void:
 			points.append(ring.pos + Vector2(cos(angle), sin(angle) * 0.28) * ring.radius * ring.age)
 		draw_polyline(points, hue, 1.4, true)
 	for particle in game.particles:
+		if not view.has_point(particle.pos):
+			continue
 		var hue: Color = particle.hue
 		hue.a = minf(particle.life / particle.full * 1.5, 1.0)
 		draw_rect(Rect2(particle.pos, Vector2.ONE * particle.size), hue)

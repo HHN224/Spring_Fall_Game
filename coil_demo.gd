@@ -213,6 +213,14 @@ func _room_at(at: Vector2, fallback: int) -> int:
 	return fallback
 
 
+## World-space area the camera can see, grown a little so that nothing pops in
+## at the edge. Everything that is drawn off-screen is skipped: the lab keeps
+## thirteen stations alive at once and drawing all of them every frame cost more
+## than the whole physics step.
+func view_rect() -> Rect2:
+	return Rect2(camera, VIEW_SIZE).grow(CELL * 2.0)
+
+
 func _tick_camera(dt: float) -> void:
 	var region := _room_region(active_room)
 	if not region.grow(CAMERA_MARGIN).has_point(rig.foot.pos):
@@ -734,7 +742,12 @@ func surface_title(key: String) -> String:
 
 
 func draw_components(canvas: CanvasItem) -> void:
+	var view := view_rect()
 	for component in components:
+		# Same view culling as the terrain: a station you cannot see must not
+		# cost a single draw call.
+		if not view.intersects(component.grid_rect().grow(CELL * 2.0)):
+			continue
 		component.draw_on(canvas)
 
 
