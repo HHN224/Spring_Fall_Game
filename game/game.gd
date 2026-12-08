@@ -213,7 +213,8 @@ func _room_region(id: int) -> Rect2:
 
 # --- run flow ---------------------------------------------------------------
 
-## Impact energy of a clean whole-cell drop, in the unit the HUD calls 破板能量.
+## Analytic height estimate for design tools only. The collision solver and HUD
+## intentionally do not substitute this for the spring's real velocity.
 func free_fall_energy(mass: float, cells: int) -> float:
 	return mass * Rig.GRAVITY * CELL * maxi(cells, 0) / ENERGY_SCALE
 
