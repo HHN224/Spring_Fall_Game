@@ -48,4 +48,26 @@ func tick(_g: Node, dt: float) -> void:
 
 
 func paint_visual() -> void:
-	visual.set_fill(AMBER.lerp(Color.WHITE, flash * 0.35))
+	visual.set_draw_fn(draw_on)
+
+
+## 造型：深棕底 + 蜂窝吸盘阵列。本地坐标（原点=组件左上角）。
+func draw_on(c: CanvasItem) -> void:
+	var rect := local_grid_rect()
+	c.draw_rect(Rect2(rect.position + Vector2(0, 5), rect.size), Color("0a0f13"))
+	c.draw_rect(rect, Color("2a2118"))
+	c.draw_rect(rect, Color("6b4a2c"), false, 1.5)
+	# 蜂窝吸盘。
+	var step := 22.0
+	var y := rect.position.y + 12.0
+	while y < rect.end.y - 6.0:
+		var x := rect.position.x + 12.0
+		while x < rect.end.x - 6.0:
+			var glow := 0.45 + 0.35 * sin(clock * 2.2 + x * 0.05 + y * 0.04)
+			c.draw_circle(Vector2(x, y), 3.4, Color(AMBER, 0.16 * glow))
+			c.draw_circle(Vector2(x, y), 2.2, Color(AMBER, 0.45 + 0.25 * glow))
+			x += step
+		y += step
+	c.draw_rect(rect, Color(AMBER, 0.16 + 0.25 * flash), false, 2.0)
+	top_edge(c, rect, Color(AMBER, 0.75), 2.0)
+	draw_caption(c, rect.position + Vector2(6, 14), Color(1.0, 0.82, 0.6, 0.9))

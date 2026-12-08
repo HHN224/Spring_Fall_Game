@@ -16,6 +16,9 @@ var _frames := 0
 var _limit := 90
 var _output := "res://build/shot.png"
 var _station := -1
+## 可选：覆盖镜头模式（-1 = 不改）。第 5 个参数是全局，第 6 个是房间覆盖。
+var _camera_mode := -1
+var _room_mode := -1
 
 
 func _initialize() -> void:
@@ -30,6 +33,10 @@ func _initialize() -> void:
 		_limit = int(args[2])
 	if args.size() > 3:
 		_station = int(args[3])
+	if args.size() > 4:
+		_camera_mode = int(args[4])
+	if args.size() > 5:
+		_room_mode = int(args[5])
 	root.add_child(_scene)
 	# A lab station jump has to happen once the level is built.
 	if _station >= 0 and _scene.has_method("_jump"):
@@ -38,6 +45,13 @@ func _initialize() -> void:
 
 func _process(_delta: float) -> bool:
 	_frames += 1
+	# 第 2 帧关卡已经建好，这时覆盖镜头模式，后面几帧让镜头收敛。
+	if _frames == 2:
+		if _camera_mode >= 0 and _scene.get("camera_mode") != null:
+			_scene.set("camera_mode", _camera_mode)
+		if _room_mode >= 0 and _scene.get("rooms") != null:
+			for room in _scene.rooms:
+				room.camera_mode = _room_mode
 	# The window never takes focus under automation, so the game auto-pauses.
 	if _scene.has_method("_set_paused"):
 		_scene._set_paused(false)

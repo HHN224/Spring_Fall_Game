@@ -13,9 +13,6 @@ cells = Vector2i(2, 1)
 [node name="Visual" type="Node2D" parent="."]
 script = ExtResource("2_visual")
 
-[node name="Rod" type="Node2D" parent="."]
-script = ExtResource("2_visual")
-
 [node name="Collision" type="StaticBody2D" parent="Visual"]
 
 [node name="Shape" type="CollisionShape2D" parent="Visual/Collision"]

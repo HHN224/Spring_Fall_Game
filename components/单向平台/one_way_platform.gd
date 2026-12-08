@@ -65,4 +65,34 @@ func surface() -> Dictionary:
 
 
 func paint_visual() -> void:
-	visual.set_fill(EDGE)
+	visual.set_draw_fn(draw_on)
+
+
+## 造型：薄板 + 通行侧的方向箭头。本地坐标（原点=组件左上角）。
+func draw_on(c: CanvasItem) -> void:
+	var rect := local_grid_rect()
+	var normal := solid_normal()
+	var slab: Rect2
+	if absf(normal.y) > 0.5:
+		var height := minf(14.0, rect.size.y)
+		slab = Rect2(rect.position, Vector2(rect.size.x, height))
+		if normal.y > 0.0:
+			slab.position.y = rect.end.y - height
+	else:
+		var width := minf(14.0, rect.size.x)
+		slab = Rect2(rect.position, Vector2(width, rect.size.y))
+		if normal.x > 0.0:
+			slab.position.x = rect.end.x - width
+	c.draw_rect(slab, Color("1d3440"))
+	c.draw_rect(slab, EDGE, false, 1.0)
+	var lit := MINT.darkened(0.25)
+	# 通行侧的箭头表示允许进入的方向。
+	var along := Vector2(1, 0) if absf(normal.y) > 0.5 else Vector2(0, 1)
+	var across := -normal
+	var step := 26.0
+	var t := 12.0
+	while t < (slab.size.x if absf(normal.y) > 0.5 else slab.size.y) - 8.0:
+		var at := slab.position + Vector2(along.x * t, along.y * t) + across * 4.0
+		c.draw_line(at, at + normal * 6.0, Color(lit, 0.5), 1.4, true)
+		t += step
+	draw_caption(c, rect.position + Vector2(6, 15), Color(0.75, 1.0, 0.93, 0.9))

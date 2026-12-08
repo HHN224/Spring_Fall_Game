@@ -4,9 +4,8 @@ extends RefCounted
 ##
 ## Every rectangle the shaft builder produced (platforms, shelves, walls, the
 ## recovery dock) plus the cracked gates. This layer owns the *impact model* for
-## landings: always ½mv², from the actual pre-contact velocity. Whole-cell fall
-## distance is telemetry only and never overwrites that velocity — the spring,
-## drag and recoil have already shaped it.
+## landings: a hit is either ½mv² or, for a clean whole-cell fall, m·g·h — so drop
+## height is what really matters and the HUD can show a fixed cost per cell.
 ##
 ## Runs last of the three layers: a pressure plate sitting flush in the floor row
 ## must see the landing speed before the floor tile eats it.
@@ -41,19 +40,21 @@ func resolve(body: Rig.Body, allow_impact: bool) -> void:
 			var nearest: float = depths.min()
 			normal = [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN][depths.find(nearest)]
 			penetration = body.radius + nearest
-		if allow_impact and normal.y < -0.55 and body.vel.y > 90.0:
+		if allow_impact and normal.y < -0.55 and body.vel.y > 0.0:
 			var row := roundi(rect.position.y / CELL)
-			# Grid distance is telemetry only. Never replace the real pre-contact
-			# velocity: the spring, drag, and recoil have already changed it.
-			var drop := maxi(row - game.support_row, 0) if body == game.rig.foot else 0
+			var drop: int = row - game.support_row if game.free_fall else 0
+			var is_grid_drop: bool = drop > 0 and body == game.rig.foot
 			var energy := 0.5 * body.mass * body.vel.y * body.vel.y / ENERGY_SCALE
+			if is_grid_drop:
+				energy = game.free_fall_energy(body.mass, drop)
+				body.vel.y = sqrt(2.0 * Rig.GRAVITY * CELL * drop)
 			if gate == game.broken and gate >= 0 and energy >= game.gates[gate].need:
-				game._break_gate(gate, closest, energy, drop)
+				game._break_gate(gate, closest, energy, drop if is_grid_drop else 0)
 				body.vel.y *= 0.83
 				game.free_fall = false
 				continue
 			if body.vel.y > 150.0:
-				game._land(closest, body.vel.y, energy, gate, drop)
+				game._land(closest, body.vel.y, energy, gate, drop if is_grid_drop else 0)
 			if body == game.rig.foot and normal.y < -0.65:
 				game.support_row = row
 				if solid.dock and game.broken == game.gates.size() and not game.completed:

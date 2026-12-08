@@ -86,8 +86,8 @@ func _draw_detail() -> void:
 func _draw_telemetry() -> void:
 	var rig = game.rig
 	var base := 470.0
-	draw_rect(Rect2(842, base - 22, 270, 140), PANEL)
-	draw_rect(Rect2(842, base - 22, 270, 140), LINE, false, 1.0)
+	draw_rect(Rect2(842, base - 22, 270, 118), PANEL)
+	draw_rect(Rect2(842, base - 22, 270, 118), LINE, false, 1.0)
 	_text(Vector2(852, base), "蓄压", 12, MUTED)
 	_text(Vector2(1092, base), "%3d%%" % int(roundf(rig.charge * 100.0)), 12, MINT, true)
 	_meter(Vector2(852, base + 6), rig.charge, MINT)
@@ -120,8 +120,6 @@ func _draw_telemetry() -> void:
 		goal_line = "目标 %d / %d · 本关组件 %d" % [game.goals_lit(game.station), room_goals.size(),
 			game.goals_in_room(game.station).size()]
 	_text(Vector2(852, base + 88), goal_line, 11, MUTED)
-	_text(Vector2(852, base + 108), "上v %.0f / 下v %.0f / 距 %.1f px" % [rig.head.vel.y,
-		rig.foot.vel.y, rig.head.pos.distance_to(rig.foot.pos)], 12, MINT)
 
 
 func _draw_footer() -> void:

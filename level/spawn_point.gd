@@ -20,11 +20,9 @@ func _enter_tree() -> void:
 		snap_to_grid()
 
 
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_TRANSFORM_CHANGED and Engine.is_editor_hint():
-		snap_to_grid()
-
-
+## 不再监听 NOTIFICATION_TRANSFORM_CHANGED：否则用户一旦拖动出生点，
+## 位置会立刻被吸附回 64px 网格，表现为「放下去就改不了」。拖动时的
+## 贴格交给 Godot 编辑器自带的「使用网格吸附」开关即可。
 func snap_to_grid() -> void:
 	var snapped := position.snapped(Vector2(CELL, CELL))
 	if position != snapped:

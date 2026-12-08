@@ -70,7 +70,26 @@ func collision_rects() -> Array:
 
 
 func collision_rect() -> Rect2:
-	return rod_rect()
+	# 返回底座，而不是杆：这个单数版本被 _sync_shape()（Godot 原生碰撞体）
+	# 和 local_rect() 用来定位。如果返回 rod_rect()（杆，axis=Up 时在底座上方），
+	# Godot 的 StaticBody2D 碰撞形状就会被放到底座上方，形成「看不到的空气墙」。
+	# 真正的碰撞由 collision_rects()（底座 + 杆两个矩形）交给自定义求解器处理。
+	return grid_rect()
+
+
+## 视觉槽覆盖「底座 + 伸缩杆」的完整包围盒。
+##
+## 关键：杆伸出时（axis=Up）会伸到底座**上方**（世界 y 更小）。如果像以前那样
+## 只返回底座 grid_rect()，Visual 槽的 size 就只盖住底座，而 draw_on() 把杆画在
+## 底座上方的**负 y 区域**，落在 Visual 槽的尺寸之外，Godot 重绘时这部分会被丢掉，
+## 结果就是「杆看不见、活塞像隐形了一样」。
+##
+## 这里返回底座 ∪ 杆的包围盒（本地坐标，左上角可能为负 y），让 Visual 槽把
+## 整根杆也包进去；draw_on() 再统一平移到包围盒左上角，所有坐标都落在正 y。
+func local_rect() -> Rect2:
+	var box := grid_rect().merge(rod_rect())
+	box.position -= stage_position()
+	return box
 
 
 func head_rect() -> Rect2:
@@ -108,14 +127,22 @@ func tick(g: Node, dt: float) -> void:
 		return
 	last_extension = extension
 	if mode == 0:
+		# Cycle 循环模式：周期往复「伸—缩—伸—缩」，dwell 让它在顶端多停一会。
 		cycle = fmod(cycle + dt / period, 1.0)
-	elif powered:
-		cycle = minf(cycle + dt / period, 1.0)
-	var raw := 1.0 - absf(2.0 * cycle - 1.0)
-	var t := clampf((raw - dwell * 0.5) / maxf(1.0 - dwell, 0.05), 0.0, 1.0)
-	extension = smoothstep(0.0, 1.0, t)
+		var raw := 1.0 - absf(2.0 * cycle - 1.0)
+		var t := clampf((raw - dwell * 0.5) / maxf(1.0 - dwell, 0.05), 0.0, 1.0)
+		extension = smoothstep(0.0, 1.0, t)
+	else:
+		# Trigger 触发模式：channel 打开时**单调伸出并保持**，channel 关闭才缩回。
+		# 之前这里也走 Cycle 的三角波曲线，导致箱子压板后活塞「伸出又缩回」，
+		# 2.4 秒后停在缩回状态，看起来就像「活塞根本没动」。
+		cycle = move_toward(cycle, 1.0 if powered else 0.0, dt / period)
+		extension = smoothstep(0.0, 1.0, cycle)
 	if g == null:
 		return
+	# 杆在动（extension 变化）时才重绘；伸出/缩回到位后静止，零开销。
+	if visual != null and not is_equal_approx(extension, last_extension):
+		visual.request_redraw()
 	var speed := absf(extension - last_extension) / maxf(dt, 0.0001) * float(stroke) * CELL
 	_shove(g, speed, dt)
 
@@ -151,10 +178,43 @@ func _shove(g: Node, speed: float, _dt: float) -> void:
 
 
 func paint_visual() -> void:
-	visual.set_fill(Color("243c49"))
-	var rod := get_node_or_null("Rod")
-	if rod != null:
-		var rect := rod_rect()
-		rect.position -= stage_position()
-		rod.configure(rect)
-		rod.set_fill(Color("6f95a6"))
+	visual.set_draw_fn(draw_on)
+
+
+## 造型：底座 + 伸缩杆 + 端头板 + 压力灯。本地坐标（原点=包围盒左上角）。
+## rod_rect()/head_rect()/grid_rect() 都是世界坐标，这里统一平移到包围盒左上角，
+## 保证杆（可能伸到底座上方）也落在正坐标区域、能被 Visual 槽完整绘制。
+func draw_on(c: CanvasItem) -> void:
+	var origin := stage_position() + local_rect().position
+	var base := grid_rect()
+	base.position -= origin
+	var rod := rod_rect()
+	rod.position -= origin
+	c.draw_rect(rod, Color("2e4a58"))
+	c.draw_rect(rod, Color("6f95a6"), false, 1.0)
+	if absf(axis_dir().x) > 0.5:
+		var mid := rod.get_center().y
+		c.draw_line(Vector2(rod.position.x + 3, mid), Vector2(rod.end.x - 3, mid), Color("9fc2ce", 0.5), 2.0)
+	else:
+		var mid := rod.get_center().x
+		c.draw_line(Vector2(mid, rod.position.y + 3), Vector2(mid, rod.end.y - 3), Color("9fc2ce", 0.5), 2.0)
+	var plate := head_rect()
+	plate.position -= origin
+	var hue := MINT if extension > 0.6 else EDGE
+	c.draw_rect(plate, Color("213b47"))
+	c.draw_rect(plate, hue, false, 2.0)
+	c.draw_rect(plate.grow(-4.0), Color(hue, 0.22))
+	c.draw_rect(base, Color("243c49"))
+	c.draw_rect(base, EDGE, false, 1.5)
+	# 缸体上的压力灯。
+	var lights := 4
+	for i in lights:
+		var t := float(i) / float(lights - 1)
+		var pos := base.get_center()
+		if absf(axis_dir().y) > 0.5:
+			pos = Vector2(base.get_center().x, base.position.y + base.size.y * t)
+		else:
+			pos = Vector2(base.position.x + base.size.x * t, base.get_center().y)
+		var lit := extension > t
+		c.draw_circle(pos, 2.6, Color(MINT, 0.8) if lit else Color("34505d"))
+	draw_caption(c, base.position + Vector2(6, 14), Color(0.75, 1.0, 0.93, 0.9))

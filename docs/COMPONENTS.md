@@ -1,11 +1,11 @@
-﻿# 地图组件手册 · COILFALL 组件试验场
+# 地图组件手册 · COILFALL 组件试验场
 
 这套组件是给关卡设计师用的「积木」：全部挂在同一个 64 px 地图网格上，在编辑器里拖拽、
 调参数、吸附对齐，运行时由 `game/game.gd` 统一收集、统一做碰撞和 tick。
 
 - **试验场**：`lab/lab.tscn`（13 个站点，1–12 号各一个组件，13 号是组合关）
 - **生成脚本**：`tools/build_lab_map.gd`（重新生成 `lab/lab_map.tscn`）
-- **行为测试**：`tools/component_test.gd`（130 项断言，无头运行）
+- **行为测试**：`tools/component_test.gd`（144 项断言，无头运行）
 
 ```bash
 # 主井（原有 5 关）
@@ -14,7 +14,7 @@ godot --path .
 # 组件试验场
 godot --path . lab/lab.tscn
 
-# 回归 + 组件行为测试（全部通过会打印 "130 passed, 0 failed"）
+# 回归 + 组件行为测试（全部通过会打印 "144 passed, 0 failed"）
 godot --headless --path . --script tools/component_test.gd
 
 # 重新生成试验场（会覆盖 lab/lab_map.tscn）
@@ -73,8 +73,8 @@ StickyPanel (Node2D)              ← 逻辑与状态：cells / channel / 碰撞
 └── （可选）Rod / 其它子节点        ← 需要多个部件的组件自己加，比如活塞
 ```
 
-- 组件**不再被别人的画布绘制**。运行时它被挂进 `Viewport/World`，`World` 带着镜头
-  偏移，组件就按世界坐标跟着滚。
+- 组件**不再被别人的画布绘制**。运行时它被挂进 `Viewport/WorldView/World`，
+  由世界里的 `Camera2D` 带着走，组件按世界坐标画自己。
 - `Visual` 是一个**占位美术槽**：没有贴图时画纯色块，颜色由组件的
   `paint_visual()` 按状态改（触发/破碎/亮起…）。
 - **碰撞挂在 `Visual` 下面**：拖表现节点，碰撞跟着走；把 `Visual` 整只换成
@@ -179,17 +179,24 @@ StickyPanel (Node2D)              ← 逻辑与状态：cells / channel / 碰撞
 | `respawn` | 0 | 多少秒后重建，0 = 本局不再出现 |
 | `group` | "" | 同名的板会一起碎（留空 = 各自独立） |
 | `channel` | "" | 被压力板点亮时直接碎裂 |
+| `shatter_time` | 0.45 | **碎裂动画时长**（秒）：碎掉后先播完碎片飞散，再把节点本身从场景里清掉 |
 
-**能量单位**：始终按真实碰撞前速度计算 `½mv² / 1000`。整格高度公式只作为关卡设计估算，不再覆盖实际速度。Web 的 `m·v↓` 是另一种冲击代理，阈值不能直接照抄。
+**碎裂状态**
+
+碎掉时先进入「碎裂」状态：木板的碎块向外飞散、旋转、淡出，这时它已经不参与碰撞。
+`shatter_time` 播完后**把实例从场景里清掉**（从场景树和物理列表里移除、隐藏），
+但对象会被 game 保留下来：玩家按 **R / Shift+R 重开**时放回原位并复位，
+所以碎掉的木板会复原，其它被改变的东西也一起复位。设了 `respawn > 0` 的平台例外——它们按重生逻辑走。
+
+**能量单位**：`½mv² / 1000`，或者整格下落 `m·g·64·格数 / 1000`
 （脚部一格 = 90.72，所以 3 格 ≈ 272）。阈值不同、朝向不同、独立破碎都支持。
-
-碎板使用 `on_impact()` 在角色被推出和停下之前判定；达到阈值时当步移除碰撞，保留 83% 法线速度继续穿过。普通硬组件和瓦片地形使用一致的 0.12 回弹，蹦床则保留自身参数。位置约束迭代不触发新的撞击事件。
 
 ### 7) 冲击压力板 `impact_plate.gd`
 
 | 参数 | 默认 | 说明 |
 |---|---|---|
-| `threshold` | 240 | 触发能量 |
+| `trigger_mode` | 冲击 | **触发方式**：`冲击`=能量超过 threshold 才触发（蓄力砸下）；`重量`=被压住就触发（人站上去 / 箱子压住），离开复位 |
+| `threshold` | 240 | 触发能量（只在 `冲击` 模式生效）|
 | `latching` | true | 触发后保持；false 则 `hold_time` 秒后自动释放 |
 | `hold_time` | 2.0 | 非锁存时的保持时间 |
 | `foot_only` | false | 只认脚（可以用头顶触发就不要勾） |
@@ -331,7 +338,7 @@ StickyPanel (Node2D)              ← 逻辑与状态：cells / channel / 碰撞
 | `lab/lab_hud.gd` | 站点列表 + 实时遥测面板 |
 | `lab/lab_map.tscn` | 13 个房间，由生成脚本写出 |
 | `tools/build_lab_map.gd` | 试验场生成器（`--script` 运行，实例化组件场景） |
-| `tools/component_test.gd` | 130 项行为/回归断言 |
+| `tools/component_test.gd` | 144 项行为/回归断言 |
 | `tools/screenshot.gd` | 渲染任意场景到 PNG（用于改动前后的像素对比） |
 | `tools/lab_tour.tscn` | 截图用驱动场景（每 2.5 秒换一站） |
 | `game/game.gd` | 主循环编排；状态、按帧顺序、对外 API |

@@ -58,4 +58,30 @@ func reset_state() -> void:
 
 
 func paint_visual() -> void:
-	visual.set_fill(Color("2f4a58").lerp(MINT, 0.25))
+	visual.set_draw_fn(draw_on)
+
+
+## 造型：深色条 + 滚轮 + 流动箭头。本地坐标（原点=组件左上角）。
+func draw_on(c: CanvasItem) -> void:
+	var rect := local_grid_rect()
+	var dir := travel().normalized()
+	if dir == Vector2.ZERO:
+		dir = Vector2.RIGHT
+	c.draw_rect(rect, Color("101c24"))
+	c.draw_rect(rect, Color("2f4a58"), false, 1.0)
+	# 滚轮。
+	var x := rect.position.x + 8.0
+	while x < rect.end.x - 4.0:
+		c.draw_circle(Vector2(x, rect.get_center().y), 2.6, Color("3d5a68"))
+		x += 16.0
+	# 流动箭头，方向一眼可辨。
+	var phase := fmod(clock * (speed / 90.0) * (1.0 if not flipped else -1.0), 28.0)
+	var at := rect.position.x + phase
+	while at < rect.end.x:
+		if at > rect.position.x + 4.0:
+			var base := Vector2(at, rect.get_center().y)
+			c.draw_line(base + Vector2(-5 * signf(dir.x), -5), base + Vector2(0, 0), Color(MINT, 0.75), 1.6, true)
+			c.draw_line(base + Vector2(0, 0), base + Vector2(-5 * signf(dir.x), 5), Color(MINT, 0.75), 1.6, true)
+		at += 28.0
+	c.draw_line(rect.position + Vector2(0, 1), Vector2(rect.end.x, rect.position.y + 1), Color(MINT, 0.55), 1.0)
+	draw_caption(c, Vector2(rect.position.x + 6, rect.end.y - 4), Color(0.75, 1.0, 0.93, 0.9))

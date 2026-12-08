@@ -1,0 +1,110 @@
+[gd_scene format=3 uid="uid://tk1m7law7nl5"]
+
+[ext_resource type="PackedScene" uid="uid://dipuuhdbeq1bf" path="res://level/room.tscn" id="1_yevao"]
+[ext_resource type="PackedScene" path="res://level/spawn_point.tscn" id="2_v2uir"]
+[ext_resource type="PackedScene" path="res://level/platform.tscn" id="4_1o6mu"]
+[ext_resource type="Script" uid="uid://d4dxtymstminu" path="res://level/platform.gd" id="5_nwlqy"]
+[ext_resource type="PackedScene" path="res://components/可破碎平台/breakable_platform.tscn" id="6_86rvf"]
+[ext_resource type="Script" uid="uid://dign680udnn83" path="res://components/可破碎平台/breakable_platform.gd" id="7_sn34v"]
+
+[node name="Room" unique_id=2142823352 instance=ExtResource("1_yevao")]
+room_cells = Rect2i(0, -1, 38, 32)
+
+[node name="spawn_2_6" parent="." index="0" unique_id=1858116674 instance=ExtResource("2_v2uir")]
+position = Vector2(128, 384)
+metadata/grid_brush = "spawn"
+
+[node name="Solid_0_-1" type="Node2D" parent="." index="1" unique_id=1433749298 instance=ExtResource("4_1o6mu")]
+position = Vector2(0, -64)
+script = ExtResource("5_nwlqy")
+cells = Vector2i(13, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_0_0" type="Node2D" parent="." index="2" unique_id=1070235111 instance=ExtResource("4_1o6mu")]
+script = ExtResource("5_nwlqy")
+cells = Vector2i(1, 7)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_12_0" type="Node2D" parent="." index="3" unique_id=1645929719 instance=ExtResource("4_1o6mu")]
+position = Vector2(768, 0)
+script = ExtResource("5_nwlqy")
+cells = Vector2i(1, 14)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_1_6" type="Node2D" parent="." index="4" unique_id=1239677906 instance=ExtResource("4_1o6mu")]
+position = Vector2(64, 384)
+script = ExtResource("5_nwlqy")
+cells = Vector2i(1, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_3_6" type="Node2D" parent="." index="5" unique_id=1402060821 instance=ExtResource("4_1o6mu")]
+position = Vector2(192, 384)
+script = ExtResource("5_nwlqy")
+cells = Vector2i(5, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_7_7" type="Node2D" parent="." index="6" unique_id=1644654206 instance=ExtResource("4_1o6mu")]
+position = Vector2(448, 448)
+script = ExtResource("5_nwlqy")
+cells = Vector2i(1, 11)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_29_10" type="Node2D" parent="." index="7" unique_id=35887790 instance=ExtResource("4_1o6mu")]
+position = Vector2(1856, 640)
+script = ExtResource("5_nwlqy")
+cells = Vector2i(1, 17)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_21_13" type="Node2D" parent="." index="8" unique_id=1675227446 instance=ExtResource("4_1o6mu")]
+position = Vector2(1344, 832)
+script = ExtResource("5_nwlqy")
+cells = Vector2i(4, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_17_15" type="Node2D" parent="." index="9" unique_id=1001072468 instance=ExtResource("4_1o6mu")]
+position = Vector2(1088, 960)
+script = ExtResource("5_nwlqy")
+cells = Vector2i(4, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_8_17" type="Node2D" parent="." index="10" unique_id=1220218601 instance=ExtResource("4_1o6mu")]
+position = Vector2(512, 1088)
+script = ExtResource("5_nwlqy")
+cells = Vector2i(17, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_24_18" type="Node2D" parent="." index="11" unique_id=1763937513 instance=ExtResource("4_1o6mu")]
+position = Vector2(1536, 1152)
+script = ExtResource("5_nwlqy")
+cells = Vector2i(1, 13)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_25_30" type="Node2D" parent="." index="12" unique_id=1964859161 instance=ExtResource("4_1o6mu")]
+position = Vector2(1600, 1920)
+script = ExtResource("5_nwlqy")
+cells = Vector2i(13, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="可破碎平台_8_6" type="Node2D" parent="." index="13" unique_id=157458396 instance=ExtResource("6_86rvf")]
+position = Vector2(512, 384)
+script = ExtResource("7_sn34v")
+cells = Vector2i(4, 1)
+metadata/grid_brush = "可破碎平台"
+
+[node name="可破碎平台_25_17" type="Node2D" parent="." index="14" unique_id=2119262182 instance=ExtResource("6_86rvf")]
+position = Vector2(1600, 1088)
+script = ExtResource("7_sn34v")
+cells = Vector2i(4, 1)
+metadata/grid_brush = "可破碎平台"

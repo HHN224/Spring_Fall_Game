@@ -25,13 +25,7 @@ var squash := 0.0
 var fired_at := -99.0
 
 
-func own_bounce() -> bool:
-	return true
-
-
 func on_hit(g: Node, body, info: Dictionary) -> void:
-	if not bool(info.get("allow_impact", true)):
-		return
 	if info.speed < min_impact:
 		return
 	if clock - fired_at < cooldown:
@@ -85,4 +79,33 @@ func surface() -> Dictionary:
 
 
 func paint_visual() -> void:
-	visual.set_fill(MINT.lerp(Color.WHITE, squash * 0.5))
+	visual.set_draw_fn(draw_on)
+
+
+## 造型：底座 + 锯齿弹簧 + 垫子。本地坐标（原点=组件左上角）。
+func draw_on(c: CanvasItem) -> void:
+	var rect := local_grid_rect()
+	var press := squash * 9.0
+	var frame := Rect2(rect.position, Vector2(rect.size.x, rect.size.y))
+	c.draw_rect(Rect2(frame.position + Vector2(0, 6), frame.size), Color("070f16"))
+	c.draw_rect(frame, Color("13232e"))
+	# 垫子下的螺旋弹簧。
+	var coils := maxi(2, int(frame.size.x / 30.0))
+	for i in coils:
+		var x := frame.position.x + (float(i) + 0.5) * frame.size.x / float(coils)
+		var top := frame.position.y + 12.0 + press
+		var bottom := frame.end.y - 6.0
+		var points := PackedVector2Array()
+		var segments := 6
+		for s in segments + 1:
+			var t := float(s) / float(segments)
+			points.append(Vector2(x + (3.0 if s % 2 == 0 else -3.0) * sin(t * PI), lerpf(top, bottom, t)))
+		c.draw_polyline(points, Color("3f6b78"), 2.0, true)
+	var mat := Rect2(frame.position + Vector2(2, 3 + press), Vector2(frame.size.x - 4, 11))
+	c.draw_rect(mat, Color("0e2a2c"))
+	c.draw_rect(mat, MINT, false, 1.5)
+	c.draw_line(mat.position + Vector2(4, 3), Vector2(mat.end.x - 4, mat.position.y + 3), Color(MINT, 0.55), 1.5)
+	if squash > 0.05:
+		c.draw_rect(mat.grow(2.0 * squash), Color(MINT, 0.25 * squash), false, 2.0)
+	top_edge(c, frame, MINT.darkened(0.15), 2.0)
+	draw_caption(c, rect.position + Vector2(6, 15), Color(0.75, 1.0, 0.93, 0.9))

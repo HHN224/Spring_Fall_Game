@@ -15,12 +15,9 @@ const GRAVITY := 1050.0
 const HEAD_RADIUS := 13.0
 const FOOT_RADIUS := 16.0
 const REST_STIFFNESS := 95.0
-# These are physics lengths in pixels, NOT tile-grid dimensions. Matching the
-# Web rig matters: equilibrium span = REST_LENGTH - GRAVITY / REST_STIFFNESS
-# (about 55 px); standing height is about 84 px and compressed height about 59.
-const STANDING_SPAN := 56.0 # Web spawn separation; settles under gravity
-const REST_LENGTH := 66.0
-const MIN_LENGTH := 30.0
+const STANDING_SPAN := CELL * 1.5 - HEAD_RADIUS - FOOT_RADIUS
+const REST_LENGTH := STANDING_SPAN + GRAVITY / REST_STIFFNESS
+const MIN_LENGTH := CELL - HEAD_RADIUS - FOOT_RADIUS
 const MAX_LENGTH := 230.0
 const WALK_SPEED := 220.0
 const STICK_HOLD := 210.0
@@ -66,7 +63,6 @@ class Body:
 		stuck_point = Vector2.ZERO
 		stuck_normal = Vector2.ZERO
 		stick_cool = 0.0
-		pull_time = 0.0
 		drag = 0.0
 		gravity_scale = 1.0
 		traction = 1.0

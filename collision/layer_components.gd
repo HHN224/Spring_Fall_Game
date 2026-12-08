@@ -38,42 +38,32 @@ func resolve(body: Rig.Body, allow_impact: bool) -> void:
 		info["energy"] = contact.energy
 		info["drop_cells"] = contact.drop
 		info["vel_before"] = body.vel
-		info["allow_impact"] = allow_impact
-		if allow_impact:
-			# Pre-resolution impact: a board that shatters must not stop or push
-			# out the body it has just failed to hold (Web break-and-continue).
-			component.on_impact(game, body, info)
-			if not component.blocks_bodies():
-				continue
 		body.pos += normal * float(info.penetration)
 		if incoming < 0.0:
-			var bounce := 0.12 if allow_impact and incoming < -220.0 else 0.0
-			# Trampolines supply their own outgoing velocity in on_hit().
-			if component.has_method("own_bounce") and component.own_bounce():
-				bounce = 0.0
-			body.vel -= normal * incoming * (1.0 + bounce)
+			body.vel -= normal * incoming
 		if normal.y < -0.65:
 			body.grounded = true
 			if body == game.rig.foot:
 				game.support_row = roundi(rect.position.y / CELL)
-			# Ground surfaces only bite on a supporting contact, not on a side
-			# graze: touching ice while walking past must not change the walk.
-			apply_surface(body, component)
+		apply_surface(body, component)
 		component.on_hit(game, body, info)
 
 
-## The impact model for a component hit: ½mv² from the actual contact speed.
-## Whole-cell fall distance is telemetry only and never replaces the velocity.
-## Positional constraint passes still resolve geometry but report no energy, so
-## they cannot fire a plate, launch a trampoline or shatter a board twice.
+## The impact model for a component hit: ½mv², or m·g·cell·cells for a clean
+## whole-cell drop (which also snaps the fall speed to that height, so the
+## result is reproducible from the drop distance alone).
 func energy(body: Rig.Body, rect: Rect2, normal: Vector2, incoming: float,
 		allow_impact: bool) -> Dictionary:
-	var speed := maxf(-incoming, 0.0) if allow_impact else 0.0
+	var speed := maxf(-incoming, 0.0)
 	var energy_value := 0.5 * body.mass * speed * speed / ENERGY_SCALE
 	var drop := 0
-	if allow_impact and body == game.rig.foot and normal.y < -0.55 and body.vel.y > 0.0:
+	if allow_impact and game.free_fall and body == game.rig.foot \
+			and normal.y < -0.55 and body.vel.y > 0.0:
 		var row := roundi(rect.position.y / CELL)
-		drop = maxi(row - game.support_row, 0)
+		drop = row - game.support_row
+		if drop > 0:
+			energy_value = game.free_fall_energy(body.mass, drop)
+			body.vel.y = sqrt(2.0 * Rig.GRAVITY * CELL * drop)
 	return {"energy": energy_value, "drop": drop, "speed": speed}
 
 

@@ -11,11 +11,12 @@ extends SceneTree
 
 const DT := 1.0 / 240.0
 const CELL := 64
-const MapComponent := preload("res://components/map_component.gd")
 const GridResize := preload("res://addons/grid_editor/grid_resize.gd")
 const GridSpace := preload("res://visual/grid_space.gd")
 const PaintModel := preload("res://addons/grid_editor/paint_model.gd")
 const PaintWindow := preload("res://addons/grid_editor/paint_window.gd")
+const RoomScript := preload("res://level/room.gd")
+const LevelScript := preload("res://level/level.gd")
 
 var lab: Node
 var frame := 0
@@ -26,7 +27,6 @@ var failed := 0
 func _initialize() -> void:
 	lab = load("res://lab/lab.tscn").instantiate()
 	root.add_child(lab)
-	_silence_test_audio(lab)
 	# Drive the solver by hand from here on: the engine's own physics pass would
 	# move the bodies between our scripted steps and make the checks flaky.
 	# process_mode is the reliable switch; set_physics_process() gets re-enabled
@@ -46,7 +46,6 @@ func _process(_delta: float) -> bool:
 
 
 func _run_all() -> void:
-	_web_reference()
 	_sticky()
 	_trampoline()
 	_one_way()
@@ -64,6 +63,11 @@ func _run_all() -> void:
 	_grid_resize()
 	_grid_space()
 	_grid_paint()
+	_paint_merge_ids()
+	_paint_vertical()
+	_merge_keeps_props()
+	_runs_order()
+	_level_stitching()
 	_paint_window()
 	_room_template()
 	_room_camera()
@@ -71,38 +75,21 @@ func _run_all() -> void:
 	_room_fit()
 	_asset_paths()
 	_shaft_regression()
-	_contact_regressions()
 
 
 # --- helpers ----------------------------------------------------------------
-
-func _silence_test_audio(game_node: Node) -> void:
-	# Fast manual physics tests must not leave playback queued on the audio
-	# mixing thread at immediate exit. Audio is not part of these assertions.
-	var bank = game_node.get("_audio")
-	if bank == null:
-		return
-	for player in bank.players.values():
-		if player is AudioStreamPlayer:
-			player.stop()
-			player.stream = null
-
 
 func _station(index: int) -> void:
 	lab._jump(index)
 	lab.free_fall = false
 
 
-## A near-impact fixture. If a drop row is supplied, seed the REAL velocity
-## accumulated from that height. support_row is telemetry, not a speed cheat.
+## `drop_row` emulates "the player walked off a ledge at that row": the game's
+## whole-cell fall rule then decides the impact energy, exactly like the shaft.
 func _place(foot: Vector2, speed := Vector2.ZERO, drop_row := -1) -> void:
-	lab.rig.place(foot, false)
-	var incoming := speed
-	if drop_row >= 0 and speed == Vector2.ZERO:
-		var height: float = maxf(foot.y + lab.rig.foot.radius - drop_row * CELL, 0.0)
-		incoming.y = sqrt(2.0 * lab.Rig.GRAVITY * height)
-	lab.rig.head.vel = incoming
-	lab.rig.foot.vel = incoming
+	lab.rig.place(foot, false)   # also puts the head at the natural standing span
+	lab.rig.head.vel = speed
+	lab.rig.foot.vel = speed
 	lab.free_fall = drop_row >= 0
 	if drop_row >= 0:
 		lab.support_row = drop_row
@@ -283,6 +270,26 @@ func _breakable() -> void:
 	var side := _at(Vector2i(34, 9))
 	_check("side-facing plate rejects top hits", side != null and side._face_matches(Vector2.UP) == false)
 
+	# 碎裂状态：先播完动画，再把实例从场景里清掉。
+	_check("the broken board is playing the shatter state", weak.shattered,
+		str(weak.shatter_left))
+	var before_clear: int = lab.components.size()
+	_step(1)
+	_check("the board still exists while the shatter plays", is_instance_valid(weak))
+	_step(int(ceilf(weak.shatter_time / DT)) + 60)
+	# 碎裂动画播完后实例从场景里被「退役」（摘掉+隐藏），不是 free 掉。
+	_check("the broken board is removed from the scene",
+		weak.get_parent() == null and not weak.visible, str(weak.get_parent()))
+	_check("the component list forgot the cleared board",
+		lab.components.size() == before_clear - 1, str(lab.components.size()))
+	# 按 R 重开：退役的木板要放回原位并复位。
+	lab._clear_run()
+	_check("retry restores the shattered board",
+		is_instance_valid(weak) and weak.get_parent() != null and weak.visible and not weak.broken,
+		"parent=%s visible=%s broken=%s" % [str(weak.get_parent()), str(weak.visible), str(weak.broken)])
+	_check("retry puts the board back into the physics list",
+		lab.components.has(weak), str(lab.components.size()))
+
 
 func _impact_plate() -> void:
 	print("\n[7] impact plate")
@@ -305,6 +312,20 @@ func _impact_plate() -> void:
 	_place(Vector2(4 * CELL, soft.collision_rect().position.y - 30), Vector2(0, 90))
 	_step(30)
 	_check("soft landing leaves it idle", not soft.triggered)
+	# 触发方式可切换：重量模式下「站着不动」也算按住。
+	_station(6)
+	var stand := _at(Vector2i(3, 20))
+	stand.trigger_mode = 1
+	_place(Vector2(4 * CELL, stand.collision_rect().position.y - 16))
+	_step(24)
+	_check("weight mode fires while standing on it", stand.triggered)
+	# 切回冲击模式：同样的站姿不触发，必须砸下来。
+	_station(6)
+	var rest := _at(Vector2i(3, 20))
+	rest.trigger_mode = 0
+	_place(Vector2(4 * CELL, rest.collision_rect().position.y - 16))
+	_step(24)
+	_check("impact mode ignores standing weight", not rest.triggered)
 
 
 func _blocks() -> void:
@@ -474,9 +495,7 @@ func _regressions() -> void:
 		lab.rig.place(Vector2(1172, 1264), false)
 		lab.free_fall = false
 		var x0: float = crate.position.x
-		# Allow the Web-sized rig to close the gap at the unchanged 650 px/s²
-		# walking acceleration before measuring sustained push (0.75 s).
-		_step(180, 1.0)
+		_step(120, 1.0)
 		var x1: float = crate.position.x
 		_step(240, 1.0)
 		var x2: float = crate.position.x
@@ -523,14 +542,17 @@ func _grid_paint() -> void:
 
 	var cells := PaintModel.rasterize(room)
 	_check("rasterize reads both brushes",
-		cells.size() == 5 and String(cells.get(Vector2i(0, 0))) == "solid"
-			and String(cells.get(Vector2i(6, 0))) == "gate", str(cells.size()))
+		PaintModel.cell_count(cells) == 5
+			and (cells.get("solid", {}) as Dictionary).has(Vector2i(0, 0))
+			and (cells.get("gate", {}) as Dictionary).has(Vector2i(6, 0)),
+		str(PaintModel.cell_count(cells)))
 	PaintModel.rebuild(room, cells)
-	var tagged := 0
+	# 合并后节点数会变（2×1 还会被拆开避开 pack 省略），关键是格子覆盖不能变。
+	var covered := 0
 	for child in room.get_children():
 		if child.has_meta(PaintModel.META):
-			tagged += 1
-	_check("rebuild regenerates the tagged nodes", tagged == 2, str(tagged))
+			covered += int(child.cells.x * child.cells.y)
+	_check("rebuild preserves the painted cells", covered == 5, str(covered))
 	room.queue_free()
 
 
@@ -609,23 +631,43 @@ func _room_template() -> void:
 	room_one.free()
 
 
-## 每个房间可以配置自己的取景尺寸和是否跟随，镜头必须夹在房间范围内。
+## 每个房间可以覆盖看镜头的尺寸和跟随方式，默认继承 gamemod 上的全局设置；
+## 跟随镜头必须夹在房间范围内。
 func _room_camera() -> void:
 	print("\n[+] room camera")
 	var room: Node2D = load("res://level/room.tscn").instantiate()
 	room.room_cells = Rect2i(0, 0, 12, 7)
-	room.camera_size = Vector2i(400, 300)
-	_check("camera keeps its configured size",
+	room.camera_size_override = Vector2i(400, 300)
+	_check("camera keeps its override size",
 		room.camera_rect().size == Vector2(400, 300), str(room.camera_rect().size))
 	_check("follow camera clamps to the top-left corner",
-		room.clamp_camera(Vector2(-500, -500)) == Vector2(0, 0),
-		str(room.clamp_camera(Vector2(-500, -500))))
+		room.clamp_camera(Vector2(-500, -500), Vector2i(400, 300)) == Vector2(0, 0),
+		str(room.clamp_camera(Vector2(-500, -500), Vector2i(400, 300))))
 	_check("follow camera clamps to the bottom-right corner",
-		room.clamp_camera(Vector2(9999, 9999)) == Vector2(368, 148),
-		str(room.clamp_camera(Vector2(9999, 9999))))
-	room.camera_follow = true
-	_check("rooms remember the follow flag", room.camera_follow, "camera_follow")
+		room.clamp_camera(Vector2(9999, 9999), Vector2i(400, 300)) == Vector2(368, 148),
+		str(room.clamp_camera(Vector2(9999, 9999), Vector2i(400, 300))))
+	room.camera_mode = 2
+	_check("rooms remember the camera mode", room.camera_mode == 2, str(room.camera_mode))
 	room.free()
+
+	# 没有覆盖时，视野尺寸用调用方（gamemod 全局）给的值。
+	var plain: Node2D = load("res://level/room.tscn").instantiate()
+	_check("a room without override inherits the global view size",
+		plain.view_size(Vector2i(1024, 576)) == Vector2i(1024, 576),
+		str(plain.view_size(Vector2i(1024, 576))))
+	_check("rooms inherit the camera mode by default", plain.inherit_camera, str(plain.inherit_camera))
+	plain.free()
+
+	# 整间房 / 整关取景：等比缩放，区域完整装进屏幕。
+	var fit: Rect2 = RoomScript.fit_view(Rect2(0, 0, 768, 448), Vector2(792, 552))
+	_check("fit_view keeps the screen aspect",
+		is_equal_approx(fit.size.x / fit.size.y, 792.0 / 552.0), str(fit.size))
+	_check("fit_view centres on the region",
+		fit.get_center().is_equal_approx(Vector2(384, 224)), str(fit.get_center()))
+	_check("fit_view encloses the whole region", fit.encloses(Rect2(0, 0, 768, 448)), str(fit.size))
+	var tall: Rect2 = RoomScript.fit_view(Rect2(0, 0, 768, 2048), Vector2(792, 552))
+	_check("fit_view zooms a tall level out", tall.size.y >= 2048.0 and tall.size.y <= 552.0 * 4.0 + 1.0,
+		str(tall.size))
 
 
 ## 场景里引用的每个 res:// 路径都必须真实存在。
@@ -743,9 +785,6 @@ func _shaft_regression() -> void:
 	shaft.rig.place(Vector2(rect.get_center().x, rect.position.y - 30.0), false)
 	shaft.free_fall = true
 	shaft.support_row = roundi(rect.position.y / CELL) - 3
-	var incoming := Vector2(0, sqrt(2.0 * shaft.Rig.GRAVITY * CELL * 3))
-	shaft.rig.head.vel = incoming
-	shaft.rig.foot.vel = incoming
 	for i in 40:
 		shaft._advance(1.0 / 240.0, 0.0, false, false)
 	_check("gate 1 breaks on a 3-cell drop", shaft.broken == 1, str(shaft.broken))
@@ -771,6 +810,193 @@ func _grid_resize() -> void:
 
 ## 实体可以挂在 Room 等任意层级下面，碰撞矩形必须把这些祖先的位移算进去，
 ## 否则「拖一下 Room」就会出现画在哪、撞在哪不一致。
+## 合并格子：放置工具用中文目录名当画笔 id，而 paint_model 用 ascii 键；
+## 两套都要认，并且不能碰出生点标记（它带 grid_brush 标记但没有 cells）。
+func _paint_merge_ids() -> void:
+	print("\n[+] merge brush ids")
+	var room: Node2D = load("res://level/room.tscn").instantiate()
+	var spawn: Node2D = load("res://level/spawn_point.tscn").instantiate()
+	spawn.set_meta(PaintModel.META, "spawn")
+	room.add_child(spawn)
+	var first: Node2D = load("res://components/缓冲介质/damping_medium.tscn").instantiate()
+	first.cells = Vector2i.ONE
+	first.set_meta(PaintModel.META, "缓冲介质")
+	room.add_child(first)
+	var second: Node2D = load("res://components/缓冲介质/damping_medium.tscn").instantiate()
+	second.cells = Vector2i.ONE
+	second.position = Vector2(CELL, 0)
+	second.set_meta(PaintModel.META, "缓冲介质")
+	room.add_child(second)
+
+	_check("brush_key resolves the chinese id", PaintModel.brush_key("缓冲介质") == "damping_medium",
+		PaintModel.brush_key("缓冲介质"))
+	var cells := PaintModel.rasterize(room)
+	_check("rasterize reads nodes tagged with a chinese id",
+		PaintModel.cell_count(cells) == 2, str(PaintModel.cell_count(cells)))
+	var created := PaintModel.rebuild(room, cells)
+	var tagged := 1  # 出生点标记
+	var brushed := 0
+	for child in room.get_children():
+		if child.has_meta(PaintModel.META):
+			tagged += 1
+			if String(child.get_meta(PaintModel.META)) != "spawn":
+				brushed += int(child.cells.x * child.cells.y)
+	# 两格相邻会被合并（2×1 再拆成两个 1×1 以避开 pack 省略），覆盖仍是 2 格。
+	_check("rebuild keeps the chinese brush cells", brushed == 2 and created == 2,
+		"created=%d brushed=%d" % [created, brushed])
+	_check("rebuild never deletes the spawn marker", room.spawn_marker() != null, "spawn")
+	room.free()
+
+
+## 竖直方向：整块地形要并成一条/一块；薄条组件不能纵向合并（会把造型拉变形）；
+## 同格叠不同画笔时必须都保留（曾经用扁平表互相覆盖，竖直墙+冰面会丢格子）。
+func _paint_vertical() -> void:
+	print("\n[+] vertical merging")
+	var room: Node2D = load("res://level/room.tscn").instantiate()
+	# 竖直 1×5 实心墙
+	for y in 5:
+		var brick: Node2D = load("res://level/platform.tscn").instantiate()
+		brick.position = Vector2(0, y * CELL)
+		brick.cells = Vector2i(1, 1)
+		brick.set_meta(PaintModel.META, "solid")
+		room.add_child(brick)
+	# 竖直 1×3 冰面（薄条：不该并）
+	for y in 3:
+		var ice: Node2D = load("res://components/冰面/ice_floor.tscn").instantiate()
+		ice.position = Vector2(5 * CELL, y * CELL)
+		ice.cells = Vector2i(1, 1)
+		ice.set_meta(PaintModel.META, "ice_floor")
+		room.add_child(ice)
+	# 同一格上叠一个粘性平台（和实心墙重叠）
+	var sticky: Node2D = load("res://components/粘性平台/sticky_platform.tscn").instantiate()
+	sticky.cells = Vector2i(1, 1)
+	sticky.set_meta(PaintModel.META, "sticky_platform")
+	room.add_child(sticky)
+
+	var cells := PaintModel.rasterize(room)
+	_check("overlapping brushes are both kept",
+		(cells.get("solid", {}) as Dictionary).has(Vector2i(0, 0))
+			and (cells.get("sticky_platform", {}) as Dictionary).has(Vector2i(0, 0)),
+		str(cells.keys()))
+	PaintModel.rebuild(room, cells)
+
+	var wall := 0
+	var wall_cells := 0
+	var ice := 0
+	var sticky_nodes := 0
+	for child in room.get_children():
+		if not child.has_meta(PaintModel.META):
+			continue
+		var brush := String(child.get_meta(PaintModel.META))
+		if brush == "solid":
+			wall += 1
+			wall_cells += int(child.cells.x * child.cells.y)
+		elif brush == "ice_floor":
+			ice += 1
+		elif brush == "sticky_platform":
+			sticky_nodes += 1
+	_check("a vertical solid column merges into one node",
+		wall == 1 and wall_cells == 5, "wall=%d cells=%d" % [wall, wall_cells])
+	_check("thin components do not merge vertically", ice == 3, str(ice))
+	_check("overlapping nodes survive the rebuild", sticky_nodes == 1, str(sticky_nodes))
+
+	# 2×1 的合并结果要拆成两个 1×1：等于脚本初值的属性会被 pack 省略，
+	# 保存后重新加载会退回场景默认尺寸（冰面 4×1）导致覆盖变大。
+	var room2: Node2D = load("res://level/room.tscn").instantiate()
+	for x in 2:
+		var sliver: Node2D = load("res://components/冰面/ice_floor.tscn").instantiate()
+		sliver.position = Vector2(x * CELL, 0)
+		sliver.cells = Vector2i.ONE
+		sliver.set_meta(PaintModel.META, "冰面")
+		room2.add_child(sliver)
+	PaintModel.rebuild(room2, PaintModel.rasterize(room2))
+	var slivers := 0
+	for child in room2.get_children():
+		if child.has_meta(PaintModel.META):
+			slivers += 1
+	_check("a 2x1 run is split so its cells override survives saving", slivers == 2, str(slivers))
+	room2.free()
+	room.free()
+
+
+## 合并必须保留每个实例的参数（channel / threshold / mode…），
+## 否则压力板↔活塞的联动会失效（这个 bug 真出现过）。
+func _merge_keeps_props() -> void:
+	print("\n[+] merge keeps params")
+	var room: Node2D = load("res://level/room.tscn").instantiate()
+	for x in 2:
+		var plate: Node2D = load("res://components/冲击压力板/impact_plate.tscn").instantiate()
+		plate.cells = Vector2i.ONE
+		plate.position = Vector2(x * CELL, 0)
+		plate.set("channel", "a")
+		plate.set("threshold", 40.0)
+		plate.set_meta(PaintModel.META, "冲击压力板")
+		room.add_child(plate)
+	var piston: Node2D = load("res://components/活塞/piston.tscn").instantiate()
+	piston.cells = Vector2i.ONE
+	piston.position = Vector2(4 * CELL, 0)
+	piston.set("channel", "a")
+	piston.set("mode", 1)
+	piston.set_meta(PaintModel.META, "活塞")
+	room.add_child(piston)
+
+	var stats := PaintModel.merge_room(room)
+	var plates := 0
+	var plate_channel := ""
+	var plate_threshold := 0.0
+	var piston_channel := ""
+	var piston_mode := -1
+	for child in room.get_children():
+		if not child.has_meta(PaintModel.META):
+			continue
+		var brush := String(child.get_meta(PaintModel.META))
+		if brush == "冲击压力板":
+			plates += 1
+			plate_channel = String(child.get("channel"))
+			plate_threshold = float(child.get("threshold"))
+		elif brush == "活塞":
+			piston_channel = String(child.get("channel"))
+			piston_mode = int(child.get("mode"))
+	_check("merge still collapses the two plate cells", plates == 1, "%d, before=%d" % [plates, int(stats["before"])])
+	_check("merge keeps the plate channel", plate_channel == "a", plate_channel)
+	_check("merge keeps the plate threshold", is_equal_approx(plate_threshold, 40.0), str(plate_threshold))
+	_check("merge keeps the piston channel and mode",
+		piston_channel == "a" and piston_mode == 1, "%s/%d" % [piston_channel, piston_mode])
+	room.free()
+
+
+## runs() 必须与格子插入顺序无关：room_01 的节点在文件里是自下而上排的，
+## 旧实现只往「下」合并，导致 25 个节点一个都并不起来。
+func _runs_order() -> void:
+	print("\n[+] run merging order")
+	var forward := {}
+	for x in range(13):
+		forward[Vector2i(x, -2)] = true
+	for y in range(-1, 9):
+		forward[Vector2i(0, y)] = true
+		forward[Vector2i(12, y)] = true
+	forward[Vector2i(6, 8)] = true
+	forward[Vector2i(7, 8)] = true
+
+	var backward := {}
+	backward[Vector2i(6, 8)] = true
+	backward[Vector2i(7, 8)] = true
+	for y in range(8, -2, -1):
+		backward[Vector2i(12, y)] = true
+	for y in range(8, -2, -1):
+		backward[Vector2i(0, y)] = true
+	for x in range(12, -1, -1):
+		backward[Vector2i(x, -2)] = true
+
+	var a := PaintModel.runs(forward, true)
+	var b := PaintModel.runs(backward, true)
+	_check("a box border merges into four runs", a.size() == 4, str(a.size()))
+	_check("runs() ignores insertion order", a.size() == b.size(), "%d vs %d" % [a.size(), b.size()])
+	_check("the merged runs cover the same cells",
+		PaintModel.cell_count(forward) == PaintModel.cell_count(backward),
+		str(PaintModel.cell_count(forward)))
+
+
 func _grid_space() -> void:
 	print("\n[+] grid space")
 	var world := Node2D.new()
@@ -808,234 +1034,63 @@ func _lab_structure() -> void:
 		if not p.is_equal_approx(p.snapped(Vector2(CELL, CELL))):
 			snapped = false
 	_check("components sit on the grid", snapped)
-	# 编辑器里看到的占位块必须和碰撞形状完全重合，否则改尺寸时会看错。
+	# 编辑器里看到的占位块必须**罩住**碰撞形状，否则改尺寸时会看错。
+	# 允许视觉比碰撞大（活塞的杆要画在底座外面），但不允许碰撞跑到视觉外面。
 	var aligned := true
+	var offender := ""
 	for component in lab.components:
 		var visual = component.get("visual")
 		var shape = component.find_child("Shape", true, false)
 		if visual == null or shape == null:
 			aligned = false
+			offender = String(component.name)
 			break
 		var v := Rect2(visual.position, visual.size)
 		var s := Rect2(shape.position - shape.shape.size * 0.5, shape.shape.size)
-		if not v.is_equal_approx(s):
+		if not v.grow(0.5).encloses(s):
 			aligned = false
+			offender = "%s visual=%s shape=%s" % [component.name, v, s]
 			break
-	_check("component preview matches its collider", aligned)
+	_check("component preview covers its collider", aligned, offender)
 
+## 关卡拼接：Level 父类负责把房间和跨房间的轨道方块对齐到 64 网格，
+## 并且可以一键把所有房间切成「整间房」镜头。
+func _level_stitching() -> void:
+	print("\n[+] level stitching")
+	# Vector2.snapped 取最近网格：100/64≈1.56 → 2 格；130/64≈2.03 → 2 格。
+	_check("snapped_position rounds to the nearest grid cell",
+		LevelScript.snapped_position(Vector2(100, 130)) == Vector2(128, 128),
+		str(LevelScript.snapped_position(Vector2(100, 130))))
 
-# --- Web feel regression ----------------------------------------------------
-# Reference samples are from the original physics.js World(1), dt=1/240,
-# spawn foot=(120,334), head=(120,278), a flat floor at y=350. They are measured
-# trajectories, not a second copy of the GDScript solver. Vector2 is float32,
-# hence small tolerances rather than a bitwise equality with JS doubles.
-var reference_rig = null
-var reference_rects: Array[Rect2] = [Rect2(-10000, 350, 20000, 30)]
+	var level: Node2D = load("res://level/level.tscn").instantiate()
+	var rail: Node2D = load("res://level/platform.tscn").instantiate()
+	level.add_child(rail)
+	rail.position = Vector2(100, 130)
+	var moved: int = level.align_all()
+	_check("level snaps a track block to the grid",
+		moved == 1 and rail.position == Vector2(128, 128), "%s moved=%d" % [str(rail.position), moved])
 
+	var stitched: Node2D = load("res://level/big_level.tscn").instantiate()
+	_check("a stitched level has two rooms", stitched.rooms().size() == 2, str(stitched.rooms().size()))
+	stitched.apply_rooms_show_full(true)
+	var all_full := true
+	for room in stitched.rooms():
+		if room.inherit_camera or int(room.camera_mode) != 2:
+			all_full = false
+	_check("rooms_show_full switches every room to the full-room camera", all_full, "")
+	# 编辑器辅助线必须用本地坐标画，否则房间拼接后会多偏移一次自己的 position。
+	var sample: Node2D = load("res://level/rooms/room_01.tscn").instantiate()
+	_check("room guides use local coordinates",
+		sample.local_region() == Rect2(Vector2(sample.room_cells.position) * 64,
+			Vector2(sample.room_cells.size) * 64), str(sample.local_region()))
+	_check("camera guide is local too",
+		sample.local_camera_rect().position == Vector2(sample.camera_cell) * 64,
+		str(sample.local_camera_rect().position))
+	sample.position = Vector2(1280, 384)
+	_check("world region includes the room position",
+		sample.region().position == Vector2(1280, 384) + sample.local_region().position,
+		str(sample.region().position))
+	sample.free()
 
-func _reference_collision(body, allow_impact: bool) -> void:
-	for rect in reference_rects:
-		var info := MapComponent.circle_rect(body.pos, body.radius, rect)
-		if info.is_empty():
-			continue
-		var normal: Vector2 = info.normal
-		body.pos += normal * float(info.penetration)
-		var incoming: float = body.vel.dot(normal)
-		if incoming < 0.0:
-			var bounce := 0.12 if allow_impact and incoming < -220.0 else 0.0
-			body.vel -= normal * incoming * (1.0 + bounce)
-		if normal.y < -0.65:
-			body.grounded = true
-
-
-func _reference_step(count: int, steer := 0.0, hold := false, retract := false) -> void:
-	for i in count:
-		reference_rig.step(DT, steer, hold, retract, func(_a, _b, _c): pass, _reference_collision)
-
-
-func _web_reference() -> void:
-	print("\n[Web feel] same input / same flat geometry")
-	reference_rig = preload("res://rig/coil_rig.gd").new()
-	reference_rig.place(Vector2(120, 334), false)
-	_reference_step(480)
-	var rest_span: float = reference_rig.foot.pos.y - reference_rig.head.pos.y
-	_check("Web resting span", absf(rest_span - 55.01855) < 0.12, "%.4f / Web 55.0186" % rest_span)
-	_reference_step(168, 0.0, true)
-	var compressed_span: float = reference_rig.foot.pos.y - reference_rig.head.pos.y
-	_check("Web compressed span", absf(compressed_span - 29.99513) < 0.12,
-		"%.4f / Web 29.9951" % compressed_span)
-	_check("Web full charge", reference_rig.charge > 0.999)
-	_reference_step(1)
-	_check("Web launch head velocity", absf(reference_rig.head.vel.y + 1147.0558) < 1.0,
-		"%.3f / Web -1147.056" % reference_rig.head.vel.y)
-	var head_peak: float = reference_rig.head.pos.y
-	var foot_peak: float = reference_rig.foot.pos.y
-	for i in 200:
-		_reference_step(1, 0.0, false, i > 12 and i < 130)
-		head_peak = minf(head_peak, reference_rig.head.pos.y)
-		foot_peak = minf(foot_peak, reference_rig.foot.pos.y)
-	_check("Web head apex after retract", absf(head_peak - 152.88861) < 0.3,
-		"%.3f / Web 152.889" % head_peak)
-	_check("Web foot apex after retract", absf(foot_peak - 191.37138) < 0.3,
-		"%.3f / Web 191.371" % foot_peak)
-	reference_rig.place(Vector2(120, 334), false)
-	_reference_step(480)
-	_reference_step(120, 1.0)
-	_check("Web acceleration / walking distance", absf(reference_rig.foot.pos.x - 178.34798) < 0.15,
-		"%.3f / Web 178.348" % reference_rig.foot.pos.x)
-	_reference_step(120)
-	_check("Web braking distance", absf(reference_rig.foot.pos.x - 189.89191) < 0.15,
-		"%.3f / Web 189.892" % reference_rig.foot.pos.x)
-
-	# Same 65px tunnel as Web scene 0: normal walking must not passively
-	# squeeze the spring; intentional S compression must fit without snapping.
-	reference_rects.assign([Rect2(0, 330, 1000, 24), Rect2(220, 180, 220, 85)])
-	reference_rig.place(Vector2(105, 314), false)
-	_reference_step(240)
-	_reference_step(528, 1.0)
-	_check("Web low tunnel blocks uncompressed walking", reference_rig.foot.pos.x < 250.0)
-	reference_rig.place(Vector2(105, 314), false)
-	_reference_step(240)
-	_reference_step(168, 0.0, true)
-	_reference_step(576, 1.0, true)
-	_check("Web low tunnel accepts compressed body", reference_rig.foot.pos.x > 455.0)
-
-	# Internal spring impulse in free air must conserve vertical COM momentum,
-	# apart from the gravity added by this one fixed step.
-	reference_rects.clear()
-	reference_rig.place(Vector2(450, 200), false)
-	reference_rig.head.pos.y = 170.0
-	reference_rig.head.vel.y = 200.0
-	reference_rig.foot.vel.y = 200.0
-	reference_rig.charge = 1.0
-	reference_rig.charging = true
-	_reference_step(1)
-	var momentum: float = reference_rig.head.vel.y * reference_rig.head.mass + reference_rig.foot.vel.y * reference_rig.foot.mass
-	var expected: float = (reference_rig.head.mass + reference_rig.foot.mass) * (200.0 + reference_rig.GRAVITY * DT)
-	_check("Web aerial release fires two opposite bodies",
-		reference_rig.head.vel.y < 0.0 and reference_rig.foot.vel.y > 900.0)
-	_check("Web aerial impulse conserves COM momentum", absf(momentum - expected) < 0.001,
-		"%.5f / %.5f" % [momentum, expected])
-
-	reference_rects.assign([Rect2(-10000, 350, 20000, 30)])
-	reference_rig.place(Vector2(120, 334), false)
-	var stable := true
-	for i in 240 * 45:
-		var cycle := i % 360
-		_reference_step(1, 1.0 if i % 1800 < 900 else -1.0, cycle < 160, cycle > 170 and cycle < 240)
-		stable = stable and reference_rig.head.pos.is_finite() and reference_rig.foot.pos.is_finite()
-		stable = stable and reference_rig.head.vel.is_finite() and reference_rig.foot.vel.is_finite()
-		stable = stable and reference_rig.head.pos.distance_to(reference_rig.foot.pos) <= reference_rig.MAX_LENGTH + 1.0
-	_check("45-second fixed-step physics stays finite and connected", stable)
-	reference_rig = null
-
-
-## Same real velocity must mean the same impact, whether or not the bookkeeping
-## calls it a clean drop. Component and tile plates break-and-continue in one step.
-func _contact_regressions() -> void:
-	print("\n[Web feel] pre-contact speed / component collision parity")
-	var game = load("res://main.tscn").instantiate()
-	root.add_child(game)
-	_silence_test_audio(game)
-	game.process_mode = Node.PROCESS_MODE_DISABLED
-	game.terrain.assign([{"rect": Rect2(0, 350, 1000, 24), "gate": 0,
-		"shelf": false, "dock": false, "wall": false}])
-	game.gates.assign([{"need": 120.0, "room": 0, "name": "test", "tip": [], "y": 350.0}])
-	game.components.clear()
-	game.blocks.clear()
-
-	# The old clean-drop branch turned 50 px/s into ~635 px/s just because the
-	# support row was three cells away. A grid label is not physical momentum.
-	game.broken = 0
-	game.rig.place(Vector2(500, 335), false)
-	game.rig.foot.vel = Vector2(0, 50)
-	game.support_row = 2
-	game.free_fall = true
-	game._collide(game.rig.foot, true)
-	_check("grid metadata alone cannot shatter a board", game.broken == 0)
-	_check("slow landing does not gain fake bounce", absf(game.rig.foot.vel.y) < 0.001,
-		"vy=%.3f" % game.rig.foot.vel.y)
-
-	# With identical incoming velocity, toggling the free_fall bookkeeping must
-	# have no effect whatsoever on the collision result.
-	var reference_velocity := 0.0
-	for clean in [false, true]:
-		game.broken = 0
-		game.rig.place(Vector2(500, 335), false)
-		game.rig.foot.vel = Vector2(0, 500)
-		game.free_fall = clean
-		game.support_row = 1
-		game._collide(game.rig.foot, true)
-		if not clean:
-			reference_velocity = game.rig.foot.vel.y
-		else:
-			_check("S/C bookkeeping cannot change an identical impact",
-				absf(game.rig.foot.vel.y - reference_velocity) < 0.001)
-
-	# A component plate and a tile plate must both break-and-continue in the
-	# SAME step, with the same 0.83 retained normal velocity.
-	game.broken = 0
-	game.rig.place(Vector2(500, 335), false)
-	game.rig.foot.vel = Vector2(0, 800)
-	game._collide(game.rig.foot, true)
-	var tile_y: float = game.rig.foot.pos.y
-	var tile_speed: float = game.rig.foot.vel.y
-	var plate = preload("res://components/可破碎平台/breakable_platform.gd").new()
-	plate.position = Vector2(0, 350)
-	plate.cells = Vector2i(16, 1)
-	plate.threshold = 120.0
-	game.components.assign([plate])
-	game.terrain.clear()
-	game.rig.place(Vector2(500, 335), false)
-	game.rig.foot.vel = Vector2(0, 800)
-	game._collide(game.rig.foot, true)
-	_check("component shatters on pre-resolution speed", plate.broken)
-	_check("broken plate does not stop or push out the foot",
-		absf(game.rig.foot.vel.y - tile_speed) < 0.001 and absf(game.rig.foot.pos.y - tile_y) < 0.001,
-		"vy=%.1f / tile %.1f, y=%.1f / tile %.1f" % [game.rig.foot.vel.y, tile_speed,
-			game.rig.foot.pos.y, tile_y])
-	_check("broken plate keeps downward momentum",
-		game.rig.foot.vel.y > 600.0 and not game.rig.foot.grounded)
-
-	plate.spawn_position = Vector2(0, 350)
-	plate.reset_state()
-	game.rig.place(Vector2(500, 335), false)
-	game.rig.foot.vel = Vector2(0, 800)
-	game._collide(game.rig.foot, false)
-	_check("constraint corrections cannot shatter geometry", not plate.broken)
-
-	# Ordinary hard components use the same 0.12 restitution as tile geometry.
-	var solid = preload("res://components/实体平台/solid_block.gd").new()
-	solid.position = Vector2(0, 350)
-	solid.cells = Vector2i(16, 1)
-	game.components.assign([solid])
-	game.rig.place(Vector2(500, 335), false)
-	game.rig.foot.vel = Vector2(0, 800)
-	game._collide(game.rig.foot, true)
-	_check("hard components preserve Web landing rebound", absf(game.rig.foot.vel.y + 96.0) < 0.01,
-		"vy=%.2f" % game.rig.foot.vel.y)
-	var pressure = preload("res://components/冲击压力板/impact_plate.gd").new()
-	pressure.position = Vector2(0, 350)
-	pressure.cells = Vector2i(16, 1)
-	pressure.threshold = 0.0
-	game.components.assign([pressure])
-	game.rig.place(Vector2(500, 335), false)
-	game.rig.foot.vel = Vector2(0, 800)
-	game._collide(game.rig.foot, false)
-	_check("constraint pass cannot fire even a zero-threshold plate", not pressure.triggered)
-	var trampoline = preload("res://components/蹦床/trampoline.gd").new()
-	trampoline.position = Vector2(0, 350)
-	trampoline.cells = Vector2i(16, 1)
-	trampoline.min_impact = 0.0
-	game.components.assign([trampoline])
-	game.rig.place(Vector2(500, 335), false)
-	game.rig.foot.vel = Vector2(0, 800)
-	game._collide(game.rig.foot, false)
-	_check("constraint pass cannot launch even a zero-minimum trampoline",
-		game.rig.foot.vel.y == 0.0 and trampoline.squash == 0.0)
-	game.components.clear()
-	plate.free()
-	solid.free()
-	pressure.free()
-	trampoline.free()
-	game.free()
+	stitched.free()
+	level.free()

@@ -50,4 +50,25 @@ func reset_state() -> void:
 
 
 func paint_visual() -> void:
-	visual.set_fill(MINT if lit else EDGE)
+	visual.set_draw_fn(draw_on)
+
+
+## 造型：绿边垫 + 向下的 V 形箭头 + 点亮光圈。本地坐标（原点=组件左上角）。
+func draw_on(c: CanvasItem) -> void:
+	var rect := local_grid_rect()
+	var hue := MINT if lit else EDGE
+	if lit:
+		var glow := 0.10 + 0.08 * sin(clock * 2.4)
+		c.draw_rect(Rect2(rect.position - Vector2(0, 18), Vector2(rect.size.x, 30)), Color(MINT, glow))
+	c.draw_rect(rect, Color(hue, 0.30 if lit else 0.12))
+	c.draw_rect(rect, hue, false, 2.0 if lit else 1.0)
+	# 指向垫子的向下箭头："落到这里"。
+	for i in cells.x:
+		var x := rect.position.x + (float(i) + 0.5) * CELL
+		var y := rect.position.y - 10.0 - pulse * 6.0
+		c.draw_line(Vector2(x - 6, y), Vector2(x, y + 8), Color(hue, 0.8), 2.0, true)
+		c.draw_line(Vector2(x + 6, y), Vector2(x, y + 8), Color(hue, 0.8), 2.0, true)
+	c.draw_string(ThemeDB.fallback_font, Vector2(rect.position.x + 6, rect.position.y - 16), caption,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(hue, 0.95))
+	if lit and pulse > 0.0:
+		c.draw_circle(local_grid_rect().get_center(), 18.0 + 40.0 * (1.0 - pulse), Color(MINT, 0.35 * pulse))

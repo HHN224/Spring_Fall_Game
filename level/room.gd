@@ -26,22 +26,43 @@ const GridSpace := preload("res://visual/grid_space.gd")
 	set(value):
 		checkpoint_cell = value
 		queue_redraw()
-## 这个房间的镜头尺寸（像素）。不同房间可以用不同的取景大小。
-@export var camera_size := Vector2i(792, 552):
+## 是否继承 gamemod 上 Coilfall 的镜头设置（默认继承）。
+## 取消勾选后，用下面的 [member camera_mode] 覆盖这个房间。
+@export var inherit_camera := true:
 	set(value):
-		camera_size = Vector2i(maxi(value.x, 128), maxi(value.y, 128))
+		inherit_camera = value
 		queue_redraw()
-## 镜头是否跟随玩家。
-## 关掉：房间用 camera_cell 固定取景（井道风格，镜头在房间之间跳）。
-## 打开：镜头以玩家为中心，并夹在房间范围内。
-@export var camera_follow := false:
+## 镜头行为（`inherit_camera` 关掉时才生效）。
+## 索引和 game.gd 的 camera_mode **完全一致**，避免两套序号搞混。
+@export_enum("跟随玩家", "固定取景", "整间房", "整关") var camera_mode := 1:
 	set(value):
-		camera_follow = value
+		camera_mode = value
 		queue_redraw()
-## 跟随的平滑时间（秒）。0 表示硬跟随。
-@export_range(0.0, 1.0, 0.01) var camera_smoothing := 0.12
+## 视野尺寸覆盖。留 (0,0) = 用 gamemod 上的全局 camera_size。
+@export var camera_size_override := Vector2i.ZERO:
+	set(value):
+		camera_size_override = Vector2i(maxi(value.x, 0), maxi(value.y, 0))
+		queue_redraw()
 @export var title := ""
 @export_multiline var hint := ""
+
+## 编辑器里是否画辅助线（房间范围框 / 镜头取景框 / 网格）。
+## 嫌画面花就关掉；出生点标记和房间名不受影响。
+@export var show_guides := true:
+	set(value):
+		show_guides = value
+		queue_redraw()
+
+
+## 编辑器里读不到 gamemod 的全局设置，预览用工程默认视野。
+const EDITOR_VIEW := Vector2i(792, 552)
+
+
+## 这个房间实际用的视野尺寸：有覆盖用覆盖，否则用调用方给的全局值。
+func view_size(global_size := EDITOR_VIEW) -> Vector2i:
+	if camera_size_override.x > 0 and camera_size_override.y > 0:
+		return camera_size_override
+	return global_size
 ## 勾一下：把 room_cells 自动调整到刚好包住房间里所有平台/组件。
 ## 策划摆完东西发现「框和内容对不上」时，勾它一下就贴合了。
 @export var fit_to_content := false:
@@ -135,15 +156,41 @@ func region() -> Rect2:
 	return Rect2(origin + Vector2(room_cells.position * CELL), Vector2(room_cells.size * CELL))
 
 
+## 房间边界的**本地**版本（原点 = Room 节点自己）。
+##
+## 编辑器 `_draw()` 画在本地坐标系里，儿 region() 是世界坐标——房间被摆在
+## Level 里（position ≠ 0）以后，直接用世界矩形画会**多偏移一次自己 position**，
+## 于是框和本地网格线永远对不上。绘制一律用本地版本。
+func local_region() -> Rect2:
+	return Rect2(Vector2(room_cells.position * CELL), Vector2(room_cells.size * CELL))
+
+
+## 取景框的**本地**版本（编辑器绘制用）。
+func local_camera_rect() -> Rect2:
+	return Rect2(Vector2(camera_cell * CELL), Vector2(view_size()))
+
+
 ## 房间的取景框（世界像素）。
 func camera_rect() -> Rect2:
-	return Rect2(camera_point(), Vector2(camera_size))
+	return Rect2(camera_point(), Vector2(view_size()))
+
+
+## 把一块世界区域「完整地」装进屏幕：以屏幕宽高比为基准等比缩放，
+## 返回镜头应该覆盖的世界矩形（中心对齐区域中心，四周留 margin）。
+##
+## 尺度限制在 1×（不放大到糊）到 4×（最多缩到 1/4）之间。
+static func fit_view(region: Rect2, screen: Vector2, margin := 32.0) -> Rect2:
+	var wanted := region.grow(margin)
+	var scale := maxf(wanted.size.x / maxf(screen.x, 1.0), wanted.size.y / maxf(screen.y, 1.0))
+	scale = clampf(scale, 1.0, 4.0)
+	var world := screen * scale
+	return Rect2(wanted.get_center() - world * 0.5, world)
 
 
 ## 跟随模式下把镜头左上角夹在房间范围内，别让取景框跑到房间外面。
-func clamp_camera(target: Vector2) -> Vector2:
+func clamp_camera(target: Vector2, size := EDITOR_VIEW) -> Vector2:
 	var area := region()
-	var rest := area.size - Vector2(camera_size)
+	var rest := area.size - Vector2(size)
 	var at := target
 	at.x = clampf(at.x, area.position.x, area.position.x + maxf(rest.x, 0.0))
 	at.y = clampf(at.y, area.position.y, area.position.y + maxf(rest.y, 0.0))
@@ -151,10 +198,11 @@ func clamp_camera(target: Vector2) -> Vector2:
 
 
 func _draw() -> void:
-	if not Engine.is_editor_hint():
+	if not Engine.is_editor_hint() or not show_guides:
 		return
-	var bounds := region()
-	# 网格：让策划看得见自己摆在哪个格子里。
+	# 全部用**本地坐标**画：Room 摆在 Level 的任意位置时，框才不会多偏移一次。
+	var bounds := local_region()
+	# ① 网格：让策划看得见自己摆在哪个格子里。
 	var line := Color(0.35, 0.75, 0.7, 0.18)
 	for x in range(room_cells.position.x, room_cells.end.x + 1):
 		var px := float(x * CELL)
@@ -162,12 +210,44 @@ func _draw() -> void:
 	for y in range(room_cells.position.y, room_cells.end.y + 1):
 		var py := float(y * CELL)
 		draw_line(Vector2(bounds.position.x, py), Vector2(bounds.end.x, py), line, 1.0)
+	# ② 房间范围框（room_cells）：这个房间自己的格子范围，青色。
 	draw_rect(bounds, Color(0.45, 1.0, 0.8, 0.68), false, 1.0)
-	var frame_color := Color(0.42, 0.70, 1.0, 0.48) if not camera_follow else Color(1.0, 0.65, 0.35, 0.55)
-	draw_rect(camera_rect(), frame_color, false, 1.0)
+	# ③ 镜头取景框：
+	#    固定取景 = 蓝色；整间房 = 橙色；整关 = 黄色；继承全局 = 灰色虚线（看 gamemod）。
+	var frame_color := Color(0.42, 0.70, 1.0, 0.48)
+	var dashed := false
+	if inherit_camera:
+		frame_color = Color(0.62, 0.66, 0.72, 0.42)
+		dashed = true
+	else:
+		match int(camera_mode):
+			2:
+				frame_color = Color(1.0, 0.65, 0.35, 0.55)   # 整间房
+			3:
+				frame_color = Color(1.0, 0.85, 0.35, 0.55)   # 整关
+			_:
+				frame_color = Color(0.42, 0.70, 1.0, 0.48)   # 固定取景
+	var frame := local_camera_rect()
+	if dashed:
+		_dashed_rect(frame, frame_color)
+	else:
+		draw_rect(frame, frame_color, false, 1.0)
 	# 有出生点标记时由标记自己画，这里不再重复画。
 	if spawn_marker() == null:
-		draw_circle(spawn_point(16.0) - Vector2(0, 16), 6.0, Color(0.45, 1.0, 0.8, 0.9))
+		var local_spawn := Vector2(checkpoint_cell * CELL) - Vector2(0, 16)
+		draw_circle(local_spawn, 6.0, Color(0.45, 1.0, 0.8, 0.9))
 	if title != "":
 		draw_string(ThemeDB.fallback_font, bounds.position + Vector2(8, 18), title,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.6, 0.95, 0.85, 0.9))
+
+
+## 虚线矩形（继承全局时的取景框提示）。
+func _dashed_rect(rect: Rect2, color: Color) -> void:
+	var a := rect.position
+	var b := Vector2(rect.end.x, rect.position.y)
+	var c := rect.end
+	var d := Vector2(rect.position.x, rect.end.y)
+	draw_dashed_line(a, b, color, 1.0, 6.0)
+	draw_dashed_line(b, c, color, 1.0, 6.0)
+	draw_dashed_line(c, d, color, 1.0, 6.0)
+	draw_dashed_line(d, a, color, 1.0, 6.0)

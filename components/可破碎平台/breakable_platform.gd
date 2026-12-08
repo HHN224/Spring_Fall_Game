@@ -9,23 +9,34 @@ extends "res://components/map_component.gd"
 ##   - every instance breaks on its own (or shares a [member group] on purpose),
 ##   - it can respawn, and breaking can fire an activation channel.
 ##
-## Authored thresholds keep the legacy energy unit ½mv² / 1000, using the
-## actual pre-contact speed. Tile-grid fall distance never overrides velocity.
+## Energy uses the same unit as the HUD: ½mv² / 1000, or m·g·cell·cells / 1000
+## for a clean whole-cell drop, so a fall from two cells always reads the same.
 
 @export_range(0.0, 5000.0, 1.0, "or_greater") var threshold := 320.0
 @export_enum("Top", "Bottom", "Left", "Right", "Any") var face := 0:
 	set(value):
 		face = value
 		_redraw()
+## 侧面（水平）撞击也能撞碎。勾上后，`face` 是 Top 时侧面撞上来同样能碎。
+## 水平速度天然比下落慢（有上限），所以侧面撞击会套用 [member side_threshold]
+## 这个更低的门槛，避免「满速撞上去也撞不碎」。
+@export var side_break := false
+## 侧面撞击的能量门槛（0 表示自动取 threshold 的一半）。
+@export_range(0.0, 5000.0, 1.0, "or_greater") var side_threshold := 0.0
 ## Seconds until it rebuilds; 0 keeps it broken for the rest of the run.
 @export_range(0.0, 30.0, 0.1) var respawn := 0.0
 ## Platforms sharing a non-empty group shatter together.
 @export var group := ""
+## 碎裂动画时长（秒）：碎掉后先播完这段碎片动画，再把节点本身从场景里清掉。
+@export_range(0.0, 2.0, 0.05) var shatter_time := 0.45
 
 var broken := false
 var respawn_left := 0.0
 var cracks := 0
 var hit_flash := 0.0
+## 正在播放碎裂动画（节点还在场景里，但已经不参与碰撞）。
+var shattered := false
+var shatter_left := 0.0
 
 
 func blocks_bodies() -> bool:
@@ -37,14 +48,18 @@ func surface() -> Dictionary:
 
 
 func accept_hit(body, info: Dictionary) -> bool:
-	if broken:
-		return false
-	return _face_matches(info.normal)
+	# 只要还没碎，平台对身体的碰撞就是**全方向实体**：侧面撞上去也要被挡住，
+	# 不能像单向平台那样透过去。`face` 只决定「哪个面能把它撞碎」，不决定
+	# 「哪个面能穿过」，后者交给 on_hit() 里的 _face_matches 判断。
+	return not broken
 
 
 ## `normal` points from the plate towards the body that hit it, exactly like the
 ## solution normal in the solver: a landing from above gives (0, -1).
 func _face_matches(normal: Vector2) -> bool:
+	# 侧面撞击：normal 是水平方向。side_break 开启时，Top 面也接受侧面撞击。
+	if side_break and absf(normal.x) > 0.5:
+		return true
 	match face:
 		1: return normal.y > 0.5    # underside: hit from below
 		2: return normal.x > 0.5    # left face: hit from the left side
@@ -53,15 +68,29 @@ func _face_matches(normal: Vector2) -> bool:
 	return normal.y < -0.5          # top face: landed on it
 
 
-func on_impact(g: Node, body, info: Dictionary) -> void:
+## 侧面撞击是否用更低门槛：水平速度天然有上限，动能偏低。
+func _is_side_hit(normal: Vector2) -> bool:
+	return absf(normal.x) > 0.5
+
+
+func _effective_threshold(normal: Vector2) -> float:
+	if _is_side_hit(normal):
+		if side_threshold > 0.0:
+			return side_threshold
+		return threshold * 0.5
+	return threshold
+
+
+func on_hit(g: Node, body, info: Dictionary) -> void:
 	if broken:
 		return
-	if info.energy >= threshold and info.speed > 90.0:
+	# 只有匹配 `face` 的面撞上来才会碎；其他面只挡住、不碎（见 accept_hit）。
+	if not _face_matches(info.normal):
+		return
+	var need := _effective_threshold(info.normal)
+	if info.energy >= need:
 		_break(g, info.point, info.normal)
-		# Spend a little collision momentum, but do NOT stop and depenetrate
-		# against a platform that has just ceased to exist.
-		body.vel += info.normal * float(info.speed) * 0.17
-	elif info.energy > threshold * 0.55:
+	elif info.energy > need * 0.55:
 		hit_flash = 1.0
 		cracks = mini(cracks + 1, 4)
 		if g != null:
@@ -89,6 +118,7 @@ func _break(g: Node, at: Vector2, normal: Vector2) -> void:
 		return
 	broken = true
 	respawn_left = respawn
+	_begin_shatter()
 	if g != null:
 		if group != "":
 			g.break_group(group)
@@ -105,8 +135,41 @@ func shatter_from_group(g: Node) -> void:
 		return
 	broken = true
 	respawn_left = respawn
+	_begin_shatter()
 	if g != null:
 		g.shatter(grid_rect(), AMBER, center())
+
+
+## 进入碎裂状态：先播动画，播完再把实例清掉。
+## `respawn > 0` 的平台以「重生」为准，不清理节点。
+func _begin_shatter() -> void:
+	if respawn > 0.0:
+		return
+	shattered = true
+	shatter_left = maxf(shatter_time, 0.0)
+	if visual != null:
+		visual.request_redraw()
+	if shatter_left <= 0.0:
+		_finish_shatter()
+
+
+## 动画播完：把实例从运行中的场景里清掉。
+##
+## 交给 game 做「退役」：从 components 里摘掉、从场景移除、隐藏，
+## 但对象保留着。按 R / Shift+R 重开时 game 会把它放回原位并复位，
+## 所以碎掉的木板能复原。
+func _finish_shatter() -> void:
+	if not shattered and not broken:
+		return
+	shattered = false
+	shatter_left = 0.0
+	active = false
+	visible = false
+	if game != null and game.has_method("retire_component"):
+		game.retire_component(self)
+		return
+	# 没有 game（比如孤立测试）时退回直接释放。
+	queue_free()
 
 
 func reset_state() -> void:
@@ -115,11 +178,21 @@ func reset_state() -> void:
 	respawn_left = 0.0
 	cracks = 0
 	hit_flash = 0.0
+	shattered = false
+	shatter_left = 0.0
 
 
 func tick(_g: Node, dt: float) -> void:
 	super.tick(_g, dt)
 	hit_flash = move_toward(hit_flash, 0.0, dt * 4.0)
+	# 碎裂动画：播完才清节点。
+	if shattered:
+		shatter_left -= dt
+		if visual != null:
+			visual.request_redraw()
+		if shatter_left <= 0.0:
+			_finish_shatter()
+		return
 	if broken and respawn_left > 0.0:
 		respawn_left -= dt
 		if respawn_left <= 0.0:
@@ -128,4 +201,73 @@ func tick(_g: Node, dt: float) -> void:
 
 
 func paint_visual() -> void:
-	visual.set_fill(Color(AMBER, 0.18) if broken else AMBER.lerp(Color.WHITE, hit_flash * 0.4))
+	visual.set_draw_fn(draw_on)
+
+
+## 造型：木板 + 裂纹（随破损增加）+ 阈值与分组标注。本地坐标（原点=组件左上角）。
+func draw_on(c: CanvasItem) -> void:
+	var rect := local_grid_rect()
+	if shattered:
+		_draw_shatter(c, rect)
+		return
+	if broken:
+		# 幽灵轮廓，让策划仍能看到平台原本的位置。
+		c.draw_rect(rect, Color(1.0, 0.68, 0.46, 0.06))
+		c.draw_dashed_line(rect.position, Vector2(rect.end.x, rect.position.y),
+			Color(1.0, 0.68, 0.46, 0.22), 1.0, 6.0)
+		if respawn_left > 0.0:
+			c.draw_string(ThemeDB.fallback_font, rect.position + Vector2(6, 16),
+				"%.1f" % respawn_left, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.68, 0.46, 0.5))
+		return
+	var light := Color("ffe7bc") if hit_flash > 0.5 else AMBER
+	c.draw_rect(Rect2(rect.position + Vector2(0, 4), rect.size), Color("120c10"))
+	c.draw_rect(rect, Color("5c3a2e"))
+	c.draw_rect(rect, Color(AMBER, 0.65 + 0.35 * hit_flash), false, 1.5)
+	top_edge(c, rect, light, 2.0)
+	# 裂纹随破损增多。
+	var seeds := [0.22, 0.48, 0.74, 0.9]
+	for i in mini(cracks, seeds.size()):
+		var x: float = rect.position.x + rect.size.x * float(seeds[i])
+		var crack := PackedVector2Array([Vector2(x, rect.position.y + 2),
+			Vector2(x - 7, rect.position.y + 12), Vector2(x + 2, rect.position.y + 19),
+			Vector2(x - 5, rect.position.y + 30)])
+		c.draw_polyline(crack, Color("2b1c1a"), 2.0, true)
+	c.draw_string(ThemeDB.fallback_font, rect.position + Vector2(6, rect.size.y - 6),
+		"%d" % int(threshold), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.78, 0.55, 0.8))
+	if group != "":
+		c.draw_string(ThemeDB.fallback_font, rect.end - Vector2(-6, 6), group,
+			HORIZONTAL_ALIGNMENT_RIGHT, -1, 10, Color(1.0, 0.78, 0.55, 0.45))
+	draw_caption(c, rect.position + Vector2(6, 15), Color(1.0, 0.84, 0.62, 0.9))
+
+## 碎裂动画：木板切成 5×3 的碎块，向外飞散 + 旋转 + 淡出。
+## 进度 0→1 对应 shatter_time；播完由 _finish_shatter() 清掉实例。
+func _draw_shatter(c: CanvasItem, rect: Rect2) -> void:
+	var total := maxf(shatter_time, 0.001)
+	var t := clampf(1.0 - shatter_left / total, 0.0, 1.0)
+	var ease_out := 1.0 - pow(1.0 - t, 2.0)
+	c.draw_rect(rect, Color("5c3a2e", 0.45 * (1.0 - t)))
+	c.draw_rect(rect, Color(AMBER, 0.5 * (1.0 - t)), false, 1.5)
+	var cols := 5
+	var rows := 3
+	var piece_size := Vector2(rect.size.x / float(cols), rect.size.y / float(rows))
+	var centre := rect.get_center()
+	for i in cols:
+		for j in rows:
+			var piece_centre := rect.position + Vector2(
+				piece_size.x * (float(i) + 0.5), piece_size.y * (float(j) + 0.5))
+			var dir := (piece_centre - centre).normalized()
+			var offset := dir * 46.0 * ease_out + Vector2(0.0, 150.0 * ease_out * ease_out)
+			var spin := (float(i) - float(cols) * 0.5) * 1.1 * ease_out \
+				+ (float(j) - float(rows) * 0.5) * 0.6 * ease_out
+			var alpha := clampf(1.0 - t * 1.15, 0.0, 1.0)
+			c.draw_set_transform(piece_centre + offset, spin, Vector2.ONE)
+			var half := piece_size * 0.5
+			c.draw_rect(Rect2(-half, piece_size), Color("5c3a2e", alpha))
+			c.draw_rect(Rect2(-half, piece_size), Color(AMBER, alpha * 0.85), false, 1.0)
+			c.draw_line(Vector2(-half.x, -half.y), Vector2(half.x, half.y),
+				Color("2b1c1a", alpha), 1.0)
+	# 收尾闪一下，避免突然消失。
+	if t > 0.75:
+		var bloom := (t - 0.75) / 0.25
+		c.draw_rect(rect, Color(AMBER, 0.35 * (1.0 - bloom)))
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

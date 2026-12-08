@@ -1,10 +1,14 @@
-[gd_scene format=3 uid="uid://4r6j25jg28co"]
+[gd_scene format=3]
 
-[ext_resource type="Script" uid="uid://c6b1ramstr4rx" path="res://level/room.gd" id="1_room"]
+[ext_resource type="Script" path="res://level/room.gd" id="1_room"]
 [ext_resource type="PackedScene" path="res://level/platform.tscn" id="2_platform"]
+[ext_resource type="Script" path="res://level/spawn_point.gd" id="3_d6hnw"]
 [ext_resource type="PackedScene" path="res://components/蹦床/trampoline.tscn" id="4_l47jg"]
+[ext_resource type="Script" path="res://level/platform.gd" id="5_3le72"]
 [ext_resource type="PackedScene" path="res://components/可破碎平台/breakable_platform.tscn" id="6_3le72"]
+[ext_resource type="Script" path="res://components/蹦床/trampoline.gd" id="7_mrcrd"]
 [ext_resource type="PackedScene" path="res://level/spawn_point.tscn" id="8_spawn"]
+[ext_resource type="Script" path="res://components/可破碎平台/breakable_platform.gd" id="9_c30i3"]
 
 [node name="Room" type="Node2D" unique_id=631443180]
 script = ExtResource("1_room")
@@ -13,164 +17,46 @@ camera_cell = Vector2i(0, -2)
 checkpoint_cell = Vector2i(2, 5)
 title = "房间 01"
 
-[node name="Spawn" parent="." unique_id=1571405405 instance=ExtResource("8_spawn")]
+[node name="Spawn" type="Node2D" parent="." unique_id=1571405405 instance=ExtResource("8_spawn")]
 position = Vector2(157, 387)
+script = ExtResource("3_d6hnw")
 
-[node name="Solid_0_0" parent="." unique_id=308899057 instance=ExtResource("2_platform")]
-cells = Vector2i(1, 9)
-color = Color(0.14901961, 0.24705882, 0.3019608, 1)
-metadata/grid_brush = "solid"
-
-[node name="Solid_6_8" parent="." unique_id=1282279114 instance=ExtResource("2_platform")]
-position = Vector2(384, 512)
-color = Color(0.14901961, 0.24705882, 0.3019608, 1)
-metadata/grid_brush = "solid"
-
-[node name="Solid_12_8" parent="." unique_id=1945908716 instance=ExtResource("2_platform")]
-position = Vector2(768, 512)
-cells = Vector2i(1, 1)
-color = Color(0.14901961, 0.24705882, 0.3019608, 1)
-metadata/grid_brush = "solid"
-
-[node name="Solid_12_7" parent="." unique_id=181707125 instance=ExtResource("2_platform")]
-position = Vector2(768, 448)
-cells = Vector2i(1, 1)
-color = Color(0.14901961, 0.24705882, 0.3019608, 1)
-metadata/grid_brush = "solid"
-
-[node name="Solid_12_6" parent="." unique_id=8995779 instance=ExtResource("2_platform")]
-position = Vector2(768, 384)
-cells = Vector2i(1, 1)
-color = Color(0.14901961, 0.24705882, 0.3019608, 1)
-metadata/grid_brush = "solid"
-
-[node name="Solid_12_5" parent="." unique_id=1849723058 instance=ExtResource("2_platform")]
-position = Vector2(768, 320)
-cells = Vector2i(1, 1)
-color = Color(0.14901961, 0.24705882, 0.3019608, 1)
-metadata/grid_brush = "solid"
-
-[node name="Solid_12_4" parent="." unique_id=340833002 instance=ExtResource("2_platform")]
-position = Vector2(768, 256)
-cells = Vector2i(1, 1)
-color = Color(0.14901961, 0.24705882, 0.3019608, 1)
-metadata/grid_brush = "solid"
-
-[node name="Solid_12_3" parent="." unique_id=803409909 instance=ExtResource("2_platform")]
-position = Vector2(768, 192)
-cells = Vector2i(1, 1)
-color = Color(0.14901961, 0.24705882, 0.3019608, 1)
-metadata/grid_brush = "solid"
-
-[node name="Solid_12_2" parent="." unique_id=538414432 instance=ExtResource("2_platform")]
-position = Vector2(768, 128)
-cells = Vector2i(1, 1)
-color = Color(0.14901961, 0.24705882, 0.3019608, 1)
-metadata/grid_brush = "solid"
-
-[node name="Solid_12_1" parent="." unique_id=1050208442 instance=ExtResource("2_platform")]
-position = Vector2(768, 64)
-cells = Vector2i(1, 1)
-color = Color(0.14901961, 0.24705882, 0.3019608, 1)
-metadata/grid_brush = "solid"
-
-[node name="Solid_12_0" parent="." unique_id=401325785 instance=ExtResource("2_platform")]
-position = Vector2(768, 0)
-cells = Vector2i(1, 1)
-color = Color(0.14901961, 0.24705882, 0.3019608, 1)
-metadata/grid_brush = "solid"
-
-[node name="Solid_12_-1" parent="." unique_id=85705105 instance=ExtResource("2_platform")]
-position = Vector2(768, -64)
-cells = Vector2i(1, 1)
-color = Color(0.14901961, 0.24705882, 0.3019608, 1)
-metadata/grid_brush = "solid"
-
-[node name="Solid_12_-2" parent="." unique_id=641400155 instance=ExtResource("2_platform")]
-position = Vector2(768, -128)
-cells = Vector2i(1, 1)
-color = Color(0.14901961, 0.24705882, 0.3019608, 1)
-metadata/grid_brush = "solid"
-
-[node name="Solid_11_-2" parent="." unique_id=1042404218 instance=ExtResource("2_platform")]
-position = Vector2(704, -128)
-cells = Vector2i(1, 1)
-color = Color(0.14901961, 0.24705882, 0.3019608, 1)
-metadata/grid_brush = "solid"
-
-[node name="Solid_10_-2" parent="." unique_id=1102977527 instance=ExtResource("2_platform")]
-position = Vector2(640, -128)
-cells = Vector2i(1, 1)
-color = Color(0.14901961, 0.24705882, 0.3019608, 1)
-metadata/grid_brush = "solid"
-
-[node name="Solid_9_-2" parent="." unique_id=1814284153 instance=ExtResource("2_platform")]
-position = Vector2(576, -128)
-cells = Vector2i(1, 1)
-color = Color(0.14901961, 0.24705882, 0.3019608, 1)
-metadata/grid_brush = "solid"
-
-[node name="Solid_8_-2" parent="." unique_id=1952655031 instance=ExtResource("2_platform")]
-position = Vector2(512, -128)
-cells = Vector2i(1, 1)
-color = Color(0.14901961, 0.24705882, 0.3019608, 1)
-metadata/grid_brush = "solid"
-
-[node name="Solid_7_-2" parent="." unique_id=809811827 instance=ExtResource("2_platform")]
-position = Vector2(448, -128)
-cells = Vector2i(1, 1)
-color = Color(0.14901961, 0.24705882, 0.3019608, 1)
-metadata/grid_brush = "solid"
-
-[node name="Solid_6_-2" parent="." unique_id=1830676062 instance=ExtResource("2_platform")]
-position = Vector2(384, -128)
-cells = Vector2i(1, 1)
-color = Color(0.14901961, 0.24705882, 0.3019608, 1)
-metadata/grid_brush = "solid"
-
-[node name="Solid_5_-2" parent="." unique_id=1662102705 instance=ExtResource("2_platform")]
-position = Vector2(320, -128)
-cells = Vector2i(1, 1)
-color = Color(0.14901961, 0.24705882, 0.3019608, 1)
-metadata/grid_brush = "solid"
-
-[node name="Solid_4_-2" parent="." unique_id=2066573762 instance=ExtResource("2_platform")]
-position = Vector2(256, -128)
-cells = Vector2i(1, 1)
-color = Color(0.14901961, 0.24705882, 0.3019608, 1)
-metadata/grid_brush = "solid"
-
-[node name="Solid_3_-2" parent="." unique_id=536529753 instance=ExtResource("2_platform")]
-position = Vector2(192, -128)
-cells = Vector2i(1, 1)
-color = Color(0.14901961, 0.24705882, 0.3019608, 1)
-metadata/grid_brush = "solid"
-
-[node name="Solid_2_-2" parent="." unique_id=1667323032 instance=ExtResource("2_platform")]
-position = Vector2(128, -128)
-cells = Vector2i(1, 1)
-color = Color(0.14901961, 0.24705882, 0.3019608, 1)
-metadata/grid_brush = "solid"
-
-[node name="Solid_1_-2" parent="." unique_id=1472141134 instance=ExtResource("2_platform")]
-position = Vector2(64, -128)
-cells = Vector2i(1, 1)
-color = Color(0.14901961, 0.24705882, 0.3019608, 1)
-metadata/grid_brush = "solid"
-
-[node name="Solid_0_-2" parent="." unique_id=1147149180 instance=ExtResource("2_platform")]
+[node name="Solid_0_-2" type="Node2D" parent="." unique_id=1356601179 instance=ExtResource("2_platform")]
 position = Vector2(0, -128)
-cells = Vector2i(1, 2)
+script = ExtResource("5_3le72")
+cells = Vector2i(13, 1)
 color = Color(0.14901961, 0.24705882, 0.3019608, 1)
 metadata/grid_brush = "solid"
 
-[node name="Trampoline_1_8" parent="." unique_id=581477255 instance=ExtResource("4_l47jg")]
+[node name="Solid_0_-1" type="Node2D" parent="." unique_id=994709256 instance=ExtResource("2_platform")]
+position = Vector2(0, -64)
+script = ExtResource("5_3le72")
+cells = Vector2i(1, 10)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_12_-1" type="Node2D" parent="." unique_id=1065927678 instance=ExtResource("2_platform")]
+position = Vector2(768, -64)
+script = ExtResource("5_3le72")
+cells = Vector2i(1, 10)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_6_8" type="Node2D" parent="." unique_id=1811014680 instance=ExtResource("2_platform")]
+position = Vector2(384, 512)
+script = ExtResource("5_3le72")
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Trampoline_1_8" type="Node2D" parent="." unique_id=103188352 instance=ExtResource("4_l47jg")]
 position = Vector2(64, 512)
+script = ExtResource("7_mrcrd")
 cells = Vector2i(5, 1)
 metadata/grid_brush = "trampoline"
 
-[node name="Breakable Platform_8_8" parent="." unique_id=370809488 instance=ExtResource("6_3le72")]
+[node name="Breakable Platform_8_8" type="Node2D" parent="." unique_id=1823883598 instance=ExtResource("6_3le72")]
 position = Vector2(512, 512)
+script = ExtResource("9_c30i3")
 threshold = 4014.0
 cells = Vector2i(4, 1)
 metadata/grid_brush = "breakable_platform"

@@ -29,6 +29,24 @@ const ComponentBus := preload("res://game/component_bus.gd")
 const RunState := preload("res://game/run_state.gd")
 const Stage := preload("res://game/stage.gd")
 const VIEW_SIZE := Vector2(792, 552)
+
+## --- 全局镜头设置 -----------------------------------------------------------
+## 「怎么跟镜头」是游戏行为，所以默认值放在 gamemod 的 Coilfall 上；
+## 房间只有在需要例外时才覆盖（见 room.gd 的 camera_mode）。
+##
+## 注意：这个工程没有 Camera2D 节点——摄像机是 game.camera 这个 Vector2，
+## 每帧把 Viewport/World 反向平移来「移动镜头」（见 stage.gd 的 tick）。
+@export_group("摄像机 Camera")
+
+## 默认镜头行为（房间可以覆盖，见 room.gd）。索引和 room.gd 完全一致，
+## 房间那边多一个 `inherit_camera` 开关决定要不要用这里。
+@export_enum("跟随玩家", "固定取景", "整间房", "整关") var camera_mode := 1
+## 跟随的平滑时间（秒）。0 = 硬跟随。
+@export_range(0.0, 1.0, 0.01) var camera_smoothing := 0.12
+## 默认视野尺寸（像素），房间可以覆盖。
+@export var camera_size := Vector2i(792, 552)
+
+@export_group("")
 const CELL := Rig.CELL
 const ENERGY_SCALE := 1000.0
 const MINT := Palette.MINT
@@ -40,6 +58,10 @@ var checkpoints: Array[Vector2] = []
 var camera := Vector2.ZERO
 var camera_start := Vector2.ZERO
 var camera_time := 0.0
+## 房间切换混合用的完整取景框（位置 + 尺寸）。
+var camera_rect_start := Rect2()
+## 当前实际覆盖的世界尺寸。整间房 / 整关模式会大于屏幕像素（缩放着看）。
+var view_size_now := VIEW_SIZE
 var active_room := 0
 var support_row := 0
 var free_fall := false
@@ -134,6 +156,7 @@ func _ready() -> void:
 	_reset(true)
 	_stage.tick()
 	level_loaded = true
+	_report_camera_mode()
 	# 启动自检：跑起来先看一眼这行，就知道关卡到底有没有加载、玩家有没有生成。
 	print("[关卡] 房间 %d 个 · 玩家 %s · 位置 %s" % [
 		rooms.size(),
@@ -213,8 +236,7 @@ func _room_region(id: int) -> Rect2:
 
 # --- run flow ---------------------------------------------------------------
 
-## Analytic height estimate for design tools only. The collision solver and HUD
-## intentionally do not substitute this for the spring's real velocity.
+## Impact energy of a clean whole-cell drop, in the unit the HUD calls 破板能量.
 func free_fall_energy(mass: float, cells: int) -> float:
 	return mass * Rig.GRAVITY * CELL * maxi(cells, 0) / ENERGY_SCALE
 
@@ -290,13 +312,63 @@ func _advance(dt: float, steer: float, hold: bool, retract: bool) -> void:
 ## One pass over everything that moves before the rig integrates: components
 ## (pistons, plates, belts) and then the dynamic blocks they may be shoving.
 func _tick_world(dt: float) -> void:
-	for component in components:
-		component.tick(self, dt)
+	# 快照遍历：组件在自己的 tick 里可能请求移除自己（可破碎平台碎裂后清除实例），
+	# 直接遍历原数组会踩坏 for 循环。
+	for component in components.duplicate():
+		if is_instance_valid(component) and components.has(component):
+			component.tick(self, dt)
 	for block in blocks:
 		block.tick_block(self, dt)
 		if block.landed_speed > 140.0:
 			_solver.block_impact(block)
 			block.landed_speed = 0.0
+
+
+# --- 碎裂/清除的组件：退役与复原 -------------------------------------------
+#
+## 碎裂后要「清掉实例」的组件（比如可破碎平台）不会真的 free：从场景和物理
+## 列表里摘下来、隐藏，记录原父节点和位置。按 R / Shift+R 重开时原样放回并
+## reset_state()，所以碎掉的木板会复原，其它被改变的东西也一起复位。
+var retired_components: Array = []
+
+
+## 把一个组件从运行中的场景里「退役」：摘掉、隐藏、从物理列表移除。
+func retire_component(node: Node) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	components.erase(node)
+	var parent := node.get_parent()
+	var index := node.get_index() if parent != null else -1
+	if parent != null:
+		parent.remove_child(node)
+	var item := node as CanvasItem
+	if item != null:
+		item.visible = false
+	if node.get("active") != null:
+		node.set("active", false)
+	retired_components.append({"node": node, "parent": parent, "index": index})
+
+
+## 重开时把退役的组件放回原位并复位。`clear_run()` 会先调它。
+func restore_retired_components() -> void:
+	for record in retired_components:
+		var node: Node = record["node"]
+		var parent: Node = record["parent"]
+		if not is_instance_valid(node):
+			continue
+		if parent != null and is_instance_valid(parent) and node.get_parent() == null:
+			parent.add_child(node)
+			parent.move_child(node, clampi(int(record["index"]), 0, parent.get_child_count() - 1))
+		if node.get("active") != null:
+			node.set("active", true)
+		if node.has_method("reset_state"):
+			node.reset_state()
+		var item := node as CanvasItem
+		if item != null:
+			item.visible = true
+		if not components.has(node):
+			components.append(node)
+	retired_components.clear()
 
 
 func _report_release(release: Dictionary) -> void:
@@ -417,3 +489,16 @@ func _on_action(action: String, at: Vector2, amount: float) -> void:
 	_play(action, lerpf(0.76, 1.0, amount))
 	if _stage.player != null:
 		_stage.player.play_anim(action)
+
+## 启动时把「全局 / 房间 / 实际」镜头模式打出来，方便排查为什么没生效。
+func _report_camera_mode() -> void:
+	if rooms.is_empty():
+		return
+	var names: Array[String] = ["跟随玩家", "固定取景", "整间房", "整关"]
+	var room: Room = rooms[active_room]
+	var room_part: String = "继承"
+	if not bool(room.inherit_camera):
+		room_part = names[clampi(int(room.camera_mode), 0, 3)]
+	print("[镜头] 全局=%s ｜ 房间「%s」=%s → 实际=%s" % [
+		names[clampi(int(camera_mode), 0, 3)], room.name, room_part,
+		names[_camera.mode_of(room)]])

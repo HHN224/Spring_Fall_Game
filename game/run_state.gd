@@ -44,6 +44,8 @@ func clear_run() -> void:
 	game.impact_score = 0.0
 	game.impact_gate = -1
 	game.impact_broke = false
+	# 先把碎裂后被清掉的组件放回原位，再统一 reset，重开时木板才会复原。
+	game.restore_retired_components()
 	for component in game.components:
 		component.reset_state()
 	game.spring_blocked = 0.0

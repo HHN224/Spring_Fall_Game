@@ -38,6 +38,14 @@ extends Node2D
 			centered = value
 			queue_redraw()
 
+## 自定义绘制回调。由组件通过 set_draw_fn() 注册：它会在 _draw() 里以
+## **本地坐标**（原点 = 组件的左上角）被调用，用来画矢量造型（弹簧、滚轮、
+## 吸盘、箭头……），替代掉纯色占位块。
+##
+## 约定：回调签名 func (c: CanvasItem) -> void，内部直接对 c 调用 draw_*。
+## 没有注册时（null），退回下面的纯色块 / 贴图绘制。
+var draw_fn: Callable
+
 
 ## 由使用方调用：把外观摆到给定矩形上（本地坐标）。
 func configure(rect: Rect2) -> void:
@@ -47,13 +55,39 @@ func configure(rect: Rect2) -> void:
 		position = rect.position
 
 
-## 由使用方调用：换占位颜色（状态变化时用）。
+## 由使用方调用：换占位颜色（状态变化时用，造型模式下的兜底色）。
 func set_fill(hue: Color) -> void:
-	color = hue
+	if color != hue:
+		color = hue
+		queue_redraw()
+
+
+## 由组件调用：注册自定义造型绘制回调。传 null 回到纯色占位模式。
+func set_draw_fn(fn: Callable) -> void:
+	# 无变化就提前退出：组件（map_component）在编辑器里每帧 _process 都会调一次
+	# paint_visual → set_draw_fn，若每次无条件 queue_redraw，放置 N 个组件后编辑器
+	# 每帧就有 N 次无意义重绘，负担随组件数线性累积，长按画笔拖几十格后卡死崩溃。
+	# 只有回调真的变了才重绘。
+	if draw_fn == fn:
+		return
+	draw_fn = fn
+	queue_redraw()
+
+
+## 由组件调用：状态变化（按压、伸缩、滚动……）时手动要求重绘一次。
+## 和 set_draw_fn 不同，它不判断回调是否变化——组件自己决定「这一刻该重绘了」。
+## 不要每帧调用（会退化成全量重绘、拖慢运行时）；只在状态跃迁的那一帧调。
+func request_redraw() -> void:
+	queue_redraw()
 
 
 func _draw() -> void:
 	var origin := Vector2.ZERO if not centered else -size * 0.5
+	if draw_fn.is_valid():
+		# 造型模式下组件自己负责画满整个 footprint；这里先把底填平，
+		# 避免节点尺寸变化时露出上一帧的残影。
+		draw_fn.call(self)
+		return
 	if texture != null:
 		draw_texture_rect(texture, Rect2(origin, size), false)
 		return

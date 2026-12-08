@@ -154,7 +154,7 @@ func _refresh() -> void:
 		_info.text = "%s编辑：%s ｜ 格子：%d ｜ 作图节点：%d" % [
 			(_warn + " ") if _warn != "" else "",
 			room.scene_file_path if room != null else "—",
-			_cells.size(),
+			PaintModel.cell_count(_cells),
 			_count_painted()]
 
 
@@ -203,13 +203,18 @@ func _on_canvas_input(event: InputEvent) -> void:
 			_refresh()
 
 
+## 格子表按画笔分组：`{画笔: {格子: true}}`，同一格可以同时有墙和冰面。
 func _paint(cell: Vector2i) -> void:
 	if not _bounds.has_point(cell):
 		return
 	if _erasing:
-		_cells.erase(cell)
+		# 橡皮擦清掉这一格上的所有画笔。
+		for brush in _cells.keys():
+			(_cells[brush] as Dictionary).erase(cell)
 	else:
-		_cells[cell] = _brush
+		if not _cells.has(_brush):
+			_cells[_brush] = {}
+		(_cells[_brush] as Dictionary)[cell] = true
 
 
 func _paint_line(from: Vector2i, to: Vector2i) -> void:
@@ -233,7 +238,7 @@ func apply_to_scene() -> void:
 		room.fit_room_to_content(false)
 	if editor != null:
 		editor.mark_scene_as_unsaved()
-	print("[网格作图] 已应用：%d 个节点（%d 格）" % [created, _cells.size()])
+	print("[网格作图] 已应用：%d 个节点（%d 格）" % [created, PaintModel.cell_count(_cells)])
 	_refresh()
 
 
@@ -254,13 +259,15 @@ func _on_canvas_draw() -> void:
 		var py := _origin.y + y * _cell_px
 		_canvas.draw_line(Vector2(_origin.x, py),
 			Vector2(_origin.x + _bounds.size.x * _cell_px, py), Color(1, 1, 1, 0.07), 1.0)
-	# 已画的格子
-	for cell: Vector2i in _cells.keys():
-		var brush := String(_cells[cell])
-		var color: Color = PaintModel.BRUSHES.get(brush, {}).get("color", Color(0.4, 0.6, 0.7))
-		var at := (Vector2(cell) - Vector2(_bounds.position)) * _cell_px + _origin
-		_canvas.draw_rect(Rect2(at + Vector2.ONE, Vector2(_cell_px, _cell_px) - Vector2.ONE * 2.0),
-			color)
+	# 已画的格子（按画笔分组）
+	for brush: String in _cells.keys():
+		var color: Color = PaintModel.BRUSHES.get(PaintModel.brush_key(brush), {}).get(
+			"color", Color(0.4, 0.6, 0.7))
+		var set: Dictionary = _cells[brush]
+		for cell: Vector2i in set.keys():
+			var at := (Vector2(cell) - Vector2(_bounds.position)) * _cell_px + _origin
+			_canvas.draw_rect(
+				Rect2(at + Vector2.ONE, Vector2(_cell_px, _cell_px) - Vector2.ONE * 2.0), color)
 	# 鼠标格
 	var hover_at := (Vector2(_hover) - Vector2(_bounds.position)) * _cell_px + _origin
 	_canvas.draw_rect(Rect2(hover_at, Vector2(_cell_px, _cell_px)),

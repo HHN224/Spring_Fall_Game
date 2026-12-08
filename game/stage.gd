@@ -1,16 +1,23 @@
 extends RefCounted
 
-## 搭舞台，并负责让它滚动。
+## 搭舞台：世界渲染进一个 SubViewport，再显示到被裁剪的 Viewport 区域里。
 ##
-## 层级：World 是唯一跟着相机移动的节点，所以它的子节点都可以直接写世界坐标。
+## 镜头是**真正的 Camera2D 节点**（挂在 World 下面），不是手动平移世界：
 ##
 ##   Viewport (Control, 裁剪, 固定屏幕位置)
-##   ├── Backfill   平底色，不滚动
-##   └── World
-##       ├── Backdrop  井道网格 / 平台 / 闸门 / 回收站
-##       ├── <组件们>   每个组件自己画自己
-##       ├── Fx        粒子与冲击环
-##       └── Player    玩家场景（头/脚/弹簧/碰撞/音频/动画）
+##   ├── Backfill          平底色（在 SubViewport 后面）
+##   └── WorldView (SubViewportContainer)
+##       └── WorldViewport (SubViewport, 透明底)
+##           └── World (Node2D, 物理坐标原点)
+##               ├── Camera     (Camera2D)  ← 镜头，由 game/room_camera.gd 驱动
+##               ├── Backdrop   井道网格 / 房间名
+##               ├── <房间们>    平台 / 闸门 / 回收站 / 组件
+##               ├── Fx         粒子与冲击环
+##               └── Player     玩家
+##
+## 为什么要 SubViewport：界面（HUD）直接画在窗口上，世界要裁到固定区域里，
+## 而 Camera2D 只能影响整个 canvas。用 SubViewport 把世界单独渲染成一张图，
+## 再贴进被裁剪的 Control 区域，Camera2D 就只影响世界、不影响界面。
 
 const ShaftBackdrop := preload("res://level/shaft_backdrop.gd")
 const FxArt := preload("res://level/fx_art.gd")
@@ -21,10 +28,15 @@ const GridSpace := preload("res://visual/grid_space.gd")
 var game: Node2D
 var viewport: Control
 var backfill: ColorRect
+var world_view: SubViewportContainer
+var sub_viewport: SubViewport
 var world: Node2D
+var camera2d: Camera2D
 var backdrop: Node2D
 var fx: Node2D
 var player: Node2D
+## 本帧镜头覆盖的世界矩形，由 room_camera 通过 set_camera_view() 设置。
+var _camera_rect := Rect2()
 
 
 func _init(owner_node: Node2D) -> void:
@@ -67,14 +79,50 @@ func _adopt_or_create() -> void:
 		viewport.add_child(backfill)
 		viewport.move_child(backfill, 0)
 
-	world = viewport.get_node_or_null("World") as Node2D
+	# 世界的容器：SubViewportContainer 把 SubViewport 的图贴进 Viewport 区域。
+	world_view = viewport.get_node_or_null("WorldView") as SubViewportContainer
+	if world_view == null:
+		world_view = SubViewportContainer.new()
+		world_view.name = "WorldView"
+		world_view.stretch = true
+		world_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		world_view.size = viewport.size
+		viewport.add_child(world_view)
+
+	sub_viewport = world_view.get_node_or_null("WorldViewport") as SubViewport
+	if sub_viewport == null:
+		sub_viewport = SubViewport.new()
+		sub_viewport.name = "WorldViewport"
+		sub_viewport.transparent_bg = true
+		sub_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		sub_viewport.disable_3d = true
+		sub_viewport.handle_input_locally = false
+		world_view.add_child(sub_viewport)
+
+	# 场景里如果已经摆了一个 World（作者手写的 gamemod 场景），搬进 SubViewport；
+	# 否则新建一个。
+	var authored := viewport.get_node_or_null("World") as Node2D
+	if authored != null:
+		authored.reparent(sub_viewport, false)
+	world = sub_viewport.get_node_or_null("World") as Node2D
 	if world == null:
 		world = Node2D.new()
 		world.name = "World"
-		viewport.add_child(world)
+		sub_viewport.add_child(world)
 	# 物理坐标以 World 为原点：地图实体可以挂在任意层级，碰撞矩形会把
 	# Room / 分组节点的位移累加进来（见 visual/grid_space.gd）。
 	GridSpace.mark_space(world)
+
+	# 镜头：优先用场景里摆好的 Camera2D（gamemod 场景里能看到它），没有才建。
+	camera2d = world.get_node_or_null("Camera") as Camera2D
+	if camera2d == null:
+		camera2d = Camera2D.new()
+		camera2d.name = "Camera"
+		world.add_child(camera2d)
+	camera2d.enabled = true
+	camera2d.anchor_mode = Camera2D.ANCHOR_MODE_DRAG_CENTER
+	camera2d.position_smoothing_enabled = false
+	camera2d.zoom = Vector2.ONE
 
 	backdrop = world.get_node_or_null("Backdrop") as Node2D
 	if backdrop == null:
@@ -95,6 +143,7 @@ func _adopt_or_create() -> void:
 	# 这几个是画面必需的，这里强制打开并说明原因。
 	_ensure_visible(viewport, "Viewport")
 	_ensure_visible(backfill, "Backfill")
+	_ensure_visible(world_view, "WorldView")
 	_ensure_visible(world, "World")
 	_ensure_visible(backdrop, "Backdrop")
 	_ensure_visible(fx, "Fx")
@@ -110,20 +159,37 @@ func _ensure_visible(node: Node, label: String) -> void:
 
 ## 切到另一个房间时调用：把取景框换成那个房间配置的大小。
 func set_view_size(size: Vector2i) -> void:
-	if viewport == null:
-		return
-	var target := Vector2(size)
-	if viewport.size == target:
-		return
-	viewport.size = target
-	if backfill != null:
-		backfill.size = target
+	set_camera_view(Vector2(size), Rect2(game.camera, Vector2(size)))
 
 
-## 滚动世界并刷新两个不属于组件的绘制层；玩家自己同步自己的子节点。
+## 应用一帧的取景：`screen` 是画面区域（UI 像素），`world` 是它覆盖的世界矩形。
+##
+## 缩放交给 Camera2D.zoom（SubViewportContainer 开了 stretch，会把 SubViewport
+## 尺寸强制成容器尺寸，所以不能靠改 SubViewport 尺寸来缩放）。
+## world 比 screen 大 = 缩小画面看更多世界。
+func set_camera_view(screen: Vector2, world: Rect2) -> void:
+	if world.size.x <= 0.0 or world.size.y <= 0.0:
+		return
+	_camera_rect = world
+	if viewport != null and not viewport.size.is_equal_approx(screen):
+		viewport.size = screen
+		if backfill != null:
+			backfill.size = screen
+		if world_view != null:
+			world_view.size = screen
+
+
+## 刷新镜头和两个不属于组件的绘制层；玩家自己同步自己的子节点。
 func tick() -> void:
 	var tremor: Vector2 = Vector2(sin(game.shake * 7.0), cos(game.shake * 5.8)) * game.shake * 0.52
-	world.position = -game.camera + tremor
+	if camera2d != null:
+		var rect := _camera_rect
+		if rect.size == Vector2.ZERO:
+			rect = Rect2(game.camera, game.VIEW_SIZE)
+		# Camera2D 的 position 是取景框中心；zoom 决定这块世界矩形怎么装进屏幕。
+		camera2d.position = rect.get_center() + tremor
+		var screen: Vector2 = viewport.size if viewport != null else game.VIEW_SIZE
+		camera2d.zoom = Vector2(screen.x / rect.size.x, screen.y / rect.size.y)
 	backdrop.queue_redraw()
 	fx.queue_redraw()
 	if player != null:

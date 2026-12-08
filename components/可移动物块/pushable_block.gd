@@ -147,4 +147,23 @@ func push(normal: Vector2, speed: float, body_mass: float) -> void:
 
 
 func paint_visual() -> void:
-	visual.set_fill(Color("4a3a28") if frozen else Color("8a6340"))
+	visual.set_draw_fn(draw_on)
+
+
+## 造型：木箱 + 交叉对角纹理 + 质量标注。本地坐标（原点=组件左上角）。
+func draw_on(c: CanvasItem) -> void:
+	var rect := local_grid_rect()
+	c.draw_rect(Rect2(rect.position + Vector2(0, 5), rect.size), Color("070d14"))
+	c.draw_rect(rect, Color("4a3a28"))
+	c.draw_rect(rect, Color("b08254"), false, 2.0)
+	var inner := rect.grow(-5.0)
+	c.draw_line(inner.position, inner.end, Color("8a6340"), 2.0, true)
+	c.draw_line(Vector2(inner.end.x, inner.position.y), Vector2(inner.position.x, inner.end.y),
+		Color("8a6340"), 2.0, true)
+	c.draw_rect(inner, Color("c69467"), false, 1.0)
+	# 质量芯片。
+	c.draw_string(ThemeDB.fallback_font, rect.position + Vector2(7, rect.size.y - 7),
+		"%.1f" % mass, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.92, 0.78, 0.8))
+	if frozen:
+		c.draw_rect(rect, Color(0.6, 0.9, 1.0, 0.10), true, 0.0)
+	draw_caption(c, rect.position + Vector2(7, 15), Color(1.0, 0.92, 0.78, 0.9))
