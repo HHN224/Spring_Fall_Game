@@ -17,19 +17,21 @@ extends Node2D
 ##   prepare(game)                    once, before the first tick
 ##   tick(game, dt)                   every physics step (240 Hz)
 ##   accept_hit(body, info)           may veto a body collision (one-way platforms)
+##   on_impact(game, body, info)      before collision response; may remove geometry
 ##   on_hit(game, body, info)         after the body has been pushed out of the rect
 ##   on_block_hit(game, block, info)  same, when a pushable block lands on it
 ##   on_channel(game, on)             the pressure-plate channel switched
 ##   paint_visual()                   recolours the art slot from current state
 ##
 ## `info` is a Dictionary describing the contact:
-##   normal      Vector2  surface normal pointing at the body
-##   penetration float    overlap depth (already resolved when on_hit runs)
-##   point       Vector2  contact point on the rect
-##   speed       float    incoming speed against the normal (>= 0)
-##   vel_before  Vector2  body velocity before the collision was resolved
-##   drop_cells  int      whole grid cells fallen, 0 when not a clean drop
-##   energy      float    ½msv² / 1000, the same unit the HUD calls 破板能量
+##   normal       Vector2  surface normal pointing at the body
+##   penetration  float    overlap depth (already resolved when on_hit runs)
+##   point        Vector2  contact point on the rect
+##   speed        float    incoming speed against the normal (>= 0)
+##   vel_before   Vector2  body velocity before the collision was resolved
+##   drop_cells   int      whole grid cells fallen, 0 when not a clean drop
+##   energy       float    ½mv² / 1000 from actual contact speed; 0 on constraints
+##   allow_impact bool     true only for integration, false for positional passes
 ##
 ## Drawing
 ## -------
@@ -326,6 +328,13 @@ func surface() -> Dictionary:
 ## Return false to let the body pass straight through (one-way platforms).
 func accept_hit(_body, _info: Dictionary) -> bool:
 	return true
+
+
+## Pre-resolution impact hook. Only called on the integration pass. Breakable
+## geometry must decide whether it survives BEFORE we stop/push out the body.
+## Surface attachment and bounce remain in on_hit(), after normal resolution.
+func on_impact(_game: Node, _body, _info: Dictionary) -> void:
+	pass
 
 
 func on_hit(_game: Node, _body, _info: Dictionary) -> void:

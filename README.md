@@ -32,7 +32,7 @@ The goal is to descend a five-room shaft. Each room is sealed by orange **cracke
 | `P` | Pause |
 | `L` | Switch between the shaft and the component lab |
 
-The rig stands 1.5 grid cells tall and crouches to 1 cell, so a one-cell gap can be squeezed through by charging while you walk. The window auto-pauses whenever it loses focus.
+The physics rig matches the Web prototype: 66 px natural spring length, 30 px compressed length, and 230 px maximum stretch. Under gravity it stands about 84 px tall and compresses to about 59 px, so a 64 px one-cell gap requires charging while you walk. Tile size does not redefine the spring lengths. The window auto-pauses whenever it loses focus.
 
 ## Play the release
 
@@ -75,7 +75,7 @@ Full parameter reference, wiring rules and the known limitations are in
 **[docs/COMPONENTS.md](docs/COMPONENTS.md)**.
 
 ```bash
-godot --headless --path . --script tools/component_test.gd   # 107 behaviour checks
+godot --headless --path . --script tools/component_test.gd   # 130 behaviour checks
 godot --headless --path . --script tools/build_lab_map.gd    # rebuild the lab map
 ```
 
@@ -234,7 +234,31 @@ Fall_Game/
 - **Building a new level:** copy `level/level_template.tscn`, move the `Room` wherever you like, drop `platform.tscn` / `gate.tscn` / `dock.tscn` / components under it, then point a copy of `main.tscn` at it. Full walkthrough in [docs/LEVEL.md](docs/LEVEL.md). Room-relative coordinates mean dragging a Room takes its colliders with it (`visual/grid_space.gd`).
 - **The level is a scene tree.** `level/shaft_level.tscn` holds five `Room` nodes; under each are `Platform`, `Gate` and component instances. `shaft_builder.gd` only *reads* that tree — nothing is baked or generated. Gate energy, titles and hints are exports on the `Gate` node, so tuning a room is inspector work. The old tile-based level is archived in `legacy/` (hidden from the editor by a `.gdignore`) so it cannot be mistaken for the real one.
 - **The editor shows what the game shows.** An entity paints only its art slot at runtime *and* in the editor; the editor adds no tint, no grid, no extra box — the only overlay is a 1 px outline and the component label. `Room` additionally draws its bounds, the camera frame and the checkpoint so you can see the framing you will get.
-- Impact energy is `½·m·v² / 1000` for a physical hit, or `m·g·cell·cells / 1000` when you fall a whole number of grid cells, so drop height is what really matters.
+- Impact energy is always `½·m·v² / 1000`, calculated from the **actual pre-contact velocity**. Whole-cell drop distance is telemetry only and never overwrites velocity. The Godot maps retain their authored energy thresholds; the Web demo uses the different momentum proxy `m·v↓`, so the numerical thresholds are not interchangeable.
+
+### Web feel alignment (ported 2026-12-08)
+
+The modular runtime keeps the existing shaft, components and art; only the base movement rules that the port had changed are restored to the Web prototype. The state lives where it does now — `rig/coil_rig.gd`, `collision/layer_terrain.gd`, `collision/layer_components.gd`, `ui/coil_hud.gd` — not in the old monolithic demo.
+
+1. **Body size and spring length back to the original values.** The old Godot build stretched the spring to fit the grid (natural ≈ 78.05 px, compressed 35 px, spawn 67 px); it is now the Web **66 / 30 / 56 px**. The resting span is whatever gravity and stiffness make it, about 55 px — the rig is no longer forced into 1.5 cells.
+2. **Fall distance no longer rewrites velocity.** The pre-contact `sqrt(2*g*CELL*drop)` speed override and the drop-energy substitution are gone. Charging, damping media and the spring pulling a body back all follow one real trajectory; the HUD reads the same real velocity.
+3. **Component floors break before the collision is resolved.** `map_component.on_impact()` runs as a pre-resolution pass. A board that shatters no longer pushes the body back to its surface or zeroes its speed: it keeps 83% of the normal velocity and keeps falling, matching the Web `break-and-continue`.
+4. **Hard components rebound like the terrain.** They use the same 0.12 restitution; the trampoline keeps its own launch instead of stacking on top of it. The three positional constraint passes only correct contact — they cannot fire an impact, shatter a board or launch a trampoline. Ground surfaces only bite on a supporting contact, not on a side graze.
+5. **Movement parameters that were already right stay put.** 240 Hz, gravity 1050, mass 1/1.35, release impulse 1160, retract stiffness 185 and ground acceleration 650 / brake 2600 were not inflated to hide the problem. Both the shaft HUD and the lab HUD now show each body's downward speed and the live end-to-end distance.
+
+`tools/component_test.gd` gains Web-measured trajectory assertions. Same flat floor and input timeline:
+
+| Observation | Web | Godot before | Godot after |
+|---|---:|---:|---:|
+| Resting span after 2 s | 55.0186 px | 67.0000 px | 55.0185 px |
+| Compressed span (another 0.7 s of S) | 29.9951 px | 34.9951 px | 29.9951 px |
+| Head speed on the first release step | -1147.056 px/s | -1149.847 px/s | -1147.056 px/s |
+| Head apex after the same-time retract | 152.889 px | 142.283 px | 152.889 px |
+| Foot apex after the same-time retract | 191.371 px | 190.674 px | 191.372 px |
+
+Lower y is higher. The reference assertions allow for float32 vs JS double drift and also cover the narrow gap, air reverse release, centre-of-mass momentum, walking brake and 45 s stability. New collision regressions pin down "the same real speed cannot change result because of a drop flag", "a broken plate keeps falling in the same step" and "constraint iterations cannot fire a second impact". Near-impact test fixtures now seed the real fall speed instead of faking it from a grid row.
+
+**Compatibility boundary:** the existing levels keep their Godot energy thresholds. Sticky launches, spring-blocking solids, ice and crate pushing are project extensions and are not claimed to match a Web demo that has no such components. The old `build/` executable was not re-exported; test from source with F5 and export afterwards.
 
 ### The shaft
 

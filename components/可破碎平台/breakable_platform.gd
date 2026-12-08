@@ -9,8 +9,8 @@ extends "res://components/map_component.gd"
 ##   - every instance breaks on its own (or shares a [member group] on purpose),
 ##   - it can respawn, and breaking can fire an activation channel.
 ##
-## Energy uses the same unit as the HUD: ½mv² / 1000, or m·g·cell·cells / 1000
-## for a clean whole-cell drop, so a fall from two cells always reads the same.
+## Authored thresholds keep the legacy energy unit ½mv² / 1000, using the
+## actual pre-contact speed. Tile-grid fall distance never overrides velocity.
 
 @export_range(0.0, 5000.0, 1.0, "or_greater") var threshold := 320.0
 @export_enum("Top", "Bottom", "Left", "Right", "Any") var face := 0:
@@ -53,11 +53,14 @@ func _face_matches(normal: Vector2) -> bool:
 	return normal.y < -0.5          # top face: landed on it
 
 
-func on_hit(g: Node, body, info: Dictionary) -> void:
+func on_impact(g: Node, body, info: Dictionary) -> void:
 	if broken:
 		return
-	if info.energy >= threshold:
+	if info.energy >= threshold and info.speed > 90.0:
 		_break(g, info.point, info.normal)
+		# Spend a little collision momentum, but do NOT stop and depenetrate
+		# against a platform that has just ceased to exist.
+		body.vel += info.normal * float(info.speed) * 0.17
 	elif info.energy > threshold * 0.55:
 		hit_flash = 1.0
 		cracks = mini(cracks + 1, 4)
