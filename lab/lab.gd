@@ -1,10 +1,10 @@
-extends "res://coil_demo.gd"
+extends "res://game/game.gd"
 
 ## 组件试验场 / Component test map
 ##
 ## Same game, same rig, different level: every station is one map component (plus
 ## a combination room), selectable with the number keys or TAB. Nothing in
-## coil_demo.gd knows this scene exists; it only overrides the HUD and the input.
+## game/game.gd knows this scene exists; it only overrides the HUD and the input.
 
 const LabHud := preload("res://lab/lab_hud.gd")
 

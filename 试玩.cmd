@@ -30,12 +30,18 @@ if not defined GODOT call :scan "D:\Applications\Godot"
 if not defined GODOT call :scan "D:\Godot"
 if not defined GODOT call :scan "C:\Godot"
 
+rem 2b) Steam: the engine also ships as the free Steam app "Godot Engine"
+rem     (app id 404790). It lands in <library>\steamapps\common\Godot Engine,
+rem     and the library can live on any drive, so walk the likely letters.
+for %%D in (C D E F G H I J K) do call :scan "%%D:\steam\steamapps\common\Godot Engine"
+for %%D in (C D E F G H I J K) do call :scan "%%D:\SteamLibrary\steamapps\common\Godot Engine"
+
 if not defined GODOT goto :missing
 
 echo Using Godot: %GODOT%
 
-rem 3) Import once if the asset cache is absent. Without this the tile atlas
-rem    has no .ctex, shaft_map.tscn fails to parse and the shaft disappears.
+rem 3) Import once if the asset cache is absent. Without this the icon (and any
+rem    texture you add later) has no .ctex and the engine re-imports on launch.
 if not exist ".godot\imported\*" (
     echo First run: importing assets ^(one time only^)...
     call "%GODOT%" --headless --path . --import
@@ -49,11 +55,13 @@ exit /b %RESULT%
 
 :missing
 echo.
-echo Godot 4 was not found on PATH or in the usual install folders.
+echo Godot 4 was not found on PATH, in the usual install folders, or in a
+echo Steam library folder.
 echo.
 echo Fix it in any one of these ways:
 echo   1. Install Godot 4.4 or newer, then add it to PATH.
-echo   2. Or drop the Godot folder into one of the scanned locations:
+echo   2. Install it from Steam (free app "Godot Engine"), or drop the Godot
+echo      folder into one of the scanned locations:
 echo        %%LOCALAPPDATA%%\Programs\Godot
 echo        %%ProgramFiles%%\Godot
 echo        C:\Godot

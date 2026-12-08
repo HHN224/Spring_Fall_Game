@@ -15,7 +15,28 @@ extends SceneTree
 const CELL := 64
 const ROOM_W := 12
 const ROOM_H := 7
-const SCRIPT := "res://components/%s.gd"
+## Each component ships its script and its scene together, so a station is just
+## "instantiate components/<folder>/<kind>.tscn". The folders are Chinese for the
+## designers; the file names stay ascii so the kind strings in `stations` above
+## still work.
+const SCENE := "res://components/%s/%s.tscn"
+const FOLDER := {
+	"sticky_platform": "粘性平台",
+	"trampoline": "蹦床",
+	"one_way_platform": "单向平台",
+	"membrane": "半透膜",
+	"solid_block": "实体平台",
+	"breakable_platform": "可破碎平台",
+	"impact_plate": "冲击压力板",
+	"pushable_block": "可移动物块",
+	"ice_floor": "冰面",
+	"conveyor": "传送带",
+	"damping_medium": "缓冲介质",
+	"piston": "活塞",
+	"goal_pad": "目标台",
+}
+const ROOM := preload("res://level/room.tscn")
+const PLATFORM := preload("res://level/platform.tscn")
 
 ## Default caption per component kind, so the lab can label everything.
 const LABELS := {
@@ -133,50 +154,31 @@ func _initialize() -> void:
 	map.name = "LabMap"
 	map_root = map
 
-	var template: PackedScene = load("res://shaft_map.tscn")
-	var sample := template.instantiate()
-	var tile_set: TileSet = sample.get_node("Walls").tile_set
-	var room_script: Script = load("res://shaft_room.gd")
-	sample.free()
-
-	var walls := TileMapLayer.new()
-	walls.name = "Walls"
-	walls.tile_set = tile_set
-	walls.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_attach(map, walls)
-
-	var components := Node2D.new()
-	components.name = "Components"
-	_attach(map, components)
-
 	for index in stations.size():
 		var data: Array = stations[index]
 		var col: int = data[0]
 		var row: int = data[1]
 		var ox := col * ROOM_W
 		var oy := row * ROOM_H
-		var layer = TileMapLayer.new()
-		layer.name = "Station%02d" % (index + 1)
-		layer.tile_set = tile_set
-		layer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		layer.set_script(room_script)
-		layer.room_cells = Rect2i(ox, oy, ROOM_W, ROOM_H)
-		layer.camera_cell = Vector2i(ox, oy)
 		var spawn: Vector2i = data[4]
-		layer.checkpoint_cell = Vector2i(ox + spawn.x, oy + spawn.y)
-		layer.title = data[2]
-		layer.hint = data[3]
-		layer.break_energy = 0.0
+
+		var room: Node2D = ROOM.instantiate()
+		room.name = "Room%02d" % (index + 1)
+		room.room_cells = Rect2i(ox, oy, ROOM_W, ROOM_H)
+		room.camera_cell = Vector2i(ox, oy)
+		room.checkpoint_cell = Vector2i(ox + spawn.x, oy + spawn.y)
+		room.title = data[2]
+		room.hint = data[3]
+		_attach(map, room)
+
 		# Shell: floor plus two side walls, open ceiling so launches stay visible.
-		for x in ROOM_W:
-			layer.set_cell(Vector2i(ox + x, oy + ROOM_H - 1), 0, Vector2i(0, 0))
-		for y in ROOM_H - 1:
-			layer.set_cell(Vector2i(ox, oy + y), 0, Vector2i(0, 0))
-			layer.set_cell(Vector2i(ox + ROOM_W - 1, oy + y), 0, Vector2i(0, 0))
-		_attach(map, layer)
+		_platform(room, "Floor", Vector2i(ox, oy + ROOM_H - 1), Vector2i(ROOM_W, 1))
+		_platform(room, "WallLeft", Vector2i(ox, oy), Vector2i(1, ROOM_H - 1))
+		_platform(room, "WallRight", Vector2i(ox + ROOM_W - 1, oy), Vector2i(1, ROOM_H - 1))
+
 		for part: Array in data[5]:
 			var node = _part(part[0], Vector2i(ox, oy) + part[1], part[2], part[3])
-			_attach(components, node)
+			_attach(room, node)
 
 	var packed := PackedScene.new()
 	var error := packed.pack(map)
@@ -191,16 +193,29 @@ func _initialize() -> void:
 	quit(0 if error == OK else 1)
 
 
+func _platform(parent: Node, node_name: String, at: Vector2i, size: Vector2i) -> void:
+	var node: Node2D = PLATFORM.instantiate()
+	node.name = node_name
+	node.position = Vector2(at) * CELL
+	node.cells = size
+	_attach(parent, node)
+
+
+## 只给「我们自己加进去的那个节点」设 owner。
+##
+## 不要递归进实例内部：组件 / 平台场景的子节点（Visual、Rod、Collision、Shape）
+## 由它们自己的场景负责。递归标 owner 会打包出「实例 + 同名的显式子节点」，
+## 加载时就会报「引入节点的名称与场景中已有的节点冲突」。
 func _attach(parent: Node, child: Node) -> void:
 	parent.add_child(child)
 	child.owner = map_root
 
 
 func _part(kind: String, at: Vector2i, size: Vector2i, props: Dictionary) -> Node2D:
-	var node = Node2D.new()
+	var folder: String = FOLDER.get(kind, kind)
+	var node: Node2D = load(SCENE % [folder, kind]).instantiate()
 	part_index += 1
 	node.name = "%s%02d" % [kind.capitalize().replace(" ", ""), part_index]
-	node.set_script(load(SCRIPT % kind))
 	node.position = Vector2(at) * CELL
 	node.cells = size
 	for key in props:

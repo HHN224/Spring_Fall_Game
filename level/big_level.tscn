@@ -1,0 +1,16 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://level/rooms/room_01.tscn" id="1_room"]
+
+[node name="Level" type="Node2D"]
+
+[node name="Room01" parent="." instance=ExtResource("1_room")]
+room_cells = Rect2i(0, 0, 12, 10)
+checkpoint_cell = Vector2i(2, 7)
+title = "房间 01"
+
+[node name="Room02" parent="." instance=ExtResource("1_room")]
+position = Vector2(768, 0)
+room_cells = Rect2i(0, 0, 12, 10)
+checkpoint_cell = Vector2i(2, 7)
+title = "房间 02"

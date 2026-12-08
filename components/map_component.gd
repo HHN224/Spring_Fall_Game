@@ -7,19 +7,20 @@ extends Node2D
 ## ------------------
 ## Drop the .tscn (or the node) into the map scene, set [member cells] in the
 ## inspector, and drag it around: the node snaps itself to the same 64 px grid
-## that shaft_room.gd and the tile layers use, so components line up with the
+## that level/room.gd and the 64 px map grid use, so components line up with the
 ## existing map geometry without any manual pixel maths.
 ##
 ## Runtime contract
 ## ----------------
-## coil_demo gathers these nodes when the level starts and calls:
-##   prepare(game)                  once, before the first tick
-##   tick(game, dt)                 every physics step (240 Hz)
-##   accept_hit(body, info)         may veto a body collision (one-way platforms)
-##   on_hit(game, body, info)       after the body has been pushed out of the rect
+## shaft_builder.collect() finds these nodes by asking is_map_component(), and
+## the level drives them:
+##   prepare(game)                    once, before the first tick
+##   tick(game, dt)                   every physics step (240 Hz)
+##   accept_hit(body, info)           may veto a body collision (one-way platforms)
+##   on_hit(game, body, info)         after the body has been pushed out of the rect
 ##   on_block_hit(game, block, info)  same, when a pushable block lands on it
-##   on_channel(game, on)           the pressure-plate channel switched
-##   draw_on(canvas)                draws itself in world coordinates
+##   on_channel(game, on)             the pressure-plate channel switched
+##   paint_visual()                   recolours the art slot from current state
 ##
 ## `info` is a Dictionary describing the contact:
 ##   normal      Vector2  surface normal pointing at the body
@@ -29,18 +30,30 @@ extends Node2D
 ##   vel_before  Vector2  body velocity before the collision was resolved
 ##   drop_cells  int      whole grid cells fallen, 0 when not a clean drop
 ##   energy      float    ½msv² / 1000, the same unit the HUD calls 破板能量
+##
+## Drawing
+## -------
+## The component owns the logic; the "Visual" child owns the pixels, and it is a
+## plain placeholder slot (see visual/art_slot.gd). Drop a texture on it, or
+## replace it with a Sprite2D subtree, and no code here changes. Every helper in
+## this file works in local space (origin = the component's top-left corner),
+## which is why a component can simply draw itself
+## instead of being painted by an external canvas.
 
 const CELL := 64
+const Palette := preload("res://ui/palette.gd")
+const ArtSlot := preload("res://visual/art_slot.gd")
+const GridSpace := preload("res://visual/grid_space.gd")
 
-const INK := Color("0a111b")
-const STEEL := Color("263f4d")
-const DEEP := Color("172a37")
-const EDGE := Color("446475")
-const PALE := Color("d9f7ed")
-const MINT := Color("7ef2ce")
-const AMBER := Color("ffb476")
-const ICE := Color("8fd7ff")
-const FILM := Color("8ff5d6")
+const INK := Palette.INK
+const STEEL := Palette.STEEL
+const DEEP := Palette.DEEP
+const EDGE := Palette.EDGE
+const PALE := Palette.PALE
+const MINT := Palette.MINT
+const AMBER := Palette.AMBER
+const ICE := Palette.ICE
+const FILM := Palette.FILM
 
 ## Size in grid cells. (1, 1) is one 64 px map cell.
 @export var cells := Vector2i(2, 1):
@@ -68,10 +81,84 @@ const FILM := Color("8ff5d6")
 		show_label = value
 		_redraw()
 
-## Set by coil_demo.prepare().
+## Set by prepare().
 var game: Node = null
 ## Free-running clock for idle animations (conveyor belts, piston rods...).
 var clock := 0.0
+## The art slot under this component (see visual/art_slot.gd). Null in the editor.
+var visual: Node2D = null
+## The CollisionShape2D under it, if the scene has one (it usually does).
+var _shape: CollisionShape2D = null
+## 形状资源是不是已经变成我们自己的了（见 _sync_shape）。
+var _shape_owned := false
+
+
+func _ready() -> void:
+	# 编辑器里也接上美术槽，这样预览的尺寸/颜色就是运行时的样子。
+	visual = get_node_or_null("Visual")
+	if visual == null and not Engine.is_editor_hint():
+		# 运行时兜底：手拖进来的裸节点自动补一个外观槽。
+		var made := Node2D.new()
+		made.name = "Visual"
+		made.set_script(ArtSlot)
+		add_child(made)
+		visual = made
+	_shape = find_child("Shape", true, false) as CollisionShape2D
+	sync_visual()
+	# 编辑器里每帧再对齐一次：_ready 是延迟执行的，打开场景那一瞬间的预览
+	# 可能还是默认值。运行时由 tick() 负责，不需要 _process。
+	set_process(Engine.is_editor_hint())
+
+
+func _process(_delta: float) -> void:
+	if Engine.is_editor_hint():
+		sync_visual()
+
+
+## Marks this node as a map component. shaft_builder decides what to collect by
+## asking this, so a new component never means touching the scanner.
+func is_map_component() -> bool:
+	return true
+
+
+## Keeps the art slot the same size as the footprint and lets the component
+## recolour it. Cheap enough to run every tick; the slot early-outs on no change.
+func sync_visual() -> void:
+	if visual == null:
+		visual = get_node_or_null("Visual")
+	if visual == null:
+		return
+	if _shape == null:
+		_shape = find_child("Shape", true, false) as CollisionShape2D
+	visual.configure(local_rect())
+	paint_visual()
+	_sync_shape()
+
+
+## 碰撞形状挂在 Visual 下面（Visual/Collision/Shape），拖表现它就跟着走。
+## 这里把它同步成真正的碰撞矩形——求解器读的仍然是 collision_rect()。
+func _sync_shape() -> void:
+	if _shape == null:
+		return
+	# 打包时 Godot 会把内容相同的子资源合并成一份，所以同一关里所有组件的
+	# RectangleShape2D 可能指向**同一个对象**。不复制就改尺寸，最后一个组件会
+	# 把所有组件的碰撞形状改成它的大小。
+	if not _shape_owned and _shape.shape != null:
+		_shape.shape = _shape.shape.duplicate()
+		_shape_owned = true
+	var rect := collision_rect()
+	rect.position -= stage_position()
+	if _shape.shape is RectangleShape2D:
+		var box := _shape.shape as RectangleShape2D
+		if box.size != rect.size:
+			box.size = rect.size
+	if _shape.position != rect.get_center():
+		_shape.position = rect.get_center()
+
+
+## Override to keep the placeholder in sync with state (colour, extra parts).
+func paint_visual() -> void:
+	pass
 
 
 # --- editor -----------------------------------------------------------------
@@ -93,21 +180,31 @@ func snap_to_grid() -> void:
 		position = snapped
 
 
+## Marks the component dirty: the editor placeholder and the runtime art slot.
 func _redraw() -> void:
-	if is_inside_tree():
-		queue_redraw()
+	if not is_inside_tree():
+		return
+	queue_redraw()
+	sync_visual()
 
 
 func _draw() -> void:
 	if not Engine.is_editor_hint():
 		return
-	var rect := Rect2(Vector2.ZERO, Vector2(cells) * CELL)
-	draw_rect(rect, Color(0.55, 0.95, 0.85, 0.10))
-	draw_rect(rect, Color(0.45, 0.98, 0.86, 0.55), false, 1.0)
-	for x in range(CELL, rect.size.x, CELL):
-		draw_line(Vector2(x, 0), Vector2(x, rect.size.y), Color(0.45, 0.98, 0.86, 0.18), 1.0)
-	for y in range(CELL, rect.size.y, CELL):
-		draw_line(Vector2(0, y), Vector2(rect.size.x, y), Color(0.45, 0.98, 0.86, 0.18), 1.0)
+	_draw_authoring()
+
+
+## The editor-only overlay: a thin outline and the label. Deliberately *not* a
+## filled box — the art slot already draws the same placeholder the game shows,
+## and tinting it here made the editor look nothing like the running game.
+##
+## It also re-runs the sync first: `_ready()` is deferred, so on the frame the
+## editor opens a scene the slot and the shape can still be at their authored
+## defaults. Syncing here makes "what you see" self-correcting.
+func _draw_authoring() -> void:
+	sync_visual()
+	var rect := local_rect()
+	draw_rect(rect, Color(1.0, 1.0, 1.0, 0.18), false, 1.0)
 	if label != "" and show_label:
 		draw_string(ThemeDB.fallback_font, Vector2(4, rect.size.y - 6), label,
 			HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 8, 13, Color(0.75, 1.0, 0.93, 0.9))
@@ -117,8 +214,29 @@ func _draw() -> void:
 
 ## World-space rectangle. Every component authors from its top-left corner so
 ## the inspector position matches the cell you clicked in the tile map.
+## 祖先节点（Room、分组）的位移会被累加，所以组件挂在哪一层都对。
 func grid_rect() -> Rect2:
-	return Rect2(position, Vector2(cells) * CELL)
+	return Rect2(stage_position(), Vector2(cells) * CELL)
+
+
+## 组件在物理坐标空间里的位置（相对 World）。
+func stage_position() -> Vector2:
+	return GridSpace.position_of(self)
+
+
+## The same footprint in the component's own space — where the art slot sits.
+##
+## **Derived from collision_rect()**, so the placeholder always matches what the
+## solver uses. A component that overrides collision_rect() (thin strips, the
+## one-way slab, the goal pad) gets a matching preview for free.
+func local_rect() -> Rect2:
+	var rect := collision_rect()
+	rect.position -= stage_position()
+	return rect
+
+
+func local_center() -> Vector2:
+	return local_rect().get_center()
 
 
 ## The rectangle used for body / block collisions. Thin surface components
@@ -172,7 +290,7 @@ static func circle_rect(centre: Vector2, radius: float, rect: Rect2, skin := 0.0
 
 
 func center() -> Vector2:
-	return position + Vector2(cells) * CELL * 0.5
+	return stage_position() + Vector2(cells) * CELL * 0.5
 
 
 # --- collision hooks --------------------------------------------------------
@@ -244,9 +362,10 @@ func reset_state() -> void:
 
 func tick(_game: Node, dt: float) -> void:
 	clock += dt
+	sync_visual()
 
 
-# --- drawing helpers --------------------------------------------------------
+# --- drawing helpers (local space) ------------------------------------------
 
 func plate(c: CanvasItem, rect: Rect2, fill: Color, edge: Color, width := 1.0) -> void:
 	c.draw_rect(rect, fill)
@@ -266,4 +385,3 @@ func draw_caption(c: CanvasItem, at: Vector2, hue: Color) -> void:
 	if not Engine.is_editor_hint() and not in_game:
 		return
 	c.draw_string(ThemeDB.fallback_font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, hue)
-

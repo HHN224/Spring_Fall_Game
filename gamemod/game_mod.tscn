@@ -1,0 +1,47 @@
+[gd_scene format=3 uid="uid://cnj872iltt1cg"]
+
+[ext_resource type="Script" uid="uid://bagnsjoa6qphr" path="res://game/game.gd" id="1_game"]
+[ext_resource type="Script" uid="uid://cdf25i2ldmye4" path="res://ui/coil_hud.gd" id="2_hud"]
+[ext_resource type="PackedScene" uid="uid://v7115kqmvwqp" path="res://level/rooms/room.tscn" id="2_room"]
+[ext_resource type="Script" uid="uid://c6u7ukrlkp2k2" path="res://level/shaft_backdrop.gd" id="3_backdrop"]
+[ext_resource type="Script" uid="uid://noknbqocj5k7" path="res://level/fx_art.gd" id="4_fx"]
+[ext_resource type="PackedScene" path="res://player/player.tscn" id="5_player"]
+
+[node name="Coilfall" type="Node2D" unique_id=1145805648]
+script = ExtResource("1_game")
+
+[node name="Level" type="Node2D" parent="." unique_id=694981914]
+
+[node name="Room" parent="Level" unique_id=1791698640 instance=ExtResource("2_room")]
+title = "房间 01"
+
+[node name="Viewport" type="Control" parent="." unique_id=1057486784]
+clip_contents = true
+layout_mode = 3
+anchors_preset = 0
+offset_left = 28.0
+offset_top = 104.0
+offset_right = 820.0
+offset_bottom = 656.0
+mouse_filter = 2
+
+[node name="Backfill" type="ColorRect" parent="Viewport" unique_id=380286763]
+layout_mode = 0
+offset_right = 792.0
+offset_bottom = 552.0
+mouse_filter = 2
+color = Color(0.0392157, 0.0666667, 0.105882, 1)
+
+[node name="World" type="Node2D" parent="Viewport" unique_id=1767849291]
+metadata/physics_space = true
+
+[node name="Backdrop" type="Node2D" parent="Viewport/World" unique_id=1247280061]
+script = ExtResource("3_backdrop")
+
+[node name="Fx" type="Node2D" parent="Viewport/World" unique_id=1600618442]
+script = ExtResource("4_fx")
+
+[node name="Player" parent="Viewport/World" unique_id=293739337 instance=ExtResource("5_player")]
+
+[node name="Hud" type="Node2D" parent="." unique_id=70182825]
+script = ExtResource("2_hud")

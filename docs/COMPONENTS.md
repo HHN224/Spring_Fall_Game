@@ -1,11 +1,11 @@
 # 地图组件手册 · COILFALL 组件试验场
 
 这套组件是给关卡设计师用的「积木」：全部挂在同一个 64 px 地图网格上，在编辑器里拖拽、
-调参数、吸附对齐，运行时由 `coil_demo.gd` 统一收集、统一做碰撞和 tick。
+调参数、吸附对齐，运行时由 `game/game.gd` 统一收集、统一做碰撞和 tick。
 
 - **试验场**：`lab/lab.tscn`（13 个站点，1–12 号各一个组件，13 号是组合关）
 - **生成脚本**：`tools/build_lab_map.gd`（重新生成 `lab/lab_map.tscn`）
-- **行为测试**：`tools/component_test.gd`（52 项断言，无头运行）
+- **行为测试**：`tools/component_test.gd`（107 项断言，无头运行）
 
 ```bash
 # 主井（原有 5 关）
@@ -14,7 +14,7 @@ godot --path .
 # 组件试验场
 godot --path . lab/lab.tscn
 
-# 回归 + 组件行为测试（全部通过会打印 "52 passed, 0 failed"）
+# 回归 + 组件行为测试（全部通过会打印 "107 passed, 0 failed"）
 godot --headless --path . --script tools/component_test.gd
 
 # 重新生成试验场（会覆盖 lab/lab_map.tscn）
@@ -29,34 +29,63 @@ godot --headless --path . --script tools/build_lab_map.gd
 
 ## 1. 怎么放置组件
 
-每个组件都是一个 `@tool` 的 Node2D 脚本，同时提供了可以直接拖进场景的预制体：
+每个组件是**一个文件夹**：脚本和场景住在一起，拖那个场景就等于拖这个功能。
 
 ```
-components/prefabs/
-├── sticky.tscn      sticky_platform.gd     粘性平台
-├── trampoline.tscn  trampoline.gd          蹦床
-├── one_way.tscn     one_way_platform.gd    单向平台
-├── membrane.tscn    membrane.gd            半透膜
-├── solid.tscn       solid_block.gd         完全实体平台
-├── breakable.tscn   breakable_platform.gd  可破碎平台
-├── plate.tscn       impact_plate.gd        冲击压力板
-├── block.tscn       pushable_block.gd      可移动物块
-├── ice.tscn         ice_floor.gd           冰面
-├── conveyor.tscn    conveyor.gd            传送带
-├── damping.tscn     damping_medium.gd      缓冲介质
-└── piston.tscn      piston.gd              活塞
+components/
+├── map_component.gd        组件基类（共用）
+├── 粘性平台/  sticky_platform.gd / .tscn
+├── 蹦床/      trampoline.gd / .tscn
+├── 单向平台/  one_way_platform.gd / .tscn
+├── 半透膜/    membrane.gd / .tscn
+├── 实体平台/  solid_block.gd / .tscn
+├── 可破碎平台/ breakable_platform.gd / .tscn
+├── 冲击压力板/ impact_plate.gd / .tscn
+├── 可移动物块/ pushable_block.gd / .tscn
+├── 冰面/      ice_floor.gd / .tscn
+├── 传送带/    conveyor.gd / .tscn
+├── 缓冲介质/  damping_medium.gd / .tscn
+├── 活塞/      piston.gd / .tscn
+└── 目标台/    goal_pad.gd / .tscn          （试验场专用）
 ```
+
+> 文件夹名是中文（给策划看），文件名字保持英文（代码里的 `kind` 字符串和
+> 试验场生成器按英文名找场景）。Godot 的 `res://` 路径是 UTF-8，中文目录完全正常。
 
 **放置步骤**
 
-1. 打开 `shaft_map.tscn`（或在试验场里打开 `lab_map.tscn`）。
-2. 从 FileSystem 面板把 `components/prefabs/*.tscn` 拖到 `ShaftMap/Components` 节点下面。
+1. 打开 `level/shaft_level.tscn`（或在试验场里打开 `lab/lab_map.tscn`）。
+2. 从 FileSystem 面板把 `components/冰面/ice_floor.tscn` 这类场景拖到某个 `Room` 节点下面。
 3. 在检查器里改 `cells`（宽 × 高，单位是格），节点会自动吸附到 64 px 网格。
 4. 选中节点可以拖动位置；编辑器里会画出半透明的占位框、格线和标签。
 
-**组件会自动注册**，不需要写任何代码：`coil_demo._collect_components()` 会递归遍历
-`ShaftMap` 下的所有子节点，凡是带 `grid_rect()` / `draw_on()` 的节点都当作组件。
-放在 TileMapLayer 房间里的组件同样有效。
+**组件会自动注册**，不需要写任何代码：`shaft_builder.collect()` 会递归遍历
+关卡树里的所有节点，凡是实现了 `is_map_component()` 的节点都当作组件。
+放在 `Room` 节点下面的组件同样有效。
+
+### 组件的节点结构
+
+```
+StickyPanel (Node2D)              ← 逻辑与状态：cells / channel / 碰撞回调
+├── Visual (Node2D)               ← 外观槽：visual/art_slot.gd
+│   └── Collision
+│       └── Shape (CollisionShape2D)   ← 碰撞形状，跟着 Visual 走
+└── （可选）Rod / 其它子节点        ← 需要多个部件的组件自己加，比如活塞
+```
+
+- 组件**不再被别人的画布绘制**。运行时它被挂进 `Viewport/World`，`World` 带着镜头
+  偏移，组件就按世界坐标跟着滚。
+- `Visual` 是一个**占位美术槽**：没有贴图时画纯色块，颜色由组件的
+  `paint_visual()` 按状态改（触发/破碎/亮起…）。
+- **碰撞挂在 `Visual` 下面**：拖表现节点，碰撞跟着走；把 `Visual` 整只换成
+  `Sprite2D` 子树，把碰撞节点一起带过去就行。
+- 碰撞形状由代码按 `collision_rect()` 同步（`cells` 变了形状跟着变），
+  求解器读的仍然是 `collision_rect()`。
+- **换美术**：选中 `Visual`，把图片拖进 `texture` → 立即替换占位块；
+  或者把 `Visual` 整个换成 `Sprite2D` / `AnimatedSprite2D` 子树。组件代码不用改。
+  场景里都自带这个节点；手拖进来的裸节点会在 `_ready()` 时自动补一个。
+- 编辑器里显示的是占位框和标签（`map_component._draw()` 只在编辑器里跑），
+  运行时才由 `Visual` 显示。
 
 **通用参数**（`components/map_component.gd`）
 
@@ -135,7 +164,7 @@ components/prefabs/
 
 ### 5) 完全实体平台 `solid_block.gd`
 
-没有参数。身体和弹簧都挡：`blocks_spring()` 返回 true，`coil_demo._spring_block()`
+没有参数。身体和弹簧都挡：`blocks_spring()` 返回 true，`collision/layer_components.gd`
 会在每一帧拒绝「把弹簧拽穿实体」的位移。
 
 **实现方式**：这是一个「移动否决」而不是真正的线圈碰撞——如果两端已经在墙的两侧
@@ -165,7 +194,7 @@ components/prefabs/
 | `channel` | "" | 广播的通道名 |
 
 **接线方式**：把板子的 `channel` 和别的组件的 `channel` 填成同一个名字，
-板子触发时 `coil_demo.activate()` 会调用那些组件的 `on_channel(on)`。
+板子触发时 `game/game.gd` 的 `activate()` → `component_bus.gd` 会调用那些组件的 `on_channel(on)`。
 
 目前会响应通道的组件：
 
@@ -258,7 +287,7 @@ components/prefabs/
 天花板上的裂纹板碎裂 + 活塞弹出。顶上的粘性板可以挂住观察。
 
 这类接线只需要两件事：**同一个 `channel` 名字**，以及组件实现了 `on_channel()`。
-要加新的可被激活的组件，实现 `on_channel(game, on)` 即可，不用改 `coil_demo.gd`。
+要加新的可被激活的组件，实现 `on_channel(game, on)` 即可，不用改 `game/game.gd`。
 
 ---
 
@@ -289,17 +318,83 @@ components/prefabs/
 
 | 文件 | 作用 |
 |---|---|
-| `components/map_component.gd` | 组件基类：网格吸附、绘制、碰撞回调、`on_channel`、`reset_state()` |
-| `components/*.gd` | 12 个组件 |
-| `components/prefabs/*.tscn` | 可直接拖入场景的预制体 |
-| `lab/lab.gd` | 试验场控制器（继承 `coil_demo.gd`，只管换站和 HUD） |
+| `components/map_component.gd` | 组件基类：网格吸附、碰撞回调、美术槽同步、`on_channel`、`reset_state()` |
+| `components/<类型>/<类型>.gd` | 12 个组件的逻辑 |
+| `components/<类型>/<类型>.tscn` | 12 个组件的场景（根 + `Visual`），**拖这个进关卡** |
+| `visual/art_slot.gd` | 美术槽：纯色/贴图占位，换资源只改这里 |
+| `player/player.tscn` | 玩家场景：Visual / Collision / Animation / Audio 四组子节点 |
+| `player/player_view.gd` | 把 rig 的两个点同步到子节点；读碰撞圆半径 |
+| `player/coil_line.gd` | 弹簧折线（Line2D） |
+| `lab/lab.gd` | 试验场控制器（继承 `game/game.gd`，只管换站和 HUD） |
 | `lab/lab_hud.gd` | 站点列表 + 实时遥测面板 |
 | `lab/lab_map.tscn` | 13 个房间，由生成脚本写出 |
-| `tools/build_lab_map.gd` | 试验场生成器（`--script` 运行） |
-| `tools/component_test.gd` | 52 项行为/回归断言 |
+| `tools/build_lab_map.gd` | 试验场生成器（`--script` 运行，实例化组件场景） |
+| `tools/component_test.gd` | 107 项行为/回归断言 |
+| `tools/screenshot.gd` | 渲染任意场景到 PNG（用于改动前后的像素对比） |
 | `tools/lab_tour.tscn` | 截图用驱动场景（每 2.5 秒换一站） |
-| `coil_demo.gd` | 组件收集、碰撞分发、通道广播、物块物理 |
-| `coil_rig.gd` | 双体弹簧；新增 `traction/brake/carried/drag/gravity_scale` 与粘附状态 |
+| `game/game.gd` | 主循环编排；状态、按帧顺序、对外 API |
+| `game/stage.gd` | 搭舞台 + 滚动 + 同步玩家 |
+| `game/shaft_builder.gd` | 瓦片层 → 矩形 + 组件注册（静态，无状态） |
+| `game/world_fx.gd` | 粒子、冲击环、屏幕震动的数据 |
+| `level/fx_art.gd` | 粒子、冲击环的绘制占位 |
+| `game/room_camera.gd` | 房间固定镜头与 0.23 s 混合 |
+| `game/component_bus.gd` | 压力板通道广播、成组碎裂 |
+| `game/run_state.gd` | 闸门进度、重开、暂停、练习键 |
+| `collision/solver.gd` | 碰撞层调度：组件 → 物块 → 地形 |
+| `collision/layer_components.gd` | 静态组件的碰撞 + 弹簧阻挡 |
+| `collision/layer_blocks.gd` | 可移动物块、物块冲击与查询 |
+| `collision/layer_terrain.gd` | 关卡里的矩形碰撞、裂纹闸板、落地能量 |
+| `collision/geometry.gd` | 线段/矩形数学（静态） |
+| `audio/audio_bank.gd` | 按名字绑定 `AudioStreamPlayer` 节点并播放（不再合成） |
+| `ui/palette.gd` | 全局色板（唯一来源） |
+| `level/shaft_level.tscn` | 关卡本体：5 个 Room，每个下面挂 Platform / Gate / Dock / 组件 |
+| `level/room.tscn/.gd` | 房间：镜头框、存档点、标题 |
+| `level/platform.tscn/.gd` | 平台（实心 / 棚架 / 井壁） |
+| `level/gate.tscn/.gd` | 裂纹闸板：能量与提示文字是节点上的导出参数 |
+| `level/dock.tscn/.gd` | 回收站 |
+| `level/solid_thing.gd` | 上述三种实体的共同底座：`cells` / `thin` / `body_rect()` |
+| `legacy/` | 瓦片版关卡的存档（被 `.gdignore` 隐藏，不参与游戏） |
+| `rig/coil_rig.gd` | 双体弹簧；`traction/brake/carried/drag/gravity_scale` 与粘附状态 |
 
-**主井（原版 5 关）没有改任何关卡数据**：`shaft_map.tscn` 只多了一个空的 `Components`
-节点，回归测试会验证 4 道闸门仍然能按原来的能量击穿。
+**关卡数据完全在场景里**：5 个房间、4 道闸门（250 / 650 / 790 / 925）都是
+`level/shaft_level.tscn` 里的节点，回归测试会验证它们仍然能按原来的能量击穿。
+
+---
+
+## 6. 网格编辑（拖拽缩放）
+
+关卡是一张 **64 px 的网格**，所有实体都吸附在上面。
+
+### 拖拽手柄
+
+`addons/grid_editor/` 是一个**只在编辑器里生效的插件**（打包进游戏时不存在）。
+选中任何一个带 `cells` 属性的节点——平台、闸门、回收站、12 个组件都算——
+2D 视图里会出现八个白色方块手柄：
+
+| 拖哪里 | 效果 |
+|---|---|
+| 右边 / 下边 | 只改尺寸，左上角不动 |
+| 左边 / 上边 | 改尺寸同时移动节点，**对角保持不动** |
+| 角上 | 两个方向一起 |
+
+- 每次拖动吸附一格（64 px），最小一格，拖不成负数。
+- 拖动过程中 `cells` 实时变，检查器同步刷新。
+- 关掉插件（项目设置 → 插件）游戏照常跑，只是没有手柄。
+
+手柄的数学在 `addons/grid_editor/grid_resize.gd` 里，是纯函数，所以
+`tools/component_test.gd` 里有 5 条断言在测它（"never collapses below one cell" 之类），
+不靠手点。
+
+### 网格吸附
+
+- 组件、平台、闸门、回收站拖到哪都会吸附到 64 px 网格（`snap_to_grid()`，
+  只在编辑器里跑，运行时不动坐标）。
+- `Room` 节点在编辑器里会画出自己的**格子线**、镜头框和存档点，方便对位。
+- 尺寸参数 `cells` 是**格数**，不是像素。`thin` 表示只有顶部 24 px 参与碰撞
+  （棚架、闸门、回收站、冰面、传送带都是这种薄板）。
+
+### 改尺寸会发生什么
+
+`cells` 一变，`Visual` 的占位块和挂在它下面的 `Collision/Shape` 立刻跟着变。
+碰撞求解器读的是 `body_rect()` / `collision_rect()`，所以**改格子就是改碰撞**，
+没有第二处需要同步。

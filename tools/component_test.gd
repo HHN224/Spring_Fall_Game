@@ -11,6 +11,10 @@ extends SceneTree
 
 const DT := 1.0 / 240.0
 const CELL := 64
+const GridResize := preload("res://addons/grid_editor/grid_resize.gd")
+const GridSpace := preload("res://visual/grid_space.gd")
+const PaintModel := preload("res://addons/grid_editor/paint_model.gd")
+const PaintWindow := preload("res://addons/grid_editor/paint_window.gd")
 
 var lab: Node
 var frame := 0
@@ -54,6 +58,15 @@ func _run_all() -> void:
 	_piston()
 	_regressions()
 	_lab_structure()
+	_grid_resize()
+	_grid_space()
+	_grid_paint()
+	_paint_window()
+	_room_template()
+	_room_camera()
+	_spawn_marker()
+	_room_fit()
+	_asset_paths()
 	_shaft_regression()
 
 
@@ -462,6 +475,231 @@ func _regressions() -> void:
 
 
 ## The original five-room shaft must still work: same gates, same energies.
+## 网格作图的纯逻辑：行程合并必须幂等，格子表与节点必须能互相还原。
+func _grid_paint() -> void:
+	print("\n[+] grid paint")
+	var row: Array = PaintModel.runs({Vector2i(0, 0): true, Vector2i(1, 0): true,
+		Vector2i(2, 0): true}, false)
+	_check("a painted row becomes one run", row.size() == 1 and row[0] == Rect2i(0, 0, 3, 1), str(row))
+	var block: Array = PaintModel.runs({Vector2i(2, 3): true, Vector2i(3, 3): true,
+		Vector2i(2, 4): true, Vector2i(3, 4): true}, true)
+	_check("a painted block becomes one rect", block.size() == 1 and block[0] == Rect2i(2, 3, 2, 2), str(block))
+	var split: Array = PaintModel.runs({Vector2i(0, 0): true, Vector2i(2, 0): true}, false)
+	_check("a gap splits the run", split.size() == 2, str(split))
+
+	var room := Node2D.new()
+	root.add_child(room)
+	var solid: Node2D = load("res://level/platform.tscn").instantiate()
+	solid.cells = Vector2i(3, 1)
+	solid.set_meta(PaintModel.META, "solid")
+	room.add_child(solid)
+	var gate: Node2D = load("res://level/gate.tscn").instantiate()
+	gate.cells = Vector2i(2, 1)
+	gate.position = Vector2(5 * CELL, 0)
+	gate.set_meta(PaintModel.META, "gate")
+	room.add_child(gate)
+
+	var cells := PaintModel.rasterize(room)
+	_check("rasterize reads both brushes",
+		cells.size() == 5 and String(cells.get(Vector2i(0, 0))) == "solid"
+			and String(cells.get(Vector2i(6, 0))) == "gate", str(cells.size()))
+	PaintModel.rebuild(room, cells)
+	var tagged := 0
+	for child in room.get_children():
+		if child.has_meta(PaintModel.META):
+			tagged += 1
+	_check("rebuild regenerates the tagged nodes", tagged == 2, str(tagged))
+	room.queue_free()
+
+
+## 独立作图窗口：坐标映射、合并、擦除后拆分。
+func _paint_window() -> void:
+	print("\n[+] paint window")
+	var level := Node2D.new()
+	root.add_child(level)
+	var room: Node2D = load("res://level/room.tscn").instantiate()
+	room.name = "Room01"
+	level.add_child(room)
+	var window = PaintWindow.new()
+	root.add_child(window)
+	window.open(room)
+
+	# 1 格 30 px、原点 (20,30)、格区从 (-4,-4) 起。
+	window._cell_px = 30.0
+	window._origin = Vector2(20, 30)
+	_check("paint window maps the mouse to a cell",
+		window._cell_at(Vector2(185, 315)) == Vector2i(1, 5),
+		str(window._cell_at(Vector2(185, 315))))
+
+	window._cells.clear()
+	window._brush = "solid"
+	for x in 3:
+		window._paint(Vector2i(x, 5))
+	window.apply_to_scene()
+	var solid := _tagged(room, "solid")
+	_check("a painted run merges into one node", solid.size() == 1, str(solid.size()))
+	if solid.size() == 1:
+		_check("the merged node spans the painted cells",
+			solid[0].cells == Vector2i(3, 1) and solid[0].position == Vector2(0, 320),
+			"%s @ %s" % [solid[0].cells, solid[0].position])
+
+	# 擦掉中间一格，应该拆成左右两块。
+	window._erasing = true
+	window._paint(Vector2i(1, 5))
+	window._erasing = false
+	window.apply_to_scene()
+	var split_solid := _tagged(room, "solid")
+	_check("erasing the middle splits the run", split_solid.size() == 2, str(split_solid.size()))
+
+	window.queue_free()
+	level.queue_free()
+
+
+func _tagged(container: Node, brush: String) -> Array:
+	var found: Array = []
+	for child in container.get_children():
+		if child.has_meta(PaintModel.META) and String(child.get_meta(PaintModel.META)) == brush:
+			found.append(child)
+	return found
+
+
+## 房间模板必须保持「空」：它被所有关卡当实例用，往里面塞节点等于一次改掉
+## 所有房间（曾经因此把整张地图画乱）。
+func _room_template() -> void:
+	print("\n[+] room template")
+	var template: Node2D = load("res://level/room.tscn").instantiate()
+	_check("the room template has no children", template.get_child_count() == 0,
+		str(template.get_child_count()))
+	_check("the room template sits at the origin", template.position == Vector2.ZERO,
+		str(template.position))
+	template.free()
+	# 复制出来的房间场景可以带内容。
+	var room_one: Node2D = load("res://level/rooms/room_01.tscn").instantiate()
+	var painted := 0
+	var off_grid := 0
+	for child in room_one.get_children():
+		if child.has_meta(PaintModel.META):
+			painted += 1
+			if int(child.position.x) % CELL != 0 or int(child.position.y) % CELL != 0:
+				off_grid += 1
+	_check("room_01 keeps its painted platforms", painted >= 1, str(painted))
+	_check("every painted node sits on the grid", off_grid == 0, str(off_grid))
+	room_one.free()
+
+
+## 每个房间可以配置自己的取景尺寸和是否跟随，镜头必须夹在房间范围内。
+func _room_camera() -> void:
+	print("\n[+] room camera")
+	var room: Node2D = load("res://level/room.tscn").instantiate()
+	room.room_cells = Rect2i(0, 0, 12, 7)
+	room.camera_size = Vector2i(400, 300)
+	_check("camera keeps its configured size",
+		room.camera_rect().size == Vector2(400, 300), str(room.camera_rect().size))
+	_check("follow camera clamps to the top-left corner",
+		room.clamp_camera(Vector2(-500, -500)) == Vector2(0, 0),
+		str(room.clamp_camera(Vector2(-500, -500))))
+	_check("follow camera clamps to the bottom-right corner",
+		room.clamp_camera(Vector2(9999, 9999)) == Vector2(368, 148),
+		str(room.clamp_camera(Vector2(9999, 9999))))
+	room.camera_follow = true
+	_check("rooms remember the follow flag", room.camera_follow, "camera_follow")
+	room.free()
+
+
+## 场景里引用的每个 res:// 路径都必须真实存在。
+## 中文文件夹被别的工具按 GBK 重写时，路径会变成乱码而悄悄失效——这条守着它。
+## 出生点标记：策划拖动它决定重生位置；没有标记时退回 checkpoint_cell。
+func _spawn_marker() -> void:
+	print("\n[+] spawn marker")
+	var room: Node2D = load("res://level/room.tscn").instantiate()
+	var marker: Node2D = load("res://level/spawn_point.tscn").instantiate()
+	marker.position = Vector2(192, 384)
+	room.add_child(marker)
+	_check("the room finds the spawn marker", room.spawn_marker() == marker, "spawn_marker")
+	_check("the marker decides the spawn point",
+		room.spawn_point(16.0) == Vector2(192, 368), str(room.spawn_point(16.0)))
+	# 没有标记时用 checkpoint_cell 兜底
+	room.remove_child(marker)
+	room.checkpoint_cell = Vector2i(2, 6)
+	_check("checkpoint_cell still works as a fallback",
+		room.spawn_point(16.0) == Vector2(128, 368), str(room.spawn_point(16.0)))
+	marker.free()
+	room.free()
+
+	# 标记本身要吸附到 64 网格
+	var snapper: Node2D = load("res://level/spawn_point.tscn").instantiate()
+	snapper.position = Vector2(100, 130)
+	snapper.snap_to_grid()
+	_check("the spawn marker snaps to the grid", snapper.position == Vector2(128, 128),
+		str(snapper.position))
+	snapper.free()
+
+
+## 房间框贴合内容：内容伸出框外时撑大，内容稀疏时不动（只扩不缩）。
+func _room_fit() -> void:
+	print("\n[+] room fit")
+	var room: Node2D = load("res://level/room.tscn").instantiate()
+	room.room_cells = Rect2i(0, 0, 12, 7)
+	var outside: Node2D = load("res://level/platform.tscn").instantiate()
+	outside.position = Vector2(0, -64)
+	outside.cells = Vector2i(1, 1)
+	room.add_child(outside)
+	var bounds: Rect2i = room.content_bounds()
+	_check("content bounds include nodes above the frame", bounds == Rect2i(0, -1, 1, 1), str(bounds))
+	room.fit_room_to_content()
+	_check("fitting grows the room to cover content", room.room_cells == Rect2i(0, -1, 12, 8),
+		str(room.room_cells))
+
+	var sparse: Node2D = load("res://level/room.tscn").instantiate()
+	sparse.room_cells = Rect2i(0, 0, 12, 7)
+	var floor_node: Node2D = load("res://level/platform.tscn").instantiate()
+	floor_node.position = Vector2(0, 384)
+	sparse.add_child(floor_node)
+	sparse.fit_room_to_content()
+	_check("fitting never shrinks a sparse room", sparse.room_cells == Rect2i(0, 0, 12, 7),
+		str(sparse.room_cells))
+	room.free()
+	sparse.free()
+
+
+func _asset_paths() -> void:
+	print("\n[+] asset paths")
+	var missing: Array[String] = []
+	var regex := RegEx.new()
+	regex.compile('path="(res://[^"]+)"')
+	for path in _scene_files("res://"):
+		var text := FileAccess.get_file_as_string(path)
+		for match in regex.search_all(text):
+			var ref := match.get_string(1)
+			if not ResourceLoader.exists(ref):
+				missing.append("%s -> %s" % [path.get_file(), ref])
+	_check("every scene reference exists", missing.is_empty(),
+		", ".join(missing).substr(0, 400))
+
+
+func _scene_files(dir: String) -> Array[String]:
+	var out: Array[String] = []
+	var handle := DirAccess.open(dir)
+	if handle == null:
+		return out
+	handle.list_dir_begin()
+	var name := handle.get_next()
+	while name != "":
+		if name.begins_with("."):
+			name = handle.get_next()
+			continue
+		var full := dir.path_join(name)
+		if handle.current_is_dir():
+			# build/ 和 legacy/ 不参与游戏
+			if name != "build" and name != "legacy" and name != ".godot":
+				out.append_array(_scene_files(full))
+		elif name.ends_with(".tscn"):
+			out.append(full)
+		name = handle.get_next()
+	handle.list_dir_end()
+	return out
+
+
 func _shaft_regression() -> void:
 	print("\n[+] original shaft")
 	var shaft = load("res://main.tscn").instantiate()
@@ -489,6 +727,46 @@ func _shaft_regression() -> void:
 	shaft.queue_free()
 
 
+## The drag-handle maths: resizing from a corner must keep the opposite corner
+## pinned, and never collapse below one cell.
+func _grid_resize() -> void:
+	print("\n[+] grid resize")
+	var r: Dictionary = GridResize.apply(Vector2i(2, 1), Vector2(640, 320), Vector2(1, 1), Vector2(2, 1), CELL)
+	_check("bottom-right grows", r.cells == Vector2i(4, 2), str(r.cells))
+	_check("bottom-right keeps the origin", r.position == Vector2(640, 320))
+	r = GridResize.apply(Vector2i(2, 1), Vector2(640, 320), Vector2(-1, -1), Vector2(1, 1), CELL)
+	_check("top-left shrinks and moves the origin",
+		r.cells == Vector2i(1, 1) and r.position == Vector2(704, 384),
+		"%s @ %s" % [r.cells, r.position])
+	r = GridResize.apply(Vector2i(2, 1), Vector2(640, 320), Vector2(-1, -1), Vector2(4, 4), CELL)
+	_check("never collapses below one cell", r.cells == Vector2i(1, 1), str(r.cells))
+	r = GridResize.apply(Vector2i(3, 2), Vector2.ZERO, Vector2(1, 0), Vector2(-1, 0), CELL)
+	_check("dragging the right edge in shrinks", r.cells == Vector2i(2, 2), str(r.cells))
+
+
+## 实体可以挂在 Room 等任意层级下面，碰撞矩形必须把这些祖先的位移算进去，
+## 否则「拖一下 Room」就会出现画在哪、撞在哪不一致。
+func _grid_space() -> void:
+	print("\n[+] grid space")
+	var world := Node2D.new()
+	world.set_meta("physics_space", true)
+	root.add_child(world)
+	var room := Node2D.new()
+	room.position = Vector2(320, 192)
+	world.add_child(room)
+	var thing := Node2D.new()
+	thing.position = Vector2(64, 64)
+	room.add_child(thing)
+	_check("stage position adds the room offset",
+		GridSpace.position_of(thing) == Vector2(384, 256), str(GridSpace.position_of(thing)))
+	room.position = Vector2.ZERO
+	_check("moving the room moves the collider there",
+		GridSpace.position_of(thing) == Vector2(64, 64), str(GridSpace.position_of(thing)))
+	_check("the physics space stops at the marked node",
+		GridSpace.position_of(world) == Vector2.ZERO, str(GridSpace.position_of(world)))
+	world.queue_free()
+
+
 func _lab_structure() -> void:
 	print("\n[+] lab structure")
 	_check("thirteen stations", lab.rooms.size() == 13, str(lab.rooms.size()))
@@ -505,3 +783,17 @@ func _lab_structure() -> void:
 		if not p.is_equal_approx(p.snapped(Vector2(CELL, CELL))):
 			snapped = false
 	_check("components sit on the grid", snapped)
+	# 编辑器里看到的占位块必须和碰撞形状完全重合，否则改尺寸时会看错。
+	var aligned := true
+	for component in lab.components:
+		var visual = component.get("visual")
+		var shape = component.find_child("Shape", true, false)
+		if visual == null or shape == null:
+			aligned = false
+			break
+		var v := Rect2(visual.position, visual.size)
+		var s := Rect2(shape.position - shape.shape.size * 0.5, shape.shape.size)
+		if not v.is_equal_approx(s):
+			aligned = false
+			break
+	_check("component preview matches its collider", aligned)

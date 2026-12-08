@@ -1,0 +1,13 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://level/room.gd" id="1_room"]
+[ext_resource type="PackedScene" path="res://level/platform.tscn" id="2_platform"]
+
+[node name="Room" type="Node2D"]
+script = ExtResource("1_room")
+checkpoint_cell = Vector2i(2, 5)
+title = "房间 02"
+
+[node name="Floor" parent="." instance=ExtResource("2_platform")]
+position = Vector2(0, 384)
+cells = Vector2i(12, 1)

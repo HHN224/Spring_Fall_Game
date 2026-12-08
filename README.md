@@ -36,7 +36,7 @@ The rig stands 1.5 grid cells tall and crouches to 1 cell, so a one-cell gap can
 
 ## Play the release
 
-The release build is **one self-contained executable** — the whole game (scripts, scenes, tile atlas) is embedded inside it, so there is nothing to install and no `Godot` needed on the target machine.
+The release build is **one self-contained executable** — the whole game (scripts and scenes) is embedded inside it, so there is nothing to install and no `Godot` needed on the target machine.
 
 1. Take `build/COILFALL-1.0.0-win64.zip` (or the folder of the same name next to it).
 2. Unzip it anywhere — Desktop, a USB stick, another PC.
@@ -56,10 +56,11 @@ The exe also carries its own icon, product name and version, so it looks right i
 The jam build adds twelve reusable pieces of level furniture on top of the shaft:
 sticky panels, trampolines, one-way platforms, membranes, fully solid blocks,
 breakable plates, impact pressure plates, pushable crates, ice, conveyor belts,
-damping volumes and pistons. They live in `components/`, snap to the same 64 px
-grid as the tile rooms, and can be dragged into any map from
-`components/prefabs/`. A pressure plate can drive pistons, belts and breakables
-by sharing an activation channel name.
+damping volumes and pistons. Each one is a **folder** under `components/` holding
+its script and its scene side by side (`components/ice_floor/ice_floor.tscn`), so
+dragging that one scene into a room is the whole workflow. They snap to the same
+64 px grid as the tile rooms, and a pressure plate can drive pistons, belts and
+breakables by sharing an activation channel name.
 
 Play them one by one in the lab:
 
@@ -74,7 +75,7 @@ Full parameter reference, wiring rules and the known limitations are in
 **[docs/COMPONENTS.md](docs/COMPONENTS.md)**.
 
 ```bash
-godot --headless --path . --script tools/component_test.gd   # 52 behaviour checks
+godot --headless --path . --script tools/component_test.gd   # 107 behaviour checks
 godot --headless --path . --script tools/build_lab_map.gd    # rebuild the lab map
 ```
 
@@ -125,9 +126,9 @@ godot --path .                       # or: godot --path /full/path/to/Fall_Game
 
 **In the editor:** open `project.godot` and press `F5` — the editor imports everything on first open.
 
-> **Why the import step?** `.godot/` holds Godot's imported texture cache and is intentionally not committed. Without it `shaft_map.tscn` cannot resolve `shaft_tiles.png` and the game starts with an empty shaft. `试玩.cmd` handles this for you; the manual command above is only needed if you launch the engine directly.
+> **Why the import step?** `.godot/` caches imported assets (the window icon, and any texture you add later) and is intentionally not committed. It is rebuilt on first open; `试玩.cmd` runs it once for you.
 
-There is nothing to install, build, or configure. All art and all sound effects are generated at runtime from code — the project has no external asset dependencies beyond one 64×64 tile atlas.
+There is nothing to install, build, or configure. Nothing is generated at runtime: every visual is a placeholder node and every sound is an empty `AudioStreamPlayer` slot, so the project ships with no external assets at all.
 
 ## Project Structure
 
@@ -142,6 +143,7 @@ Fall_Game/
 │   ├── make_icon.ps1       # draws icon.png / icon.ico
 │   ├── build_lab_map.gd    # regenerates lab/lab_map.tscn
 │   ├── component_test.gd   # headless behaviour tests for every component
+│   ├── screenshot.gd       # renders a scene to a PNG, for visual diffs
 │   ├── lab_tour.tscn/.gd   # screenshot driver, walks all 13 stations
 │   └── release_readme.txt  # player-facing README text for the zip
 ├── build/              # generated releases, gitignored
@@ -155,32 +157,83 @@ Fall_Game/
 ├── icon.ico            # 7 sizes, embedded into the exe at export time
 ├── 试玩.cmd            # Windows launcher: finds Godot, imports once, runs
 ├── project.godot       # entry point: res://main.tscn, 1140x720, v1.0.0
-├── main.tscn           # root scene: Coilfall + ShaftMap
-├── shaft_map.tscn      # the level: five TileMapLayers of room data
-├── shaft_tiles.png     # 4-tile atlas (solid / shelf / gate / dock)
-├── coil_demo.gd        # game loop: terrain build, collision, camera, particles, audio
-├── coil_rig.gd         # the two-body spring rig and its solver
-├── coil_hud.gd         # HUD, telemetry and objective panel (immediate mode)
-├── shaft_art.gd        # procedural shaft, platforms, gates and character art
-├── shaft_room.gd       # @tool room metadata; draws room bounds in the editor
-├── components/         # jam map components (see docs/COMPONENTS.md)
-│   ├── map_component.gd    # @tool base: grid snap, drawing, collision hooks
-│   ├── *.gd                # sticky, trampoline, one-way, membrane, solid,
-│   │                       # breakable, plate, crate, ice, belt, medium, piston
-│   └── prefabs/*.tscn      # drag-and-drop scenes for the editor
+├── main.tscn           # root scene: Coilfall + Level
+├── game/               # the loop and the rules around it
+│   ├── game.gd             # orchestrator: per-frame order, run state, public API
+│   ├── shaft_builder.gd    # tile layers -> rectangles + component registry (static)
+│   ├── world_fx.gd         # particles, impact rings, screen shake
+│   ├── room_camera.gd      # fixed camera frame per room + the 0.23 s blend
+│   ├── component_bus.gd    # pressure-plate channels, breakable groups
+│   └── run_state.gd        # gate progress, restart, pause, practice keys
+├── collision/          # one file per collision layer, resolved in a fixed order
+│   ├── solver.gd           # dispatch: components -> blocks -> terrain
+│   ├── layer_components.gd # static components + the spring blocker
+│   ├── layer_blocks.gd     # pushable crates, block impacts and queries
+│   ├── layer_terrain.gd    # baked tiles, cracked gates, landing energy
+│   └── geometry.gd         # segment/rect maths (static, no state)
+├── audio/
+│   └── audio_bank.gd       # binds AudioStreamPlayer nodes by name and plays them
+├── visual/
+│   └── art_slot.gd     # the placeholder art slot: flat colour, or your texture
+├── player/
+│   ├── player.tscn     # Visual / Collision / Animation / Audio sub-nodes
+│   ├── player_view.gd  # copies the two bodies onto the nodes each frame
+│   └── coil_line.gd    # the spring, as a Line2D
+├── rig/
+│   └── coil_rig.gd     # the two-body spring rig and its solver
+├── level/              # the level as a tree of nodes
+│   ├── shaft_level.tscn   # 5 Room nodes, each holding Platform / Gate / Dock
+│   ├── level_template.tscn # copy this to start a new grid level (see docs/LEVEL.md)
+│   ├── spawn_point.tscn   # drag into a room to decide where the player respawns
+│   ├── rooms/room_01.tscn # example room built with the painter; copy it for new rooms
+│   ├── rooms/room_02.tscn # same, with the game runtime scene embedded (F6 to play)
+│   ├── room.tscn/.gd      # camera frame, checkpoint, title
+│   ├── platform.tscn/.gd  # solid / shelf / wall
+│   ├── gate.tscn/.gd      # cracked plate: break energy + hint live on the node
+│   ├── dock.tscn/.gd      # recovery pad
+│   ├── solid_thing.gd     # shared base: cells, thin, body_rect(), art slot
+│   ├── shaft_backdrop.gd  # grid + room labels (the only drawn background)
+│   └── fx_art.gd          # particles, rings (placeholder)
+├── legacy/             # archived tile-based level (.gdignore: hidden from the editor)
+│   ├── .gdignore
+│   ├── shaft_map.tscn  shaft_room.gd  shaft_tiles.png
+│   └── README.txt      how to restore it
+├── gamemod/            # the runnable initialization scene (full node tree)
+│   └── game_mod.tscn      # Coilfall + Level/Viewport/World/Player/Hud — drag a room into Level
+├── ui/
+│   ├── coil_hud.gd     # HUD, telemetry and objective panel (immediate mode)
+│   └── palette.gd      # every colour in the game, single source
+├── components/         # one folder per component (Chinese folder, ascii file names)
+│   ├── map_component.gd    # @tool base: grid snap, collision hooks, art sync
+│   ├── 冰面/
+│   │   ├── ice_floor.gd
+│   │   └── ice_floor.tscn   ← drag this into the level
+│   ├── 粘性平台/  蹦床/  传送带/  活塞/  …  (13 in total)
+├── addons/grid_editor/  # editor-only: cell-snapped drag-to-resize handles
+│   ├── plugin.cfg
+│   ├── grid_editor_plugin.gd
+│   └── grid_resize.gd
 ├── lab/
 │   ├── lab.tscn        # component test map (13 stations)
-│   ├── lab.gd          # station switching, inherits coil_demo.gd
+│   ├── lab.gd          # station switching, inherits game/game.gd
 │   ├── lab_hud.gd      # station index + live telemetry
 │   └── lab_map.tscn    # generated: 13 rooms of components
-└── docs/COMPONENTS.md  # component manual: parameters, wiring, limitations
+└── docs/
+    ├── COMPONENTS.md   # component manual: parameters, wiring, limitations
+    └── LEVEL.md        # step-by-step: build a new grid level in the editor
 ```
 
 ### How the pieces fit
 
-- **`coil_rig.gd`** is a small physics solver: a head body (mass 1.0) and a foot body (mass 1.35) connected by a damped spring. Charging drives the rest length toward a crouch, releasing applies an impulse along the head→foot axis. Three relaxation passes keep the pair from violating min/max length.
-- **`coil_demo.gd`** builds collision data by scanning the tile layers: every horizontal run of tiles becomes one rectangle, so the level is authored in the editor and read back as a flat list of boxes. It also runs a fixed camera frame per room with a 0.23 s blend, and synthesises all audio as `AudioStreamWAV` at startup.
-- **`shaft_room.gd`** is a `@tool` script. Select any of the five layers in `shaft_map.tscn` and you can edit its `room_cells`, `camera_cell`, `checkpoint_cell`, `break_energy`, `title` and `hint` from the inspector; the script draws the room and camera bounds directly in the viewport.
+- **`rig/coil_rig.gd`** is a small physics solver: a head body (mass 1.0) and a foot body (mass 1.35) connected by a damped spring. Charging drives the rest length toward a crouch, releasing applies an impulse along the head→foot axis. Three relaxation passes keep the pair from violating min/max length.
+- **`game/game.gd`** is the orchestrator: it owns the per-frame order and the live state, and forwards the work to the helpers next to it. `shaft_builder.gd` turns the tile layers into flat rectangles (so the level is authored in the editor and read back as a list of boxes), `world_fx.gd` runs the particles, `room_camera.gd` blends the fixed camera frame per room, `run_state.gd` owns gate progress and restarts, and `component_bus.gd` carries the plate channels. `stage.gd` builds the playfield and scrolls it.
+- **`collision/`** is the physics. There is no Godot body anywhere in the game, so every contact is resolved by three layers — static components, pushable blocks, then the baked tiles — run in that order by `solver.gd`: a pressure plate sitting flush in the floor row has to see the landing speed before the floor tile eats it. `layer_components.gd` also owns the rule that the coil may not be dragged through a `solid_block`.
+- **Nothing is generated at runtime any more.** No sound is synthesised and no art is drawn from code as a final look: every visible thing is a node with a `Visual` placeholder (`visual/art_slot.gd`) — a flat colour block (or a circle for the player's bodies) that you replace by dropping a texture on it. **Collision hangs under `Visual`** (`Visual/Collision/Shape`), so moving or replacing the look takes the collider with it. Every sound is an `AudioStreamPlayer` node under `Player/Audio` with an empty `stream`; `audio_bank.gd` binds them by name and stays silent until you fill them.
+- **The player is a scene** (`player/player.tscn`): `Visual/{Coil,Head,Foot}` for the look, `Collision/{HeadShape,FootShape}` for the bodies — their radius is what the solver actually uses — plus `Animation` (an `AnimationPlayer` that plays any clip you name after an event) and `Audio`. `player_view.gd` only copies the simulated positions onto those nodes.
+- **Grid + resize handles.** Every map entity sits on the 64 px grid and snaps when dragged. `addons/grid_editor/` is an editor-only plugin that draws eight handles on any node with a `cells` property: dragging an edge resizes in whole cells and keeps the opposite corner pinned. Its maths lives in `grid_resize.gd`, so the headless suite asserts it instead of relying on hand-testing.
+- **Building a new level:** copy `level/level_template.tscn`, move the `Room` wherever you like, drop `platform.tscn` / `gate.tscn` / `dock.tscn` / components under it, then point a copy of `main.tscn` at it. Full walkthrough in [docs/LEVEL.md](docs/LEVEL.md). Room-relative coordinates mean dragging a Room takes its colliders with it (`visual/grid_space.gd`).
+- **The level is a scene tree.** `level/shaft_level.tscn` holds five `Room` nodes; under each are `Platform`, `Gate` and component instances. `shaft_builder.gd` only *reads* that tree — nothing is baked or generated. Gate energy, titles and hints are exports on the `Gate` node, so tuning a room is inspector work. The old tile-based level is archived in `legacy/` (hidden from the editor by a `.gdignore`) so it cannot be mistaken for the real one.
+- **The editor shows what the game shows.** An entity paints only its art slot at runtime *and* in the editor; the editor adds no tint, no grid, no extra box — the only overlay is a 1 px outline and the component label. `Room` additionally draws its bounds, the camera frame and the checkpoint so you can see the framing you will get.
 - Impact energy is `½·m·v² / 1000` for a physical hit, or `m·g·cell·cells / 1000` when you fall a whole number of grid cells, so drop height is what really matters.
 
 ### The shaft

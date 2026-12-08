@@ -6,4 +6,4 @@
 [node name="Lab" type="Node2D"]
 script = ExtResource("1_lab")
 
-[node name="ShaftMap" parent="." instance=ExtResource("2_map")]
+[node name="Level" parent="." instance=ExtResource("2_map")]

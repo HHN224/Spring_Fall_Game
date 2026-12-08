@@ -1,24 +1,38 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
 config_version=5
+
+[animation]
+
+compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 [application]
 
 config/name="COILFALL · 下坠协议"
-config/version="1.0.0"
 config/description="A two-body spring platformer about falling down a shaft and breaking through it."
+config/version="1.0.0"
 run/main_scene="res://main.tscn"
-config/features=PackedStringArray("4.4", "GL Compatibility")
-config/icon="res://icon.png"
-config/windows_native_icon="res://icon.ico"
-boot_splash/image=""
+config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/bg_color=Color(0.045, 0.068, 0.09, 1)
 boot_splash/show_image=false
+config/icon="res://icon.png"
+config/windows_native_icon="res://icon.ico"
 
 [display]
 
 window/size/viewport_width=1140
 window/size/viewport_height=720
-window/size/resizable=true
 window/stretch/mode="canvas_items"
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/grid_editor/plugin.cfg")
 
 [physics]
 

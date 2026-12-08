@@ -1,0 +1,201 @@
+[gd_scene format=3 uid="uid://cvhbh1kt5kup0"]
+
+[ext_resource type="PackedScene" path="res://level/platform.tscn" id="1_vakxa"]
+[ext_resource type="PackedScene" uid="uid://dipuuhdbeq1bf" path="res://level/room.tscn" id="3_jxk23"]
+[ext_resource type="PackedScene" path="res://level/gate.tscn" id="5_kmv12"]
+[ext_resource type="PackedScene" path="res://level/dock.tscn" id="7_jrem4"]
+
+[node name="ShaftLevel" type="Node2D" unique_id=1323107663]
+
+[node name="Walls" type="Node2D" parent="." unique_id=32415196]
+
+[node name="P001" parent="Walls" unique_id=1354085385 instance=ExtResource("1_vakxa")]
+cells = Vector2i(12, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+
+[node name="P002" parent="Walls" unique_id=1986938510 instance=ExtResource("1_vakxa")]
+position = Vector2(0, 64)
+kind = 2
+cells = Vector2i(1, 31)
+color = Color(0.105882354, 0.18431373, 0.22745098, 1)
+
+[node name="P003" parent="Walls" unique_id=988100125 instance=ExtResource("1_vakxa")]
+position = Vector2(704, 64)
+kind = 2
+cells = Vector2i(1, 31)
+color = Color(0.105882354, 0.18431373, 0.22745098, 1)
+
+[node name="Room01" parent="." unique_id=335880057 instance=ExtResource("3_jxk23")]
+checkpoint_cell = Vector2i(2, 6)
+title = "校准层"
+hint = "按住 S，钻过一格高的矮梁。
+站上裂纹板，蓄满后松开 S。"
+
+[node name="P004" parent="Room01" unique_id=1138579516 instance=ExtResource("1_vakxa")]
+position = Vector2(64, 384)
+cells = Vector2i(4, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+
+[node name="P005" parent="Room01" unique_id=195659120 instance=ExtResource("1_vakxa")]
+position = Vector2(576, 384)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+
+[node name="P006" parent="Room01" unique_id=824145337 instance=ExtResource("1_vakxa")]
+position = Vector2(192, 256)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+
+[node name="Gate07" parent="Room01" unique_id=1151993119 instance=ExtResource("5_kmv12")]
+position = Vector2(320, 384)
+hint = "按住 S，钻过一格高的矮梁。
+站上裂纹板，蓄满后松开 S。"
+cells = Vector2i(4, 1)
+color = Color(1, 0.7058824, 0.4627451, 1)
+
+[node name="Room02" parent="." unique_id=1409814972 instance=ExtResource("3_jxk23")]
+room_cells = Rect2i(0, 7, 12, 7)
+camera_cell = Vector2i(0, 6)
+checkpoint_cell = Vector2i(6, 10)
+title = "偏移层"
+hint = "在台上按住 S，向右走出边缘。
+脚到虚线附近时松开 S。"
+
+[node name="P008" parent="Room02" unique_id=145350429 instance=ExtResource("1_vakxa")]
+position = Vector2(64, 768)
+cells = Vector2i(7, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+
+[node name="P009" parent="Room02" unique_id=864269049 instance=ExtResource("1_vakxa")]
+position = Vector2(320, 640)
+kind = 1
+cells = Vector2i(3, 1)
+thin = true
+color = Color(0.18431373, 0.2901961, 0.34509805, 1)
+
+[node name="P010" parent="Room02" unique_id=1367929588 instance=ExtResource("1_vakxa")]
+position = Vector2(192, 704)
+kind = 1
+thin = true
+color = Color(0.18431373, 0.2901961, 0.34509805, 1)
+
+[node name="Gate11" parent="Room02" unique_id=853445346 instance=ExtResource("5_kmv12")]
+position = Vector2(512, 768)
+break_energy = 650.0
+title = "偏移层"
+hint = "在台上按住 S，向右走出边缘。
+脚到虚线附近时松开 S。"
+color = Color(1, 0.7058824, 0.4627451, 1)
+
+[node name="Room03" parent="." unique_id=1129676384 instance=ExtResource("3_jxk23")]
+room_cells = Rect2i(0, 14, 12, 6)
+camera_cell = Vector2i(0, 12)
+checkpoint_cell = Vector2i(7, 16)
+title = "加固层"
+hint = "从中台向左带压落下，近板松 S。
+要登台：弹起后按 C，把脚收上来。"
+
+[node name="P012" parent="Room03" unique_id=643420175 instance=ExtResource("1_vakxa")]
+position = Vector2(64, 1152)
+cells = Vector2i(1, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+
+[node name="P013" parent="Room03" unique_id=1831246095 instance=ExtResource("1_vakxa")]
+position = Vector2(256, 1152)
+cells = Vector2i(6, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+
+[node name="P014" parent="Room03" unique_id=17633294 instance=ExtResource("1_vakxa")]
+position = Vector2(384, 1024)
+kind = 1
+cells = Vector2i(5, 1)
+thin = true
+color = Color(0.18431373, 0.2901961, 0.34509805, 1)
+
+[node name="P015" parent="Room03" unique_id=1387853269 instance=ExtResource("1_vakxa")]
+position = Vector2(576, 1088)
+kind = 1
+thin = true
+color = Color(0.18431373, 0.2901961, 0.34509805, 1)
+
+[node name="P016" parent="Room03" unique_id=1376601350 instance=ExtResource("1_vakxa")]
+position = Vector2(64, 960)
+kind = 1
+thin = true
+color = Color(0.18431373, 0.2901961, 0.34509805, 1)
+
+[node name="Gate17" parent="Room03" unique_id=1798019791 instance=ExtResource("5_kmv12")]
+position = Vector2(128, 1152)
+break_energy = 790.0
+title = "加固层"
+hint = "从中台向左带压落下，近板松 S。
+要登台：弹起后按 C，把脚收上来。"
+color = Color(1, 0.7058824, 0.4627451, 1)
+
+[node name="Room04" parent="." unique_id=1148392633 instance=ExtResource("3_jxk23")]
+room_cells = Rect2i(0, 20, 12, 6)
+camera_cell = Vector2i(0, 19)
+checkpoint_cell = Vector2i(5, 22)
+title = "深井闸门"
+hint = "从左侧高台向右带压滑落。
+脚到虚线附近时松开 S。"
+
+[node name="P018" parent="Room04" unique_id=291331452 instance=ExtResource("1_vakxa")]
+position = Vector2(64, 1600)
+cells = Vector2i(6, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+
+[node name="P019" parent="Room04" unique_id=1742884834 instance=ExtResource("1_vakxa")]
+position = Vector2(640, 1600)
+cells = Vector2i(1, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+
+[node name="P020" parent="Room04" unique_id=865597698 instance=ExtResource("1_vakxa")]
+position = Vector2(64, 1408)
+kind = 1
+cells = Vector2i(6, 1)
+thin = true
+color = Color(0.18431373, 0.2901961, 0.34509805, 1)
+
+[node name="P021" parent="Room04" unique_id=1724245122 instance=ExtResource("1_vakxa")]
+position = Vector2(64, 1472)
+kind = 1
+thin = true
+color = Color(0.18431373, 0.2901961, 0.34509805, 1)
+
+[node name="P022" parent="Room04" unique_id=232453090 instance=ExtResource("1_vakxa")]
+position = Vector2(640, 1472)
+kind = 1
+cells = Vector2i(1, 1)
+thin = true
+color = Color(0.18431373, 0.2901961, 0.34509805, 1)
+
+[node name="Gate23" parent="Room04" unique_id=1274396490 instance=ExtResource("5_kmv12")]
+position = Vector2(448, 1600)
+break_energy = 925.0
+title = "深井闸门"
+hint = "从左侧高台向右带压滑落。
+脚到虚线附近时松开 S。"
+color = Color(1, 0.7058824, 0.4627451, 1)
+
+[node name="Room05" parent="." unique_id=1127655004 instance=ExtResource("3_jxk23")]
+room_cells = Rect2i(0, 26, 12, 6)
+camera_cell = Vector2i(0, 24)
+checkpoint_cell = Vector2i(8, 28)
+title = "回收站"
+hint = "落到井底完成本次测试。"
+
+[node name="P024" parent="Room05" unique_id=1597732684 instance=ExtResource("1_vakxa")]
+position = Vector2(64, 1728)
+kind = 1
+thin = true
+color = Color(0.18431373, 0.2901961, 0.34509805, 1)
+
+[node name="P025" parent="Room05" unique_id=1820772873 instance=ExtResource("1_vakxa")]
+position = Vector2(640, 1792)
+kind = 1
+cells = Vector2i(1, 1)
+thin = true
+color = Color(0.18431373, 0.2901961, 0.34509805, 1)
+
+[node name="Dock26" parent="Room05" unique_id=1010798632 instance=ExtResource("7_jrem4")]
+position = Vector2(64, 1920)
+color = Color(0.49411765, 0.9490196, 0.80784315, 1)
