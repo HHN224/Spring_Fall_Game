@@ -489,6 +489,7 @@ func surface_title(key: String) -> String:
 		"trampoline": return "蹦床"
 		"solid": return "实体"
 		"membrane": return "半透膜"
+		"arc": return "圆弧轨道"
 	return key
 
 

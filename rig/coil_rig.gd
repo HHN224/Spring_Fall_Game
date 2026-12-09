@@ -45,6 +45,9 @@ class Body:
 	var gravity_scale := 1.0
 	## Human readable surface for the HUD.
 	var surface := ""
+	## 最近一次碰撞的表面法线（碰撞层写入；每步先清零）。玩家美术用它把
+	## 身体姿态对齐到支撑面 —— 圆弧轨道上会倾斜/倒置，平面上恒为上。
+	var contact_normal := Vector2.ZERO
 	## Sticky attachment.
 	var stuck_to: Node2D = null
 	var stuck_point := Vector2.ZERO
@@ -74,6 +77,7 @@ class Body:
 		speed_scale = 1.0
 		carried = Vector2.ZERO
 		surface = ""
+		contact_normal = Vector2.ZERO
 
 	func is_stuck() -> bool:
 		return stuck_to != null and is_instance_valid(stuck_to)
@@ -201,6 +205,7 @@ func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, 
 			body.vel /= 1.0 + body.drag * dt
 		body.vel = body.vel.clamp(Vector2(-396, -2200), Vector2(396, 2400))
 		body.grounded = false
+		body.contact_normal = Vector2.ZERO
 		if body.is_stuck():
 			body.pos = body.stuck_point
 			body.vel = Vector2.ZERO

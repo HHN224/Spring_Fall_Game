@@ -39,6 +39,7 @@ const BRUSHES := {
 	"conveyor": {"scene": "res://components/传送带/conveyor.tscn", "kind": -1, "label": "传送带", "group": "组件", "color": Color(0.35, 0.70, 0.75)},
 	"damping_medium": {"vmerge": true, "scene": "res://components/缓冲介质/damping_medium.tscn", "kind": -1, "label": "缓冲介质", "group": "组件", "color": Color(0.35, 0.45, 0.70)},
 	"piston": {"scene": "res://components/活塞/piston.tscn", "kind": -1, "label": "活塞", "group": "组件", "color": Color(0.65, 0.65, 0.70)},
+	"圆弧轨道": {"scene": "res://components/圆弧轨道/arc_track.tscn", "kind": -1, "label": "圆弧轨道", "group": "组件", "color": Color(0.50, 0.62, 0.72)},
 	"goal_pad": {"scene": "res://components/目标台/goal_pad.tscn", "kind": -1, "label": "目标台", "group": "组件", "color": Color(0.45, 0.85, 0.55)},
 }
 

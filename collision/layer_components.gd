@@ -59,6 +59,10 @@ func resolve(body: Rig.Body, allow_impact: bool) -> void:
 			# Ground surfaces only bite on a supporting contact, not on a side
 			# graze: touching ice while walking past must not change the walk.
 			apply_surface(body, component)
+		# 支撑面（以及弧面这类显式声明「会带姿态」的曲面）记录接触法线，
+		# player_view 用它倾斜身体美术。平面法线恒为上 → 旋转量为零。
+		if normal.y < -0.65 or component.tilts_bodies():
+			body.contact_normal = normal
 		component.on_hit(game, body, info)
 
 

@@ -325,6 +325,12 @@ func is_dynamic() -> bool:
 	return false
 
 
+## 曲面组件（圆弧轨道）返回 true：身体贴着它的表面时，美术会跟随接触
+## 法线倾斜甚至倒置。平面的法线永远是「上」，倾斜没有意义，所以默认关。
+func tilts_bodies() -> bool:
+	return false
+
+
 ## Extra contact radius in px. Components that sit flush on the tile floor (a
 ## pressure plate in the floor row) need a sliver of slop, otherwise the tile
 ## collision always resolves the body to a tangent first and they never fire.

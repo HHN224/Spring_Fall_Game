@@ -69,3 +69,4 @@ func resolve(body: Rig.Body, allow_impact: bool) -> void:
 			body.vel -= normal * incoming * (1.0 + bounce)
 		if normal.y < -0.65:
 			body.grounded = true
+			body.contact_normal = normal

@@ -102,6 +102,8 @@ func sync() -> void:
 	var foot_pos: Vector2 = rig.foot.pos
 	_move(head, head_pos, head_shape)
 	_move(foot, foot_pos, foot_shape)
+	_tilt(head_art, rig.head)
+	_tilt(foot_art, rig.foot)
 	var hue := _spring_color()
 	_paint(head_art, head_painter, rig.head.radius, Palette.PALE, hue)
 	_paint(foot_art, foot_painter, rig.foot.radius, Color("adcac7"), hue)
@@ -141,6 +143,16 @@ func _paint(art, painter, radius: float, base: Color, hue: Color) -> void:
 	if rig.release_glow > 0.0:
 		tint = tint.lerp(Palette.AMBER, clampf(rig.release_glow * 3.0, 0.0, 1.0))
 	art.set_fill(tint)
+
+
+## 身体姿态跟随支撑面的接触法线（rig.Body.contact_normal）：圆弧轨道上
+## 会自然倾斜、横置甚至倒置；平面的法线恒为「上」，旋转量为零，
+## 原有平台上的观感不变。悬空时保留最后一次接触的姿态。
+func _tilt(art: Node2D, body) -> void:
+	if art == null:
+		return
+	var n: Vector2 = body.contact_normal
+	art.rotation = (n.angle() + PI * 0.5) if n != Vector2.ZERO else 0.0
 
 
 ## 有同名 clip 才播，没有就静默——加动画不需要改这里的代码。
