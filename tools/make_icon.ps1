@@ -6,7 +6,7 @@
 #          icon.ico         multi-size Windows executable icon
 #
 # Everything is vector-drawn here so the icon can be regenerated on any machine
-# without a design tool. Palette matches shaft_art.gd / coil_hud.gd.
+# without a design tool. Palette matches ui/palette.gd.
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing

@@ -4,13 +4,15 @@ extends Node2D
 ## the lab still feels like the same game, but the right panel becomes a station
 ## index plus a live telemetry block for whatever component you are standing on.
 
-const BG := Color("0c141e")
-const PANEL := Color("111f2b")
-const LINE := Color("2a414e")
-const WHITE := Color("e2f0ef")
-const MUTED := Color("8fa9b3")
-const MINT := Color("7ef2ce")
-const AMBER := Color("ffb476")
+const Palette := preload("res://ui/palette.gd")
+
+const BG := Palette.BG
+const PANEL := Palette.PANEL
+const LINE := Palette.LINE
+const WHITE := Palette.WHITE
+const MUTED := Palette.MUTED
+const MINT := Palette.MINT
+const AMBER := Palette.AMBER
 
 var game: Node2D
 

@@ -1,0 +1,343 @@
+[gd_scene format=3 uid="uid://djtha4flwo5n8"]
+
+[ext_resource type="Script" uid="uid://c6b1ramstr4rx" path="res://level/room.gd" id="1_ihcv8"]
+[ext_resource type="PackedScene" path="res://level/spawn_point.tscn" id="2_bpmpc"]
+[ext_resource type="PackedScene" path="res://level/platform.tscn" id="2_s37mr"]
+[ext_resource type="PackedScene" path="res://level/dock.tscn" id="4_8jphr"]
+[ext_resource type="PackedScene" path="res://components/传送带/conveyor.tscn" id="6_ktshk"]
+[ext_resource type="Script" uid="uid://yf2suyc813jr" path="res://components/传送带/conveyor.gd" id="7_5xbyh"]
+[ext_resource type="PackedScene" path="res://components/冰面/ice_floor.tscn" id="8_ihcv8"]
+[ext_resource type="PackedScene" path="res://components/冲击压力板/impact_plate.tscn" id="8_wpwyv"]
+[ext_resource type="Script" uid="uid://bjayqiskjp6p" path="res://components/冰面/ice_floor.gd" id="9_s6nrh"]
+[ext_resource type="PackedScene" path="res://components/单向平台/one_way_platform.tscn" id="10_5xbyh"]
+[ext_resource type="PackedScene" path="res://components/活塞/piston.tscn" id="10_aypi5"]
+[ext_resource type="Script" uid="uid://bdx2ei04hhl22" path="res://components/单向平台/one_way_platform.gd" id="11_31s4a"]
+[ext_resource type="PackedScene" path="res://components/半透膜/membrane.tscn" id="12_31s4a"]
+[ext_resource type="PackedScene" path="res://components/可破碎平台/breakable_platform.tscn" id="12_rdtif"]
+[ext_resource type="Script" uid="uid://d1d26unqge217" path="res://components/半透膜/membrane.gd" id="13_f1qst"]
+[ext_resource type="Script" uid="uid://bv1tdh5i6msgf" path="res://components/冲击压力板/impact_plate.gd" id="15_g5ivy"]
+[ext_resource type="PackedScene" path="res://components/可移动物块/pushable_block.tscn" id="15_vop5s"]
+[ext_resource type="Script" uid="uid://d4dxtymstminu" path="res://level/platform.gd" id="16_vop5s"]
+[ext_resource type="Script" uid="uid://cjrl0mj5nngct" path="res://components/活塞/piston.gd" id="17_3tyw2"]
+[ext_resource type="PackedScene" path="res://components/粘性平台/sticky_platform.tscn" id="18_g5ivy"]
+[ext_resource type="Script" uid="uid://d3meq22lupau2" path="res://components/粘性平台/sticky_platform.gd" id="19_w6sj1"]
+[ext_resource type="PackedScene" path="res://components/缓冲介质/damping_medium.tscn" id="20_w6sj1"]
+[ext_resource type="Script" uid="uid://eapm2hmjik83" path="res://components/缓冲介质/damping_medium.gd" id="21_q15n1"]
+[ext_resource type="PackedScene" path="res://components/蹦床/trampoline.tscn" id="22_kg8bg"]
+[ext_resource type="Script" uid="uid://ccy1urmvq2pqd" path="res://components/蹦床/trampoline.gd" id="23_kg8bg"]
+[ext_resource type="Script" uid="uid://dign680udnn83" path="res://components/可破碎平台/breakable_platform.gd" id="25_we25u"]
+[ext_resource type="Script" uid="uid://h18446kv4pyh" path="res://level/dock.gd" id="27_lyrir"]
+[ext_resource type="Script" uid="uid://dl36cq5v4ko5c" path="res://components/可移动物块/pushable_block.gd" id="29_2o4i6"]
+
+[node name="Room" type="Node2D" unique_id=2142823352]
+script = ExtResource("1_ihcv8")
+room_cells = Rect2i(0, 0, 60, 10)
+inherit_camera = false
+camera_mode = 0
+
+[node name="spawn_2_7" parent="." unique_id=1676519703 instance=ExtResource("2_bpmpc")]
+position = Vector2(128, 448)
+metadata/grid_brush = "spawn"
+
+[node name="Solid_0_8" type="Node2D" parent="." unique_id=444587242 instance=ExtResource("2_s37mr")]
+position = Vector2(0, 512)
+script = ExtResource("16_vop5s")
+cells = Vector2i(4, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_6_8" type="Node2D" parent="." unique_id=793194106 instance=ExtResource("2_s37mr")]
+position = Vector2(384, 512)
+script = ExtResource("16_vop5s")
+cells = Vector2i(1, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_9_8" type="Node2D" parent="." unique_id=641374816 instance=ExtResource("2_s37mr")]
+position = Vector2(576, 512)
+script = ExtResource("16_vop5s")
+cells = Vector2i(1, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_12_8" type="Node2D" parent="." unique_id=1798045993 instance=ExtResource("2_s37mr")]
+position = Vector2(768, 512)
+script = ExtResource("16_vop5s")
+cells = Vector2i(11, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_0_0" type="Node2D" parent="." unique_id=694668490 instance=ExtResource("2_s37mr")]
+script = ExtResource("16_vop5s")
+cells = Vector2i(1, 8)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_27_8" type="Node2D" parent="." unique_id=1217257207 instance=ExtResource("2_s37mr")]
+position = Vector2(1728, 512)
+script = ExtResource("16_vop5s")
+cells = Vector2i(20, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_22_5" type="Node2D" parent="." unique_id=1066076015 instance=ExtResource("2_s37mr")]
+position = Vector2(1408, 320)
+script = ExtResource("16_vop5s")
+cells = Vector2i(1, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_33_6" type="Node2D" parent="." unique_id=2146216723 instance=ExtResource("2_s37mr")]
+position = Vector2(2112, 384)
+script = ExtResource("16_vop5s")
+cells = Vector2i(1, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_34_5" type="Node2D" parent="." unique_id=656736078 instance=ExtResource("2_s37mr")]
+position = Vector2(2176, 320)
+script = ExtResource("16_vop5s")
+cells = Vector2i(1, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_35_4" type="Node2D" parent="." unique_id=886390456 instance=ExtResource("2_s37mr")]
+position = Vector2(2240, 256)
+script = ExtResource("16_vop5s")
+cells = Vector2i(1, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_36_3" type="Node2D" parent="." unique_id=1991449055 instance=ExtResource("2_s37mr")]
+position = Vector2(2304, 192)
+script = ExtResource("16_vop5s")
+cells = Vector2i(1, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_54_8" type="Node2D" parent="." unique_id=1206467503 instance=ExtResource("2_s37mr")]
+position = Vector2(3456, 512)
+script = ExtResource("16_vop5s")
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_46_4" type="Node2D" parent="." unique_id=1151323401 instance=ExtResource("2_s37mr")]
+position = Vector2(2944, 256)
+script = ExtResource("16_vop5s")
+cells = Vector2i(1, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_47_3" type="Node2D" parent="." unique_id=164989990 instance=ExtResource("2_s37mr")]
+position = Vector2(3008, 192)
+script = ExtResource("16_vop5s")
+cells = Vector2i(1, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_48_2" type="Node2D" parent="." unique_id=440241718 instance=ExtResource("2_s37mr")]
+position = Vector2(3072, 128)
+script = ExtResource("16_vop5s")
+cells = Vector2i(1, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_21_5" type="Node2D" parent="." unique_id=815994532 instance=ExtResource("2_s37mr")]
+position = Vector2(1344, 320)
+script = ExtResource("16_vop5s")
+cells = Vector2i(1, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_20_5" type="Node2D" parent="." unique_id=1851856600 instance=ExtResource("2_s37mr")]
+position = Vector2(1280, 320)
+script = ExtResource("16_vop5s")
+cells = Vector2i(1, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_23_3" type="Node2D" parent="." unique_id=1827581146 instance=ExtResource("2_s37mr")]
+position = Vector2(1472, 192)
+script = ExtResource("16_vop5s")
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="传送带_4_8" type="Node2D" parent="." unique_id=1884743963 instance=ExtResource("6_ktshk")]
+position = Vector2(256, 512)
+script = ExtResource("7_5xbyh")
+cells = Vector2i(1, 1)
+metadata/grid_brush = "传送带"
+
+[node name="传送带_5_8" type="Node2D" parent="." unique_id=1289525867 instance=ExtResource("6_ktshk")]
+position = Vector2(320, 512)
+script = ExtResource("7_5xbyh")
+cells = Vector2i(1, 1)
+metadata/grid_brush = "传送带"
+
+[node name="传送带_8_8" type="Node2D" parent="." unique_id=1246665542 instance=ExtResource("6_ktshk")]
+position = Vector2(512, 512)
+script = ExtResource("7_5xbyh")
+direction = 0
+cells = Vector2i(1, 1)
+metadata/grid_brush = "传送带"
+
+[node name="传送带_7_8" type="Node2D" parent="." unique_id=993088629 instance=ExtResource("6_ktshk")]
+position = Vector2(448, 512)
+script = ExtResource("7_5xbyh")
+direction = 0
+cells = Vector2i(1, 1)
+metadata/grid_brush = "传送带"
+
+[node name="冰面_10_8" type="Node2D" parent="." unique_id=460893420 instance=ExtResource("8_ihcv8")]
+position = Vector2(640, 512)
+script = ExtResource("9_s6nrh")
+cells = Vector2i(1, 1)
+metadata/grid_brush = "冰面"
+
+[node name="冰面_11_8" type="Node2D" parent="." unique_id=2094654463 instance=ExtResource("8_ihcv8")]
+position = Vector2(704, 512)
+script = ExtResource("9_s6nrh")
+cells = Vector2i(1, 1)
+metadata/grid_brush = "冰面"
+
+[node name="冰面_47_8" type="Node2D" parent="." unique_id=937159658 instance=ExtResource("8_ihcv8")]
+position = Vector2(3008, 512)
+script = ExtResource("9_s6nrh")
+cells = Vector2i(7, 1)
+metadata/grid_brush = "冰面"
+
+[node name="单向平台_13_6" type="Node2D" parent="." unique_id=1510835539 instance=ExtResource("10_5xbyh")]
+position = Vector2(832, 384)
+script = ExtResource("11_31s4a")
+cells = Vector2i(1, 1)
+metadata/grid_brush = "单向平台"
+
+[node name="单向平台_14_6" type="Node2D" parent="." unique_id=1120652964 instance=ExtResource("10_5xbyh")]
+position = Vector2(896, 384)
+script = ExtResource("11_31s4a")
+cells = Vector2i(1, 1)
+metadata/grid_brush = "单向平台"
+
+[node name="半透膜_17_6" type="Node2D" parent="." unique_id=1944801797 instance=ExtResource("12_31s4a")]
+position = Vector2(1088, 384)
+script = ExtResource("13_f1qst")
+cells = Vector2i(1, 1)
+metadata/grid_brush = "半透膜"
+
+[node name="半透膜_19_5" type="Node2D" parent="." unique_id=640293535 instance=ExtResource("12_31s4a")]
+position = Vector2(1216, 320)
+script = ExtResource("13_f1qst")
+cells = Vector2i(1, 3)
+metadata/grid_brush = "半透膜"
+
+[node name="冲击压力板_23_8" type="Node2D" parent="." unique_id=653905752 instance=ExtResource("8_wpwyv")]
+position = Vector2(1472, 512)
+script = ExtResource("15_g5ivy")
+threshold = 40.0
+latching = false
+trigger_mode = 1
+hold_time = 0.2
+channel = "a"
+metadata/grid_brush = "冲击压力板"
+
+[node name="活塞_25_8" type="Node2D" parent="." unique_id=290177084 instance=ExtResource("10_aypi5")]
+position = Vector2(1600, 512)
+script = ExtResource("17_3tyw2")
+mode = 2
+channel = "a"
+metadata/grid_brush = "活塞"
+
+[node name="粘性平台_28_7" type="Node2D" parent="." unique_id=1730196913 instance=ExtResource("18_g5ivy")]
+position = Vector2(1792, 448)
+script = ExtResource("19_w6sj1")
+cells = Vector2i(1, 1)
+metadata/grid_brush = "粘性平台"
+
+[node name="粘性平台_28_6" type="Node2D" parent="." unique_id=255798304 instance=ExtResource("18_g5ivy")]
+position = Vector2(1792, 384)
+script = ExtResource("19_w6sj1")
+cells = Vector2i(1, 1)
+metadata/grid_brush = "粘性平台"
+
+[node name="粘性平台_29_2" type="Node2D" parent="." unique_id=1256642021 instance=ExtResource("18_g5ivy")]
+position = Vector2(1856, 128)
+script = ExtResource("19_w6sj1")
+cells = Vector2i(1, 1)
+metadata/grid_brush = "粘性平台"
+
+[node name="粘性平台_30_2" type="Node2D" parent="." unique_id=237185733 instance=ExtResource("18_g5ivy")]
+position = Vector2(1920, 128)
+script = ExtResource("19_w6sj1")
+cells = Vector2i(1, 1)
+metadata/grid_brush = "粘性平台"
+
+[node name="缓冲介质_37_5" type="Node2D" parent="." unique_id=1076812731 instance=ExtResource("20_w6sj1")]
+position = Vector2(2368, 320)
+script = ExtResource("21_q15n1")
+cells = Vector2i(4, 3)
+metadata/grid_brush = "缓冲介质"
+
+[node name="蹦床_43_7" type="Node2D" parent="." unique_id=1940454901 instance=ExtResource("22_kg8bg")]
+position = Vector2(2752, 448)
+script = ExtResource("23_kg8bg")
+cells = Vector2i(3, 1)
+metadata/grid_brush = "蹦床"
+
+[node name="可破碎平台_49_4" type="Node2D" parent="." unique_id=1729720083 instance=ExtResource("12_rdtif")]
+position = Vector2(3136, 256)
+script = ExtResource("25_we25u")
+threshold = 196.0
+side_break = true
+side_threshold = 28.0
+cells = Vector2i(3, 1)
+metadata/grid_brush = "可破碎平台"
+
+[node name="可破碎平台_54_5" type="Node2D" parent="." unique_id=2097925017 instance=ExtResource("12_rdtif")]
+position = Vector2(3456, 320)
+script = ExtResource("25_we25u")
+threshold = 72.0
+side_break = true
+side_threshold = 28.0
+cells = Vector2i(1, 1)
+metadata/grid_brush = "可破碎平台"
+
+[node name="可破碎平台_54_6" type="Node2D" parent="." unique_id=1444014518 instance=ExtResource("12_rdtif")]
+position = Vector2(3456, 384)
+script = ExtResource("25_we25u")
+threshold = 72.0
+side_break = true
+side_threshold = 28.0
+cells = Vector2i(1, 1)
+metadata/grid_brush = "可破碎平台"
+
+[node name="可破碎平台_54_7" type="Node2D" parent="." unique_id=87773970 instance=ExtResource("12_rdtif")]
+position = Vector2(3456, 448)
+script = ExtResource("25_we25u")
+threshold = 72.0
+side_break = true
+side_threshold = 28.0
+cells = Vector2i(1, 1)
+metadata/grid_brush = "可破碎平台"
+
+[node name="可破碎平台_52_4" type="Node2D" parent="." unique_id=1548369956 instance=ExtResource("12_rdtif")]
+position = Vector2(3328, 256)
+script = ExtResource("25_we25u")
+threshold = 103.0
+side_break = true
+side_threshold = 28.0
+cells = Vector2i(3, 1)
+metadata/grid_brush = "可破碎平台"
+
+[node name="Dock_56_8" type="Node2D" parent="." unique_id=833268936 instance=ExtResource("4_8jphr")]
+position = Vector2(3584, 512)
+script = ExtResource("27_lyrir")
+cells = Vector2i(4, 1)
+thin = true
+color = Color(0.49411765, 0.9490196, 0.80784315, 1)
+metadata/grid_brush = "dock"
+
+[node name="可移动物块_22_4" type="Node2D" parent="." unique_id=965183668 instance=ExtResource("15_vop5s")]
+position = Vector2(1408, 256)
+script = ExtResource("29_2o4i6")
+cells = Vector2i(1, 1)
+metadata/grid_brush = "可移动物块"

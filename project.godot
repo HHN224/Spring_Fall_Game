@@ -30,6 +30,10 @@ window/size/viewport_width=1140
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/grid_editor/plugin.cfg")
+
 [physics]
 
 common/physics_ticks_per_second=240

@@ -1,0 +1,11 @@
+[gd_scene format=3 uid="uid://6wp3yu2jrdy0"]
+
+[ext_resource type="Script" uid="uid://bagnsjoa6qphr" path="res://game/game.gd" id="1_game"]
+[ext_resource type="PackedScene" uid="uid://4r6j25jg28co" path="res://level/rooms/room_01.tscn" id="2_room"]
+
+[node name="Preview" type="Node2D" unique_id=1429923176]
+script = ExtResource("1_game")
+
+[node name="Level" type="Node2D" parent="." unique_id=212307687]
+
+[node name="Room01" parent="Level" unique_id=2031663502 instance=ExtResource("2_room")]

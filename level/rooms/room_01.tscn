@@ -1,0 +1,62 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://level/room.gd" id="1_room"]
+[ext_resource type="PackedScene" path="res://level/platform.tscn" id="2_platform"]
+[ext_resource type="Script" path="res://level/spawn_point.gd" id="3_d6hnw"]
+[ext_resource type="PackedScene" path="res://components/蹦床/trampoline.tscn" id="4_l47jg"]
+[ext_resource type="Script" path="res://level/platform.gd" id="5_3le72"]
+[ext_resource type="PackedScene" path="res://components/可破碎平台/breakable_platform.tscn" id="6_3le72"]
+[ext_resource type="Script" path="res://components/蹦床/trampoline.gd" id="7_mrcrd"]
+[ext_resource type="PackedScene" path="res://level/spawn_point.tscn" id="8_spawn"]
+[ext_resource type="Script" path="res://components/可破碎平台/breakable_platform.gd" id="9_c30i3"]
+
+[node name="Room" type="Node2D" unique_id=631443180]
+script = ExtResource("1_room")
+room_cells = Rect2i(0, -2, 13, 11)
+camera_cell = Vector2i(0, -2)
+checkpoint_cell = Vector2i(2, 5)
+title = "房间 01"
+
+[node name="Spawn" type="Node2D" parent="." unique_id=1571405405 instance=ExtResource("8_spawn")]
+position = Vector2(157, 387)
+script = ExtResource("3_d6hnw")
+
+[node name="Solid_0_-2" type="Node2D" parent="." unique_id=1356601179 instance=ExtResource("2_platform")]
+position = Vector2(0, -128)
+script = ExtResource("5_3le72")
+cells = Vector2i(13, 1)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_0_-1" type="Node2D" parent="." unique_id=994709256 instance=ExtResource("2_platform")]
+position = Vector2(0, -64)
+script = ExtResource("5_3le72")
+cells = Vector2i(1, 10)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_12_-1" type="Node2D" parent="." unique_id=1065927678 instance=ExtResource("2_platform")]
+position = Vector2(768, -64)
+script = ExtResource("5_3le72")
+cells = Vector2i(1, 10)
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_6_8" type="Node2D" parent="." unique_id=1811014680 instance=ExtResource("2_platform")]
+position = Vector2(384, 512)
+script = ExtResource("5_3le72")
+color = Color(0.14901961, 0.24705882, 0.3019608, 1)
+metadata/grid_brush = "solid"
+
+[node name="Trampoline_1_8" type="Node2D" parent="." unique_id=103188352 instance=ExtResource("4_l47jg")]
+position = Vector2(64, 512)
+script = ExtResource("7_mrcrd")
+cells = Vector2i(5, 1)
+metadata/grid_brush = "trampoline"
+
+[node name="Breakable Platform_8_8" type="Node2D" parent="." unique_id=1823883598 instance=ExtResource("6_3le72")]
+position = Vector2(512, 512)
+script = ExtResource("9_c30i3")
+threshold = 4014.0
+cells = Vector2i(4, 1)
+metadata/grid_brush = "breakable_platform"

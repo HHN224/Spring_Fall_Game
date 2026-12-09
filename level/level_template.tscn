@@ -1,0 +1,33 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="PackedScene" path="res://level/room.tscn" id="1_room"]
+[ext_resource type="PackedScene" path="res://level/platform.tscn" id="2_platform"]
+[ext_resource type="PackedScene" path="res://level/gate.tscn" id="3_gate"]
+[ext_resource type="PackedScene" path="res://level/dock.tscn" id="4_dock"]
+[ext_resource type="Script" path="res://level/platform.gd" id="5_kind"]
+
+[node name="LevelTemplate" type="Node2D"]
+
+[node name="Room01" parent="." instance=ExtResource("1_room")]
+room_cells = Rect2i(0, 0, 12, 7)
+camera_cell = Vector2i(0, 0)
+checkpoint_cell = Vector2i(2, 6)
+title = "新房间"
+
+[node name="FloorLeft" parent="Room01" instance=ExtResource("2_platform")]
+position = Vector2(0, 384)
+cells = Vector2i(4, 1)
+
+[node name="Gate" parent="Room01" instance=ExtResource("3_gate")]
+position = Vector2(256, 384)
+cells = Vector2i(3, 1)
+break_energy = 250.0
+title = "闸门"
+
+[node name="FloorRight" parent="Room01" instance=ExtResource("2_platform")]
+position = Vector2(448, 384)
+cells = Vector2i(2, 1)
+
+[node name="Dock" parent="Room01" instance=ExtResource("4_dock")]
+position = Vector2(576, 384)
+cells = Vector2i(2, 1)
