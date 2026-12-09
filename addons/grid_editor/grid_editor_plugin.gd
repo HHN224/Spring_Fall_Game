@@ -27,6 +27,7 @@ const GridCatalog := preload("res://addons/grid_editor/grid_catalog.gd")
 const Palette := preload("res://addons/grid_editor/component_palette.gd")
 const Placement := preload("res://addons/grid_editor/placement_tool.gd")
 const PaintModel := preload("res://addons/grid_editor/paint_model.gd")
+const PaintWindow := preload("res://addons/grid_editor/paint_window.gd")
 
 ## 房间模板。它被所有关卡当实例用，在里面画等于一次性改掉所有房间，
 ## 所以放置时要显式警告。
@@ -47,7 +48,8 @@ var _panel: Control = null
 var _palette: Control = null
 var _status: Label = null
 var _toolbar_button: Button = null
-var _placement = null
+var _placement: Placement
+var _window: Window
 
 # --- 图形化连线 -------------------------------------------------------------
 var _link_mode := false
@@ -61,10 +63,9 @@ func _enter_tree() -> void:
 	if not selection.selection_changed.is_connected(_on_selection_changed):
 		selection.selection_changed.connect(_on_selection_changed)
 	_placement = Placement.new()
-	_placement.editor = get_editor_interface()
-	_placement.on_refresh = Callable(self, "update_overlays")
 	_placement.undo_redo = get_undo_redo()
-	_placement.picked.connect(_on_picked)
+	_placement.picked.connect(_on_brush_changed)
+	scene_changed.connect(_on_edited_scene_changed)
 	_build_panel()
 	_on_selection_changed()
 	# 关键：这两个 API 让插件在「没有选中节点」时也持续收到输入和绘制回调。
@@ -77,9 +78,11 @@ func _enter_tree() -> void:
 
 
 func _exit_tree() -> void:
+	if _window != null:
+		_window.queue_free()
+		_window = null
 	if _placement != null:
-		_placement.stop()
-		_placement.dispose()
+		_placement.cancel_stroke()
 		_placement = null
 	if _panel != null:
 		remove_control_from_bottom_panel(_panel)
@@ -112,6 +115,11 @@ func _build_panel() -> void:
 	merge_button.tooltip_text = "把一格一个的节点合成最少的矩形。\n放置工具是逐格落节点的，画大片区域后点一下，房间就不会卡。"
 	merge_button.pressed.connect(_merge_room)
 	bar.add_child(merge_button)
+
+	var paint_window_button := Button.new()
+	paint_window_button.text = "独立作图窗口"
+	paint_window_button.pressed.connect(_open_paint_window)
+	bar.add_child(paint_window_button)
 
 	bar.add_child(VSeparator.new())
 
@@ -153,22 +161,33 @@ func _focus_palette() -> void:
 
 
 func _on_brush_changed(id: String) -> void:
-	_placement.start(id)
+	if _link_mode:
+		_on_link_toggled(false)
+	_placement.cancel_stroke()
+	_placement.brush_id = id
+	_palette.select_id(id)
 	_update_status()
-
-
-## 吸管切换了画笔：同步托盘高亮 + 保持放置模式。
-func _on_picked(id: String) -> void:
-	if _palette != null and _palette.has_method("select_id"):
-		_palette.select_id(id)
-	_update_status()
+	update_overlays()
 
 
 func _cancel_placement() -> void:
-	_placement.stop()
-	if _palette != null and _palette.has_method("clear_selection"):
-		_palette.clear_selection()
-	_update_status()
+	_on_brush_changed("")
+
+
+func _on_edited_scene_changed(_root: Node) -> void:
+	_cancel_placement()
+
+
+func _open_paint_window() -> void:
+	var room := _resolve_room()
+	if room == null:
+		return
+	_cancel_placement()
+	if _window == null or not is_instance_valid(_window):
+		_window = PaintWindow.new()
+		add_child(_window)
+	_window.editor = get_editor_interface()
+	_window.open(room)
 
 
 func _count(room: Node) -> int:
@@ -192,7 +211,7 @@ func _update_status() -> void:
 	if room == null:
 		_status.text = "先选中一个 Room（单房间场景直接点托盘即可）"
 		return
-	if _placement != null and _placement.is_active():
+	if _placement != null and not _placement.brush_id.is_empty():
 		if _palette.current_id == "__eraser__":
 			_status.text = "橡皮擦 ｜ 左键点/拖 清空格子 · Esc 退出"
 		else:
@@ -215,9 +234,13 @@ func _resolve_room() -> Node2D:
 	if root != null:
 		if root.has_method("is_room"):
 			return root
-		for child in root.get_children():
+		var only_room: Node2D
+		for child in root.find_children("*", "Node2D", true, false):
 			if child.has_method("is_room"):
-				return child
+				if only_room != null:
+					return null
+				only_room = child
+		return only_room
 	return null
 
 
@@ -264,72 +287,32 @@ func _edit(_object: Object) -> void:
 	pass
 
 
-## 编辑器转发的画布输入。放置模式优先；否则交缩放手柄。
-##
-## 注意：_forward_canvas_gui_input 在 Godot 4 里「没选中节点」时不触发（#75050），
-## 所以放置模式的输入统一走 _input()（见下），这里只保留给缩放手柄兜底。
 func _forward_canvas_gui_input(event: InputEvent) -> bool:
-	return _handle_resize_input(event)
-
-
-## 放置模式的主输入入口（Node 通用，不依赖选中状态）。
-##
-## event.position 是「窗口坐标」。要拿到世界坐标，用 2D 视口的 get_mouse_position()，
-## 它已经应用了 canvas transform，直接就是世界坐标，无需手动转换。
-func _input(event: InputEvent) -> void:
-	if _link_mode and _link_input(event):
-		return
-	if _placement == null or not _placement.is_active():
-		return
-
-	# 只有鼠标在 2D 视图里时才处理，避免误伤检查器/场景树等面板。
-	var vp := get_editor_interface().get_editor_viewport_2d()
-	if vp == null:
-		return
-
-	# 关键：_input 是全局回调，会先于 GUI 收到**所有**鼠标事件，包括点在底部
-	# 托盘按钮上的。若不判断鼠标是否真的在 2D 视图内，点托盘选组件时，
-	# get_mouse_position() 会返回一个越界的世界坐标（鼠标在视口下方 → 世界坐标
-	# 落到场景下方）→ 在第三象限误放组件。
-	#
-	# 坐标体系（第九轮已验证）：
-	#   - get_mouse_position() 返回「世界坐标」（除以 64 得到正确格子）；
-	#   - get_final_transform() 是「世界 → 屏幕像素」；get_visible_rect() 是屏幕像素矩形。
-	# 所以视口当前显示的世界范围 = final_transform.affine_inverse() * visible_rect，
-	# 用它判断鼠标的世界坐标是否落在 2D 视图内（两者同坐标系，自洽）。
-	var mouse := vp.get_mouse_position()
-	var world_view := vp.get_final_transform().affine_inverse() * vp.get_visible_rect()
-	var in_viewport := world_view.has_point(mouse)
-
+	if _link_mode:
+		return _link_input(event)
+	if _placement == null or _placement.brush_id.is_empty():
+		return _handle_resize_input(event)
+	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		_cancel_placement()
+		return true
+	var room := _resolve_room()
 	if event is InputEventMouseMotion:
-		# 编辑器把缩放/平移封装在 final_transform 里，canvas_transform 是单位矩阵，
-		# 所以 get_mouse_position() 返回的数值就是世界坐标。
-		if not in_viewport:
-			return
-		# 关键：不要在这里无条件 update_overlays()。鼠标快速移动时每秒有几百上千个
-		# motion 事件，每次都 update_overlays 会强制重绘整个编辑器 2D 覆盖层（预览框、
-		# 缩放手柄、以及场景里所有组件的编辑器绘制），这是画笔式独有的高频重绘黑洞，
-		# 长按拖拽几下就把编辑器主线程压垮卡死。悬停格变化时的重绘已由
-		# placement_tool 内部的 _redraw()（on_refresh → update_overlays）按需触发。
-		_placement.handle_pointer_motion(mouse, event.shift_pressed)
-	elif event is InputEventMouseButton:
-		var b := event as InputEventMouseButton
-		if b.button_index == MOUSE_BUTTON_LEFT or b.button_index == MOUSE_BUTTON_RIGHT:
-			if not in_viewport:
-				return
-			_placement.handle_pointer_button(b.pressed, b.button_index, mouse, b.alt_pressed, b.shift_pressed)
+		if _placement.handle_motion(room, _to_world(event.position)):
 			update_overlays()
-	elif event is InputEventKey:
-		var k := event as InputEventKey
-		if k.pressed:
-			_placement.handle_key(k.keycode)
+	elif event is InputEventMouseButton and not (event.pressed and Input.is_physical_key_pressed(KEY_SPACE)):
+		if _placement.handle_button(room, get_editor_interface().get_edited_scene_root(),
+				event, _to_world(event.position)):
+			_update_status()
+			update_overlays()
+			return true
+	return false
 
 
 func _handle_resize_input(event: InputEvent) -> bool:
 	if not _is_target_valid():
 		return false
 	# 放置模式下不处理缩放手柄：避免和放置输入打架。
-	if _placement != null and _placement.is_active():
+	if _placement != null and not _placement.brush_id.is_empty():
 		return false
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
@@ -375,12 +358,11 @@ func _is_target_valid() -> bool:
 
 
 ## 编辑器转发画布覆盖层绘制：只画缩放手柄（预览框走 force 层）。
-## 放置模式下不画：用户正在摆组件，选中框/缩放手柄会干扰，且放置用的是
-## 另一套输入（_input），这里的手柄没有意义。
+## 放置画笔时隐藏缩放手柄。
 func _forward_canvas_draw_over_viewport(overlay: Control) -> void:
 	if not _is_target_valid():
 		return
-	if _placement != null and _placement.is_active():
+	if _placement != null and not _placement.brush_id.is_empty():
 		return
 	var xform := _canvas_transform()
 	var rect: Rect2 = _target.grid_rect()
@@ -402,8 +384,8 @@ func _forward_canvas_draw_over_viewport(overlay: Control) -> void:
 
 ## 强制绘制层：无论选中状态如何都调用，预览框画在这里最稳。
 func _forward_canvas_force_draw_over_viewport(overlay: Control) -> void:
-	if _placement != null and _placement.is_active():
-		_placement.draw_overlay(overlay)
+	if _placement != null and not _placement.brush_id.is_empty():
+		_placement.draw_overlay(overlay, _resolve_room(), _canvas_transform())
 	if _link_mode:
 		_draw_links(overlay)
 
@@ -415,7 +397,8 @@ func _on_link_toggled(pressed: bool) -> void:
 	_link_source = null
 	if pressed and _placement != null:
 		# 连线模式和放置模式互斥，避免两个工具抢同一次点击。
-		_placement.stop()
+		_placement.cancel_stroke()
+		_placement.brush_id = ""
 		if _palette != null and _palette.has_method("clear_selection"):
 			_palette.clear_selection()
 	if _link_button != null and _link_button.button_pressed != pressed:
@@ -427,22 +410,17 @@ func _on_link_toggled(pressed: bool) -> void:
 
 ## 连线模式下的鼠标/键盘。返回 true 表示消费掉，不再走放置模式。
 func _link_input(event: InputEvent) -> bool:
-	var vp := get_editor_interface().get_editor_viewport_2d()
-	if vp == null:
-		return false
 	if event is InputEventKey:
 		var k := event as InputEventKey
 		if k.pressed and k.keycode == KEY_ESCAPE:
 			_on_link_toggled(false)
 			return true
 		return false
-	var mouse := vp.get_mouse_position()
-	var world_view: Rect2 = vp.get_final_transform().affine_inverse() * vp.get_visible_rect()
 	if event is InputEventMouseButton:
 		var b := event as InputEventMouseButton
-		# 只在视口内处理，避免误伤托盘/检查器。
-		if not b.pressed or not world_view.has_point(mouse):
+		if not b.pressed:
 			return false
+		var mouse := _to_world(b.position)
 		if b.button_index == MOUSE_BUTTON_LEFT:
 			_link_click(mouse)
 			return true
@@ -511,7 +489,7 @@ func _apply_channel(entries: Array, label: String) -> void:
 
 ## 鼠标下的组件（当前房间内、带 channel 属性、有 grid_rect 的节点）。
 func _component_at(world: Vector2) -> Node2D:
-	for node in _room_components(_current_room()):
+	for node in _room_components(_resolve_room()):
 		if node.grid_rect().has_point(world):
 			return node
 	return null
@@ -536,7 +514,7 @@ func _collect_components(node: Node, out: Array[Node2D]) -> void:
 ## 找一个没被占用的通道名。
 func _next_channel() -> String:
 	var used := {}
-	for node in _room_components(_current_room()):
+	for node in _room_components(_resolve_room()):
 		var ch := String(node.get("channel"))
 		if ch != "":
 			used[ch] = true
@@ -551,7 +529,7 @@ func _next_channel() -> String:
 func _draw_links(overlay: Control) -> void:
 	var xform := _canvas_transform()
 	var groups := {}
-	for node in _room_components(_current_room()):
+	for node in _room_components(_resolve_room()):
 		var ch := String(node.get("channel"))
 		if ch == "":
 			continue
@@ -597,7 +575,7 @@ func _handle_point(rect: Rect2, direction: Vector2) -> Vector2:
 ## StaticBody2D + Shape + tick），实测能把房间拖到 43 ms/帧。这个按钮按行程
 ## 合并，同样的画面只剩几十个节点（约 6.9 ms/帧）。
 func _merge_room() -> void:
-	var room := _current_room()
+	var room := _resolve_room()
 	if room == null:
 		push_warning("合并格子：先选中一个 Room（或某个房间场景的根节点）")
 		return
@@ -619,23 +597,3 @@ func _merge_room() -> void:
 	update_overlays()
 	print("[网格作图] 合并格子：%d 个节点 → %d 个（%d 格，参数已保留）" % [before, after, int(stats["cells"])])
 	_update_status()
-
-
-## 当前编辑的场景里，选中节点所属的 Room；没有就用场景根/第一个 Room。
-func _current_room() -> Node2D:
-	var selected := get_editor_interface().get_selection().get_selected_nodes()
-	if selected.size() >= 1:
-		var node: Node = selected[0]
-		while node != null:
-			if node.has_method("is_room"):
-				return node
-			node = node.get_parent()
-	var root := get_editor_interface().get_edited_scene_root()
-	if root == null:
-		return null
-	if root.has_method("is_room"):
-		return root
-	for child in root.get_children():
-		if child.has_method("is_room"):
-			return child
-	return null

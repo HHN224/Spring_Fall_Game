@@ -353,6 +353,13 @@ func accept_hit(_body, _info: Dictionary) -> bool:
 	return true
 
 
+## Pre-resolution impact hook. Only called on the integration pass. Breakable
+## geometry must decide whether it survives BEFORE we stop/push out the body.
+## Surface attachment and bounce remain in on_hit(), after normal resolution.
+func on_impact(_game: Node, _body, _info: Dictionary) -> void:
+	pass
+
+
 func on_hit(_game: Node, _body, _info: Dictionary) -> void:
 	pass
 

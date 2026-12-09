@@ -9,8 +9,7 @@ extends "res://components/map_component.gd"
 ##   - every instance breaks on its own (or shares a [member group] on purpose),
 ##   - it can respawn, and breaking can fire an activation channel.
 ##
-## Energy uses the same unit as the HUD: ½mv² / 1000, or m·g·cell·cells / 1000
-## for a clean whole-cell drop, so a fall from two cells always reads the same.
+## Impact energy uses the incoming physical velocity: ½mv² / 1000.
 
 @export_range(0.0, 5000.0, 1.0, "or_greater") var threshold := 320.0
 @export_enum("Top", "Bottom", "Left", "Right", "Any") var face := 0:
@@ -27,7 +26,7 @@ extends "res://components/map_component.gd"
 @export_range(0.0, 30.0, 0.1) var respawn := 0.0
 ## Platforms sharing a non-empty group shatter together.
 @export var group := ""
-## 碎裂动画时长（秒）：碎掉后先播完这段碎片动画，再把节点本身从场景里清掉。
+## 碎裂动画时长（秒）：播完后移除实例，重开时复原。
 @export_range(0.0, 2.0, 0.05) var shatter_time := 0.45
 
 var broken := false
@@ -47,11 +46,8 @@ func surface() -> Dictionary:
 	return {} if broken else {"name": "breakable"}
 
 
-func accept_hit(body, info: Dictionary) -> bool:
-	# 只要还没碎，平台对身体的碰撞就是**全方向实体**：侧面撞上去也要被挡住，
-	# 不能像单向平台那样透过去。`face` 只决定「哪个面能把它撞碎」，不决定
-	# 「哪个面能穿过」，后者交给 on_hit() 里的 _face_matches 判断。
-	return not broken
+func accept_hit(_body, info: Dictionary) -> bool:
+	return not broken and (side_break or _face_matches(info.normal))
 
 
 ## `normal` points from the plate towards the body that hit it, exactly like the
@@ -74,22 +70,22 @@ func _is_side_hit(normal: Vector2) -> bool:
 
 
 func _effective_threshold(normal: Vector2) -> float:
-	if _is_side_hit(normal):
+	if side_break and _is_side_hit(normal):
 		if side_threshold > 0.0:
 			return side_threshold
 		return threshold * 0.5
 	return threshold
 
 
-func on_hit(g: Node, body, info: Dictionary) -> void:
+func on_impact(g: Node, body, info: Dictionary) -> void:
 	if broken:
 		return
-	# 只有匹配 `face` 的面撞上来才会碎；其他面只挡住、不碎（见 accept_hit）。
 	if not _face_matches(info.normal):
 		return
 	var need := _effective_threshold(info.normal)
-	if info.energy >= need:
+	if info.energy >= need and info.speed > 90.0:
 		_break(g, info.point, info.normal)
+		body.vel += info.normal * float(info.speed) * 0.17
 	elif info.energy > need * 0.55:
 		hit_flash = 1.0
 		cracks = mini(cracks + 1, 4)
@@ -149,8 +145,6 @@ func _begin_shatter() -> void:
 	shatter_left = maxf(shatter_time, 0.0)
 	if visual != null:
 		visual.request_redraw()
-	if shatter_left <= 0.0:
-		_finish_shatter()
 
 
 ## 动画播完：把实例从运行中的场景里清掉。

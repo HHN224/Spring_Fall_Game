@@ -22,7 +22,7 @@ extends "res://components/map_component.gd"
 @export_range(0.4, 8.0, 0.1) var period := 2.4
 ## Cycle offset, 0..1. Two pistons 0.5 apart alternate.
 @export_range(0.0, 1.0, 0.01) var phase := 0.0
-@export_enum("Cycle", "Trigger") var mode := 0
+@export_enum("Cycle", "Trigger", "Hold") var mode := 0
 ## How hard a moving rod shoves, in px/s of added velocity.
 @export var power := 420.0
 ## Hold the rod extended for this fraction of the cycle (0 = pure triangle).
@@ -126,18 +126,17 @@ func tick(g: Node, dt: float) -> void:
 	if not active:
 		return
 	last_extension = extension
-	if mode == 0:
-		# Cycle 循环模式：周期往复「伸—缩—伸—缩」，dwell 让它在顶端多停一会。
-		cycle = fmod(cycle + dt / period, 1.0)
+	if mode == 2:
+		cycle = move_toward(cycle, 1.0 if powered else 0.0, dt / period)
+		extension = smoothstep(0.0, 1.0, cycle)
+	else:
+		if mode == 0:
+			cycle = fmod(cycle + dt / period, 1.0)
+		elif powered:
+			cycle = minf(cycle + dt / period, 1.0)
 		var raw := 1.0 - absf(2.0 * cycle - 1.0)
 		var t := clampf((raw - dwell * 0.5) / maxf(1.0 - dwell, 0.05), 0.0, 1.0)
 		extension = smoothstep(0.0, 1.0, t)
-	else:
-		# Trigger 触发模式：channel 打开时**单调伸出并保持**，channel 关闭才缩回。
-		# 之前这里也走 Cycle 的三角波曲线，导致箱子压板后活塞「伸出又缩回」，
-		# 2.4 秒后停在缩回状态，看起来就像「活塞根本没动」。
-		cycle = move_toward(cycle, 1.0 if powered else 0.0, dt / period)
-		extension = smoothstep(0.0, 1.0, cycle)
 	if g == null:
 		return
 	# 杆在动（extension 变化）时才重绘；伸出/缩回到位后静止，零开销。

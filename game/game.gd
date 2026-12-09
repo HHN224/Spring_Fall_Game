@@ -72,6 +72,7 @@ var terrain: Array[Dictionary] = []
 var dock := Rect2()
 var broken := 0
 var completed := false
+@export var finish_on_dock_contact := false
 var paused := false
 var shake := 0.0
 var elapsed := 0.0
@@ -236,7 +237,7 @@ func _room_region(id: int) -> Rect2:
 
 # --- run flow ---------------------------------------------------------------
 
-## Impact energy of a clean whole-cell drop, in the unit the HUD calls 破板能量.
+## Analytic height estimate for level design. Impacts use the actual velocity.
 func free_fall_energy(mass: float, cells: int) -> float:
 	return mass * Rig.GRAVITY * CELL * maxi(cells, 0) / ENERGY_SCALE
 
@@ -368,6 +369,15 @@ func restore_retired_components() -> void:
 			item.visible = true
 		if not components.has(node):
 			components.append(node)
+	retired_components.clear()
+
+
+func _exit_tree() -> void:
+	# Retired components no longer have a parent to release them on scene exit.
+	for record in retired_components:
+		var node: Node = record["node"]
+		if is_instance_valid(node):
+			node.free()
 	retired_components.clear()
 
 

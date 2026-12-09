@@ -12,3 +12,7 @@ func _ready() -> void:
 
 func is_dock() -> bool:
 	return true
+
+
+func terrain_kind() -> String:
+	return "dock"

@@ -235,13 +235,15 @@ position = Vector2(1472, 512)
 script = ExtResource("15_g5ivy")
 threshold = 40.0
 latching = false
+trigger_mode = 1
+hold_time = 0.2
 channel = "a"
 metadata/grid_brush = "冲击压力板"
 
 [node name="活塞_25_8" type="Node2D" parent="." unique_id=290177084 instance=ExtResource("10_aypi5")]
 position = Vector2(1600, 512)
 script = ExtResource("17_3tyw2")
-mode = 1
+mode = 2
 channel = "a"
 metadata/grid_brush = "活塞"
 
@@ -286,6 +288,7 @@ position = Vector2(3136, 256)
 script = ExtResource("25_we25u")
 threshold = 196.0
 side_break = true
+side_threshold = 28.0
 cells = Vector2i(3, 1)
 metadata/grid_brush = "可破碎平台"
 
@@ -294,6 +297,7 @@ position = Vector2(3456, 320)
 script = ExtResource("25_we25u")
 threshold = 72.0
 side_break = true
+side_threshold = 28.0
 cells = Vector2i(1, 1)
 metadata/grid_brush = "可破碎平台"
 
@@ -302,6 +306,7 @@ position = Vector2(3456, 384)
 script = ExtResource("25_we25u")
 threshold = 72.0
 side_break = true
+side_threshold = 28.0
 cells = Vector2i(1, 1)
 metadata/grid_brush = "可破碎平台"
 
@@ -310,6 +315,7 @@ position = Vector2(3456, 448)
 script = ExtResource("25_we25u")
 threshold = 72.0
 side_break = true
+side_threshold = 28.0
 cells = Vector2i(1, 1)
 metadata/grid_brush = "可破碎平台"
 
@@ -318,6 +324,7 @@ position = Vector2(3328, 256)
 script = ExtResource("25_we25u")
 threshold = 103.0
 side_break = true
+side_threshold = 28.0
 cells = Vector2i(3, 1)
 metadata/grid_brush = "可破碎平台"
 

@@ -16,7 +16,6 @@ camera_mode = 2
 [node name="Room" parent="Level" unique_id=2142823352 instance=ExtResource("2_7jinm")]
 
 [node name="Viewport" type="Control" parent="." unique_id=1057486784]
-visible = false
 clip_contents = true
 layout_mode = 3
 anchors_preset = 0
@@ -27,7 +26,6 @@ offset_bottom = 656.0
 mouse_filter = 2
 
 [node name="Backfill" type="ColorRect" parent="Viewport" unique_id=380286763]
-visible = false
 layout_mode = 0
 offset_right = 792.0
 offset_bottom = 552.0

@@ -5,7 +5,7 @@
 
 - **试验场**：`lab/lab.tscn`（13 个站点，1–12 号各一个组件，13 号是组合关）
 - **生成脚本**：`tools/build_lab_map.gd`（重新生成 `lab/lab_map.tscn`）
-- **行为测试**：`tools/component_test.gd`（144 项断言，无头运行）
+- **行为测试**：`tools/component_test.gd`（组件和 Web 回归断言，无头运行）
 
 ```bash
 # 主井（原有 5 关）
@@ -14,7 +14,7 @@ godot --path .
 # 组件试验场
 godot --path . lab/lab.tscn
 
-# 回归 + 组件行为测试（全部通过会打印 "144 passed, 0 failed"）
+# 回归 + 组件行为测试
 godot --headless --path . --script tools/component_test.gd
 
 # 重新生成试验场（会覆盖 lab/lab_map.tscn）
@@ -188,8 +188,7 @@ StickyPanel (Node2D)              ← 逻辑与状态：cells / channel / 碰撞
 但对象会被 game 保留下来：玩家按 **R / Shift+R 重开**时放回原位并复位，
 所以碎掉的木板会复原，其它被改变的东西也一起复位。设了 `respawn > 0` 的平台例外——它们按重生逻辑走。
 
-**能量单位**：`½mv² / 1000`，或者整格下落 `m·g·64·格数 / 1000`
-（脚部一格 = 90.72，所以 3 格 ≈ 272）。阈值不同、朝向不同、独立破碎都支持。
+**能量单位**按真实碰撞前速度计算 `½mv² / 1000`。整格高度可用于估算。破板在碰撞解算前判定，保留 83% 法线速度继续移动。
 
 ### 7) 冲击压力板 `impact_plate.gd`
 
@@ -272,7 +271,7 @@ StickyPanel (Node2D)              ← 逻辑与状态：cells / channel / 碰撞
 | `stroke` | 3 | 行程（格） |
 | `period` | 2.4 | 一个完整来回的秒数（Cycle 模式） |
 | `phase` | 0.0 | 相位，0.5 可以让两个活塞交替 |
-| `mode` | Cycle | Cycle 自动往复 / Trigger 收到通道才弹一次 |
+| `mode` | Cycle | Cycle 自动往复 / Trigger 收到通道后弹一次 / Hold 通电伸出并保持 |
 | `power` | 420 | 推开东西的力度 |
 | `dwell` | 0.15 | 在两端停顿的比例 |
 
@@ -338,7 +337,7 @@ StickyPanel (Node2D)              ← 逻辑与状态：cells / channel / 碰撞
 | `lab/lab_hud.gd` | 站点列表 + 实时遥测面板 |
 | `lab/lab_map.tscn` | 13 个房间，由生成脚本写出 |
 | `tools/build_lab_map.gd` | 试验场生成器（`--script` 运行，实例化组件场景） |
-| `tools/component_test.gd` | 144 项行为/回归断言 |
+| `tools/component_test.gd` | 组件行为和 Web 回归断言 |
 | `tools/screenshot.gd` | 渲染任意场景到 PNG（用于改动前后的像素对比） |
 | `tools/lab_tour.tscn` | 截图用驱动场景（每 2.5 秒换一站） |
 | `game/game.gd` | 主循环编排；状态、按帧顺序、对外 API |

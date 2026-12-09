@@ -38,7 +38,7 @@ func _armed() -> bool:
 
 
 func on_hit(g: Node, body, info: Dictionary) -> void:
-	if not _armed():
+	if trigger_mode == 1 or not bool(info.get("allow_impact", true)) or not _armed():
 		return
 	if foot_only and g != null and body == g.rig.head:
 		return
@@ -46,7 +46,7 @@ func on_hit(g: Node, body, info: Dictionary) -> void:
 
 
 func on_block_hit(g: Node, block, info: Dictionary) -> void:
-	if _armed():
+	if trigger_mode == 0 and _armed():
 		_try_fire(g, info.energy, info.point)
 
 
@@ -126,10 +126,11 @@ func tick(_g: Node, dt: float) -> void:
 	if (pressed > 0.0 or flash > 0.0 or triggered) and visual != null:
 		visual.request_redraw()
 	# 重量模式：箱子压住、或身体站上去都算「按住」，不依赖冲击力。
-	if trigger_mode == 1 and _weight_pressed():
+	if trigger_mode == 1 and active and _weight_pressed():
 		if not triggered:
 			_trigger_fire(_g, center())
 		pressed = 1.0
+		release_left = hold_time
 		return
 	if not triggered:
 		return
@@ -137,7 +138,7 @@ func tick(_g: Node, dt: float) -> void:
 	#   锁存(latching)：玩家/箱子彻底离开压力板（pressed 归零）后解锁，下次踩又能触发；
 	#   非锁存：按 hold_time 定时释放。
 	if latching:
-		if pressed <= 0.0:
+		if trigger_mode == 1 and pressed <= 0.0:
 			triggered = false
 			if game != null:
 				game.activate(channel, false)
