@@ -434,6 +434,10 @@ func _arc_editor() -> void:
 	_check("a semicircular trough pushes the body up",
 		not hit.is_empty() and (hit["normal"] as Vector2).is_equal_approx(Vector2.UP)
 		and absf(float(hit["penetration"]) - 6.0) < 0.6, str(hit))
+	# 凹面槽的实体只在 2r×r 的外接框里。框外很远的点曾经满足 dist >= r，
+	# 被当成「在实体里」，一帧就能把人从房间另一头推出去（Arc_Room 实测）。
+	var far: Dictionary = sample.deepest_contact(Vector2(-204.0, 50.0), 16.0, 0.0)
+	_check("a semicircular trough has a finite footprint", far.is_empty(), str(far))
 	# 圆拱：从上方压上去 → 法线向上。
 	sample.mode = 0
 	var hump: Dictionary = sample.deepest_contact(Vector2(96.0, -10.0), 16.0, 0.0)
@@ -752,6 +756,14 @@ func _piston() -> void:
 	_step(120)
 	_check("rod extends on its cycle", piston.extension > start + 0.1,
 		"%.2f -> %.2f" % [start, piston.extension])
+	# 相位：Cycle 模式的 cycle 从 phase 开始（文档承诺的效果，之前没接线）。
+	piston.mode = 0
+	piston.phase = 0.5
+	piston.reset_state()
+	_check("piston cycle starts at its phase", is_equal_approx(piston.cycle, 0.5),
+		"%.2f" % piston.cycle)
+	piston.phase = 0.0
+	piston.reset_state()
 	# A body standing on the rod head gets lifted.
 	piston.reset_state()
 	var rod_top: float = piston.rod_rect().position.y

@@ -172,6 +172,11 @@ func _half_contact(centre: Vector2, body_radius: float, skin: float) -> Dictiona
 		# 槽口上方是空气：圆心在开口平面以上就不碰。
 		if q.y < -skin:
 			return {}
+		# 只在自己的外接框里判定：凹面槽的「实体」是框内弧以外的区域，
+		# 不加边界的话，框外很远的点也会满足 dist >= r，被当成在实体里，
+		# 一次接触就能把人从房间另一头推出去（Arc_Room 出生点实测会被推飞）。
+		if q.x < -r - skin or q.x > r + skin or q.y > r + skin:
+			return {}
 		if dist + body_radius <= r + skin:
 			return {}
 		hit = {"normal": -dir, "penetration": dist + body_radius - r,
@@ -372,7 +377,9 @@ func _draw_half(c: CanvasItem) -> void:
 			arc.append(cpt + Vector2(cos(a), sin(a)) * r)
 		var poly := PackedVector2Array([Vector2(0, 0), Vector2(0, r), Vector2(2.0 * r, r),
 			Vector2(2.0 * r, 0)])
-		poly.append_array(arc)
+		# arc 的最后一点回到 (0,0)，和 poly 的第一点重合会让三角化失败；
+		# 闭合由 draw_colored_polygon 完成，所以只追加除末点外的弧。
+		poly.append_array(arc.slice(0, arc.size() - 1))
 		c.draw_colored_polygon(poly, fill)
 		c.draw_polyline(arc, hue, 2.0, true)
 		c.draw_line(Vector2(0, 0), Vector2(0, r), hue, 1.5)

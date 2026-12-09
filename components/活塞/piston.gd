@@ -111,13 +111,18 @@ func on_channel(_g: Node, on: bool) -> void:
 func prepare(g: Node) -> void:
 	super.prepare(g)
 	powered = mode == 0
+	# Cycle 模式的相位：文档里一直这么描述，但之前 tick() 从 0 开始，
+	# phase 实际没有任何效果。这里在装关/重开时把 cycle 落在相位上。
+	cycle = fmod(phase, 1.0) if mode == 0 else 0.0
 
 
 func reset_state() -> void:
 	super.reset_state()
 	extension = 0.0
 	last_extension = 0.0
-	cycle = 0.0
+	# 重开时回到相位起点，而不是永远从 0 开始（否则两个「相位差 0.5」的
+	# 活塞在 Cycle 模式下永远不会交替）。
+	cycle = fmod(phase, 1.0) if mode == 0 else 0.0
 	powered = mode == 0
 
 
