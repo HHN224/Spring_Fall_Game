@@ -24,6 +24,8 @@ const MIN_LENGTH := 30.0
 const MAX_LENGTH := 230.0
 const WALK_SPEED := 220.0
 const STICK_HOLD := 210.0
+## 曲面支撑的合入速度阈值：慢于它算「贴在曲面上」（支撑），更快算瞬时碰撞。
+const SUPPORT_SPEED := 200.0
 
 class Body:
 	var pos := Vector2.ZERO
@@ -48,6 +50,15 @@ class Body:
 	## 最近一次碰撞的表面法线（碰撞层写入；每步先清零）。玩家美术用它把
 	## 身体姿态对齐到支撑面 —— 圆弧轨道上会倾斜/倒置，平面上恒为上。
 	var contact_normal := Vector2.ZERO
+	## 支撑语义：这次接触算「贴在表面上」（可以蓄力/弹射/对齐姿态），还是
+	## 普通的瞬时碰撞。平面地面与 grounded 同义；曲面（圆弧轨道）按合入
+	## 速度区分：慢于 SUPPORT_SPEED 算贴着，更快算擦碰。
+	var support := false
+	## 支撑面的法线（从表面指向身体）。
+	var support_normal := Vector2.ZERO
+	## 支撑面是否是会带姿态的曲面（圆弧轨道）。平面的法线永远竖直，姿态
+	## 对齐只在这种支撑上生效，保证普通平台的手感与数值完全不变。
+	var support_tilts := false
 	## Sticky attachment.
 	var stuck_to: Node2D = null
 	var stuck_point := Vector2.ZERO
@@ -78,6 +89,9 @@ class Body:
 		carried = Vector2.ZERO
 		surface = ""
 		contact_normal = Vector2.ZERO
+		support = false
+		support_normal = Vector2.ZERO
+		support_tilts = false
 
 	func is_stuck() -> bool:
 		return stuck_to != null and is_instance_valid(stuck_to)
@@ -155,7 +169,10 @@ func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, 
 			# goes into the free end. The panel's tension limit is what lets go
 			# afterwards, which is what makes this a springboard rather than a
 			# normal launch.
-			air_release = not foot.grounded
+			# 释放方向 = 当前身体轴线（曲面支撑时姿态伺服已把轴线对齐到
+			# 接触法线，所以水平地面 released 向上、斜弧斜向、近垂直弧面
+			# 近似水平、倒置时向下）；原速度不清空，切向动量保留。
+			air_release = not (foot.support or head.support)
 			release_glow = 0.20
 			effect.call("slam" if air_release else "launch", foot.pos, amount)
 		charge = 0.0
@@ -183,7 +200,18 @@ func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, 
 		damping = 10.0
 	var relative := foot.vel - head.vel
 	var axial := clampf(stiffness * (span.length() - target) + damping * relative.dot(axis), -40000.0, 40000.0)
-	var force := axis * axial + Vector2(span.x * 180.0 + relative.x * 9.0, 0)
+	# 站姿稳定弹簧：把头部沿「身体上方」拉回脚的正上方。普通情况下
+	# 「上方」= 世界竖直（lateral = RIGHT，原有手感与数值完全一致）；
+	# 曲面支撑（圆弧轨道）时「上方」= 支撑法线 —— 身体作为整体自然立向
+	# 弧面法线方向，随弧面从竖直过渡到倾斜、横置、倒置。这是一个真实的
+	# 力（等大反向作用在两头），不是坐标锁定；离开曲面后由世界竖直
+	# 弹簧接管（空中缓慢回正 = 原有行为）。
+	var lateral := Vector2.RIGHT
+	if foot.support and foot.support_tilts:
+		lateral = foot.support_normal.rotated(PI / 2.0)
+	elif head.support and head.support_tilts:
+		lateral = head.support_normal.rotated(PI / 2.0)
+	var force := axis * axial + lateral * (span.dot(lateral) * 180.0 + relative.dot(lateral) * 9.0)
 	head.vel += (Vector2.DOWN * GRAVITY * head.gravity_scale + force / head.mass) * dt
 	foot.vel += (Vector2.DOWN * GRAVITY * foot.gravity_scale - force / foot.mass) * dt
 
@@ -191,10 +219,22 @@ func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, 
 		facing = signf(steer)
 	if foot.grounded and not foot.is_stuck():
 		var traction := (650.0 * foot.traction) if steer != 0.0 else (2600.0 * foot.brake)
-		var top_speed := steer * WALK_SPEED * foot.speed_scale + foot.carried.x
-		foot.vel.x = move_toward(foot.vel.x, top_speed, traction * dt)
-		if absf(foot.carried.y) > 0.5:
-			foot.vel.y = move_toward(foot.vel.y, foot.carried.y, traction * dt)
+		var normal := foot.support_normal if (foot.support and
+			foot.support_normal != Vector2.ZERO) else Vector2.UP
+		if absf(normal.x) > 0.001:
+			# 曲面支撑（倾斜/近垂直/倒置弧段）：A/D 沿表面切线走——
+			# 前向 = 支撑法线朝 facing 一侧旋转 90°，D 顺身体朝向前进
+			#（竖直弧段上 D 向上爬、A 向下走），平面法线竖直时走不到这里。
+			var forward := normal.rotated(PI / 2.0 * facing)
+			var along := forward * (steer * WALK_SPEED * foot.speed_scale) + foot.carried
+			foot.vel.x = move_toward(foot.vel.x, along.x, traction * dt)
+			foot.vel.y = move_toward(foot.vel.y, along.y, traction * dt)
+		else:
+			# 普通地面：维持原世界水平操控（数值与手感完全不变）。
+			var top_speed := steer * WALK_SPEED * foot.speed_scale + foot.carried.x
+			foot.vel.x = move_toward(foot.vel.x, top_speed, traction * dt)
+			if absf(foot.carried.y) > 0.5:
+				foot.vel.y = move_toward(foot.vel.y, foot.carried.y, traction * dt)
 	else:
 		foot.vel.x = (foot.vel.x + steer * 440.0 * dt) * (1.0 - 0.25 * dt)
 	if not head.grounded and not head.is_stuck():
@@ -206,6 +246,9 @@ func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, 
 		body.vel = body.vel.clamp(Vector2(-396, -2200), Vector2(396, 2400))
 		body.grounded = false
 		body.contact_normal = Vector2.ZERO
+		body.support = false
+		body.support_normal = Vector2.ZERO
+		body.support_tilts = false
 		if body.is_stuck():
 			body.pos = body.stuck_point
 			body.vel = Vector2.ZERO

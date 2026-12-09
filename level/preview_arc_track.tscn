@@ -1,12 +1,12 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene format=3 uid="uid://c2gpajq8l0fye"]
 
-[ext_resource type="Script" path="res://game/game.gd" id="1_game"]
-[ext_resource type="PackedScene" path="res://level/rooms/Arc_Room.tscn" id="2_room"]
+[ext_resource type="Script" uid="uid://bagnsjoa6qphr" path="res://game/game.gd" id="1_game"]
+[ext_resource type="PackedScene" uid="uid://skamd0rp8f2k" path="res://level/rooms/Arc_Room.tscn" id="2_room"]
 
-[node name="ArcTrackPreview" type="Node2D"]
+[node name="ArcTrackPreview" type="Node2D" unique_id=713888954]
 script = ExtResource("1_game")
 finish_on_dock_contact = true
 
-[node name="Level" type="Node2D" parent="."]
+[node name="Level" type="Node2D" parent="." unique_id=1016598944]
 
-[node name="Room" parent="Level" instance=ExtResource("2_room")]
+[node name="Room" parent="Level" unique_id=658118703 instance=ExtResource("2_room")]

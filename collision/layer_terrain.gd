@@ -69,4 +69,7 @@ func resolve(body: Rig.Body, allow_impact: bool) -> void:
 			body.vel -= normal * incoming * (1.0 + bounce)
 		if normal.y < -0.65:
 			body.grounded = true
-			body.contact_normal = normal
+			# 平面地形永远是普通支撑：法线竖直、不带姿态（support_tilts=false）。
+			body.support = true
+			body.support_normal = normal
+			body.support_tilts = false

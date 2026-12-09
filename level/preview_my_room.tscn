@@ -1,12 +1,13 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene format=3 uid="uid://oda6u2d13dbc"]
 
-[ext_resource type="Script" path="res://game/game.gd" id="1_game"]
-[ext_resource type="PackedScene" path="res://level/rooms/My_Room.tscn" id="2_room"]
+[ext_resource type="Script" uid="uid://bagnsjoa6qphr" path="res://game/game.gd" id="1_game"]
+[ext_resource type="PackedScene" uid="uid://djtha4flwo5n8" path="res://level/rooms/My_Room.tscn" id="2_room"]
 
-[node name="MyRoomPreview" type="Node2D"]
+[node name="MyRoomPreview" type="Node2D" unique_id=1225621145]
 script = ExtResource("1_game")
 finish_on_dock_contact = true
 
-[node name="Level" type="Node2D" parent="."]
+[node name="Level" type="Node2D" parent="." unique_id=1024958012]
 
-[node name="Room" parent="Level" instance=ExtResource("2_room")]
+[node name="Room" parent="Level" unique_id=76510184 instance=ExtResource("2_room")]
+position = Vector2(54, 24)

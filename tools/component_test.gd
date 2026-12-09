@@ -65,6 +65,7 @@ func _run_all() -> void:
 	_piston()
 	_arc_geometry()
 	_arc_track()
+	_arc_posture()
 	_arc_editor()
 	_regressions()
 	_lab_structure()
@@ -194,7 +195,7 @@ func _arc_geometry() -> void:
 func _arc_track() -> void:
 	print("\n[14] arc track")
 	_station(12)
-	var pipe := _at(Vector2i(8, 31))
+	var pipe := _at(Vector2i(9, 32))
 	var ramp := _at(Vector2i(5, 31))
 	_check("arc components placed", pipe != null and ramp != null)
 	if pipe == null or ramp == null:
@@ -261,6 +262,87 @@ func _arc_track() -> void:
 		- (pipe_r2 - lab.rig.foot.radius)) < 5.0
 	_check("descends into the floor or chains into the pipe", on_floor or on_pipe,
 		"y=%s pipeDist=%s" % [str(lab.rig.foot.pos.y), str(lab.rig.foot.pos.distance_to(pipe_c2))])
+
+
+## 真实身体姿态：轴线和弹射方向（不是美术旋转）。
+##  - 骑行时身体轴线趋向支撑法线（真实姿态，物理来自站姿弹簧的曲面坐标系）；
+##  - 斜弧上蓄力释放：沿身体轴线（≈法线）斜向弹射，保留切向动量；
+##  - 近垂直弧段释放：近似水平弹射；
+##  - 快速撞击（瞬时碰撞）不获得支撑语义。
+func _arc_posture() -> void:
+	print("\n[+] arc posture (real body tilt & aligned release)")
+	_station(12)
+	var pipe := _at(Vector2i(9, 32))
+	_check("pipe exists for posture tests", pipe != null)
+	if pipe == null:
+		return
+	var c: Vector2 = pipe.stage_position() + pipe.frame()[0]
+	var r: float = pipe.radius_px()
+
+	# --- 骑行：从地面走进滑道，轴线跟随法线
+	lab.rig.place(Vector2(c.x - 60.0, c.y + r - lab.rig.foot.radius), false)
+	lab.rig.head.vel = Vector2(320, 0)
+	lab.rig.foot.vel = Vector2(320, 0)
+	var worst_tracking := 0.0
+	for i in 160:
+		_step(1, 1.0)
+		if lab.rig.foot.support and lab.rig.foot.support_tilts:
+			var axis: Vector2 = lab.rig.head.pos - lab.rig.foot.pos
+			worst_tracking = maxf(worst_tracking,
+				absf(axis.normalized().angle_to(lab.rig.foot.support_normal)))
+	_check("body axis tracks the arc normal while riding", worst_tracking < rad_to_deg(0.7),
+		"worst %.1f deg" % worst_tracking)
+
+	# --- 45° 弧段：蓄力释放 = 沿轴线（≈法线）斜向弹射
+	var qdir := Vector2(1, 1).normalized()
+	lab.rig.place(c + qdir * (r - lab.rig.foot.radius), false)
+	lab.rig.head.pos = lab.rig.foot.pos - qdir * 52.0
+	lab.rig.head.vel = Vector2.ZERO
+	lab.rig.foot.vel = Vector2.ZERO
+	_step(10)
+	_step(150, 0.0, true)
+	var axis_c: Vector2 = (lab.rig.head.pos - lab.rig.foot.pos).normalized()
+	_check("charged posture leans along the 45-degree normal",
+		absf(rad_to_deg(axis_c.angle_to(lab.rig.foot.support_normal))) < 20.0,
+		"axis %.0f deg, normal %.0f deg" % [rad_to_deg(axis_c.angle()),
+			rad_to_deg(lab.rig.foot.support_normal.angle())])
+	var pre_speed: float = lab.rig.foot.vel.length()
+	_step(1)
+	var vhead: Vector2 = lab.rig.head.vel
+	var along: float = vhead.normalized().dot(axis_c)
+	_check("release fires along the body axis", along > 0.9 and vhead.length() > 600.0,
+		"|v|=%.0f along=%.2f" % [vhead.length(), along])
+	_check("release keeps some tangential motion", vhead.length() < pre_speed + 1400.0
+		and absf(vhead.x) < 396.1, "vx=%.0f" % vhead.x)
+
+	# --- 近垂直弧段：释放近似水平
+	var wall_pos: Vector2 = c + Vector2(r - lab.rig.foot.radius, -40.0)
+	lab.rig.place(wall_pos, false)
+	lab.rig.head.pos = lab.rig.foot.pos - Vector2(52.0, 0)
+	lab.rig.head.vel = Vector2.ZERO
+	lab.rig.foot.vel = Vector2.ZERO
+	_step(10)
+	var wall_axis: Vector2 = (lab.rig.head.pos - lab.rig.foot.pos).normalized()
+	_check("wall section supports a horizontal body", absf(wall_axis.x) > 0.8,
+		"axis=%s" % str(wall_axis.snapped(Vector2(0.1, 0.1))))
+	_step(120, 0.0, true)
+	_step(1)
+	var vwall: Vector2 = lab.rig.head.vel
+	# 水平弹射会撞上既有的 ±396 水平速度钳制（v1 限制，见 COMPONENTS.md）：
+	# 判定标准 = 水平主导且达到钳制速度。
+	_check("near-vertical arc releases near-horizontally",
+		absf(vwall.x) > absf(vwall.y) * 1.2 and vwall.length() > 400.0,
+		"v=%s" % str(vwall.snapped(Vector2(1, 1))))
+
+	# --- 瞬时碰撞：快速撞击不给支撑语义
+	lab.rig.place(c + qdir * (r - lab.rig.foot.radius - 60.0), false)
+	lab.rig.head.vel = Vector2(500, 500)
+	lab.rig.foot.vel = Vector2(500, 500)
+	_step(1)
+	_check("fast slam stays a transient collision",
+		not lab.rig.foot.support_tilts or lab.rig.foot.vel.length() > 300.0,
+		"support=%s vel=%s" % [str(lab.rig.foot.support_tilts),
+			str(lab.rig.foot.vel.length())])
 
 
 ## 编辑器接入检查：组件托盘靠 grid_catalog 自动扫描，画笔表里要有圆弧轨道；

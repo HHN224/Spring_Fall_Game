@@ -33,7 +33,7 @@
 [ext_resource type="PackedScene" path="res://components/圆弧轨道/arc_track.tscn" id="31_fryb0"]
 [ext_resource type="Script" path="res://components/圆弧轨道/arc_track.gd" id="32_gntqm"]
 
-[node name="LabMap" type="Node2D" unique_id=581089182]
+[node name="LabMap" type="Node2D" unique_id=170063105]
 
 [node name="Room01" type="Node2D" parent="." unique_id=2142823352 instance=ExtResource("1_a7ix5")]
 script = ExtResource("2_3wa6f")
@@ -43,42 +43,42 @@ hint = "头部或脚部碰到琥珀色胶板会被粘住。
 按住 S 蓄力，松开把另一端甩出去；
 C 回收，或朝反方向按 A/D 从墙上揭下来。"
 
-[node name="Floor" type="Node2D" parent="Room01" unique_id=1853178483 instance=ExtResource("3_3c6mx")]
+[node name="Floor" type="Node2D" parent="Room01" unique_id=749877807 instance=ExtResource("3_3c6mx")]
 position = Vector2(0, 384)
 script = ExtResource("4_i838g")
 cells = Vector2i(12, 1)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallLeft" type="Node2D" parent="Room01" unique_id=1301431025 instance=ExtResource("3_3c6mx")]
+[node name="WallLeft" type="Node2D" parent="Room01" unique_id=1523446068 instance=ExtResource("3_3c6mx")]
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallRight" type="Node2D" parent="Room01" unique_id=1138611385 instance=ExtResource("3_3c6mx")]
+[node name="WallRight" type="Node2D" parent="Room01" unique_id=1660136085 instance=ExtResource("3_3c6mx")]
 position = Vector2(704, 0)
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="StickyPlatform01" type="Node2D" parent="Room01" unique_id=1181019582 instance=ExtResource("5_u3mcd")]
+[node name="StickyPlatform01" type="Node2D" parent="Room01" unique_id=290126776 instance=ExtResource("5_u3mcd")]
 position = Vector2(128, 64)
 script = ExtResource("6_apw7t")
 cells = Vector2i(6, 1)
 label = "粘性"
 
-[node name="StickyPlatform02" type="Node2D" parent="Room01" unique_id=1084212549 instance=ExtResource("5_u3mcd")]
+[node name="StickyPlatform02" type="Node2D" parent="Room01" unique_id=1606214892 instance=ExtResource("5_u3mcd")]
 position = Vector2(640, 192)
 script = ExtResource("6_apw7t")
 cells = Vector2i(1, 3)
 label = "粘性"
 
-[node name="SolidBlock03" type="Node2D" parent="Room01" unique_id=1352423597 instance=ExtResource("7_10sx6")]
+[node name="SolidBlock03" type="Node2D" parent="Room01" unique_id=1280411748 instance=ExtResource("7_10sx6")]
 position = Vector2(320, 256)
 script = ExtResource("8_cajol")
 cells = Vector2i(3, 1)
 label = "实体"
 
-[node name="Room02" type="Node2D" parent="." unique_id=838404496 instance=ExtResource("1_a7ix5")]
+[node name="Room02" type="Node2D" parent="." unique_id=630150908 instance=ExtResource("1_a7ix5")]
 script = ExtResource("2_3wa6f")
 room_cells = Rect2i(12, 0, 12, 7)
 camera_cell = Vector2i(12, 0)
@@ -87,31 +87,31 @@ title = "蹦床"
 hint = "落在苔绿色垫面上会按冲击速度反弹。
 跳上去顶碎上方那块单向裂纹板。"
 
-[node name="Floor" type="Node2D" parent="Room02" unique_id=356788614 instance=ExtResource("3_3c6mx")]
+[node name="Floor" type="Node2D" parent="Room02" unique_id=1963003884 instance=ExtResource("3_3c6mx")]
 position = Vector2(768, 384)
 script = ExtResource("4_i838g")
 cells = Vector2i(12, 1)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallLeft" type="Node2D" parent="Room02" unique_id=346365426 instance=ExtResource("3_3c6mx")]
+[node name="WallLeft" type="Node2D" parent="Room02" unique_id=339755841 instance=ExtResource("3_3c6mx")]
 position = Vector2(768, 0)
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallRight" type="Node2D" parent="Room02" unique_id=62105505 instance=ExtResource("3_3c6mx")]
+[node name="WallRight" type="Node2D" parent="Room02" unique_id=1790015299 instance=ExtResource("3_3c6mx")]
 position = Vector2(1472, 0)
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="Trampoline04" type="Node2D" parent="Room02" unique_id=1735485337 instance=ExtResource("9_un7wf")]
+[node name="Trampoline04" type="Node2D" parent="Room02" unique_id=740814406 instance=ExtResource("9_un7wf")]
 position = Vector2(832, 384)
 script = ExtResource("10_ja2ci")
 cells = Vector2i(4, 1)
 label = "蹦床"
 
-[node name="BreakablePlatform05" type="Node2D" parent="Room02" unique_id=1380732582 instance=ExtResource("11_kr1u5")]
+[node name="BreakablePlatform05" type="Node2D" parent="Room02" unique_id=970209639 instance=ExtResource("11_kr1u5")]
 position = Vector2(832, 128)
 script = ExtResource("12_0p1wu")
 threshold = 170.0
@@ -119,13 +119,13 @@ face = 1
 cells = Vector2i(4, 1)
 label = "裂纹板"
 
-[node name="SolidBlock06" type="Node2D" parent="Room02" unique_id=1881793550 instance=ExtResource("7_10sx6")]
+[node name="SolidBlock06" type="Node2D" parent="Room02" unique_id=724898471 instance=ExtResource("7_10sx6")]
 position = Vector2(1216, 256)
 script = ExtResource("8_cajol")
 cells = Vector2i(4, 1)
 label = "实体"
 
-[node name="Room03" type="Node2D" parent="." unique_id=1217542786 instance=ExtResource("1_a7ix5")]
+[node name="Room03" type="Node2D" parent="." unique_id=1983244297 instance=ExtResource("1_a7ix5")]
 script = ExtResource("2_3wa6f")
 room_cells = Rect2i(24, 0, 12, 7)
 camera_cell = Vector2i(24, 0)
@@ -134,37 +134,37 @@ title = "单向平台"
 hint = "从下往上可以直接穿过，
 从上面则会站住。"
 
-[node name="Floor" type="Node2D" parent="Room03" unique_id=39752991 instance=ExtResource("3_3c6mx")]
+[node name="Floor" type="Node2D" parent="Room03" unique_id=1480891564 instance=ExtResource("3_3c6mx")]
 position = Vector2(1536, 384)
 script = ExtResource("4_i838g")
 cells = Vector2i(12, 1)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallLeft" type="Node2D" parent="Room03" unique_id=1646104758 instance=ExtResource("3_3c6mx")]
+[node name="WallLeft" type="Node2D" parent="Room03" unique_id=1546372629 instance=ExtResource("3_3c6mx")]
 position = Vector2(1536, 0)
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallRight" type="Node2D" parent="Room03" unique_id=1014572846 instance=ExtResource("3_3c6mx")]
+[node name="WallRight" type="Node2D" parent="Room03" unique_id=207862294 instance=ExtResource("3_3c6mx")]
 position = Vector2(2240, 0)
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="OneWayPlatform07" type="Node2D" parent="Room03" unique_id=1050795593 instance=ExtResource("13_jvtps")]
+[node name="OneWayPlatform07" type="Node2D" parent="Room03" unique_id=937223673 instance=ExtResource("13_jvtps")]
 position = Vector2(1664, 320)
 script = ExtResource("14_4lhh8")
 cells = Vector2i(5, 1)
 label = "单向"
 
-[node name="OneWayPlatform08" type="Node2D" parent="Room03" unique_id=1875422525 instance=ExtResource("13_jvtps")]
+[node name="OneWayPlatform08" type="Node2D" parent="Room03" unique_id=1833965974 instance=ExtResource("13_jvtps")]
 position = Vector2(1856, 192)
 script = ExtResource("14_4lhh8")
 cells = Vector2i(5, 1)
 label = "单向"
 
-[node name="Room04" type="Node2D" parent="." unique_id=38397447 instance=ExtResource("1_a7ix5")]
+[node name="Room04" type="Node2D" parent="." unique_id=1339103199 instance=ExtResource("1_a7ix5")]
 script = ExtResource("2_3wa6f")
 room_cells = Rect2i(0, 7, 12, 7)
 camera_cell = Vector2i(0, 7)
@@ -174,36 +174,36 @@ hint = "膜只挡身体、放行弹簧。
 把头顶过墙顶，按住 C 把脚收过去，
 再落到右边的目标台。"
 
-[node name="Floor" type="Node2D" parent="Room04" unique_id=1572956044 instance=ExtResource("3_3c6mx")]
+[node name="Floor" type="Node2D" parent="Room04" unique_id=1548384353 instance=ExtResource("3_3c6mx")]
 position = Vector2(0, 832)
 script = ExtResource("4_i838g")
 cells = Vector2i(12, 1)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallLeft" type="Node2D" parent="Room04" unique_id=555931172 instance=ExtResource("3_3c6mx")]
+[node name="WallLeft" type="Node2D" parent="Room04" unique_id=359891827 instance=ExtResource("3_3c6mx")]
 position = Vector2(0, 448)
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallRight" type="Node2D" parent="Room04" unique_id=555559101 instance=ExtResource("3_3c6mx")]
+[node name="WallRight" type="Node2D" parent="Room04" unique_id=1904978698 instance=ExtResource("3_3c6mx")]
 position = Vector2(704, 448)
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="Membrane09" type="Node2D" parent="Room04" unique_id=819440387 instance=ExtResource("15_u1vpo")]
+[node name="Membrane09" type="Node2D" parent="Room04" unique_id=841022152 instance=ExtResource("15_u1vpo")]
 position = Vector2(320, 704)
 script = ExtResource("16_hmttp")
 cells = Vector2i(1, 2)
 label = "半透膜"
 
-[node name="GoalPad10" type="Node2D" parent="Room04" unique_id=848017821 instance=ExtResource("17_foold")]
+[node name="GoalPad10" type="Node2D" parent="Room04" unique_id=1945841117 instance=ExtResource("17_foold")]
 position = Vector2(576, 832)
 script = ExtResource("18_vx46w")
 label = "目标"
 
-[node name="Room05" type="Node2D" parent="." unique_id=1016960197 instance=ExtResource("1_a7ix5")]
+[node name="Room05" type="Node2D" parent="." unique_id=160461906 instance=ExtResource("1_a7ix5")]
 script = ExtResource("2_3wa6f")
 room_cells = Rect2i(12, 7, 12, 7)
 camera_cell = Vector2i(12, 7)
@@ -213,36 +213,36 @@ hint = "实体连弹簧一起挡：想翻上去，
 线圈会变红并把你卡在墙边。
 从下面走过去，目标台在右边。"
 
-[node name="Floor" type="Node2D" parent="Room05" unique_id=1663437946 instance=ExtResource("3_3c6mx")]
+[node name="Floor" type="Node2D" parent="Room05" unique_id=401642895 instance=ExtResource("3_3c6mx")]
 position = Vector2(768, 832)
 script = ExtResource("4_i838g")
 cells = Vector2i(12, 1)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallLeft" type="Node2D" parent="Room05" unique_id=1165733106 instance=ExtResource("3_3c6mx")]
+[node name="WallLeft" type="Node2D" parent="Room05" unique_id=228635116 instance=ExtResource("3_3c6mx")]
 position = Vector2(768, 448)
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallRight" type="Node2D" parent="Room05" unique_id=706937975 instance=ExtResource("3_3c6mx")]
+[node name="WallRight" type="Node2D" parent="Room05" unique_id=2064600533 instance=ExtResource("3_3c6mx")]
 position = Vector2(1472, 448)
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="SolidBlock11" type="Node2D" parent="Room05" unique_id=906123742 instance=ExtResource("7_10sx6")]
+[node name="SolidBlock11" type="Node2D" parent="Room05" unique_id=1144087343 instance=ExtResource("7_10sx6")]
 position = Vector2(960, 640)
 script = ExtResource("8_cajol")
 cells = Vector2i(5, 1)
 label = "实体"
 
-[node name="GoalPad12" type="Node2D" parent="Room05" unique_id=1523727487 instance=ExtResource("17_foold")]
+[node name="GoalPad12" type="Node2D" parent="Room05" unique_id=2075655746 instance=ExtResource("17_foold")]
 position = Vector2(1344, 832)
 script = ExtResource("18_vx46w")
 label = "目标"
 
-[node name="Room06" type="Node2D" parent="." unique_id=1701033666 instance=ExtResource("1_a7ix5")]
+[node name="Room06" type="Node2D" parent="." unique_id=2073051095 instance=ExtResource("1_a7ix5")]
 script = ExtResource("2_3wa6f")
 room_cells = Rect2i(24, 7, 12, 7)
 camera_cell = Vector2i(24, 7)
@@ -252,52 +252,52 @@ hint = "三块阈值不同：120 / 250 / 420。
 自由落体 3 格约 272 能量，
 420 那块要蓄力砸下去。右边竖板从侧面撞。"
 
-[node name="Floor" type="Node2D" parent="Room06" unique_id=717233716 instance=ExtResource("3_3c6mx")]
+[node name="Floor" type="Node2D" parent="Room06" unique_id=551267085 instance=ExtResource("3_3c6mx")]
 position = Vector2(1536, 832)
 script = ExtResource("4_i838g")
 cells = Vector2i(12, 1)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallLeft" type="Node2D" parent="Room06" unique_id=753296384 instance=ExtResource("3_3c6mx")]
+[node name="WallLeft" type="Node2D" parent="Room06" unique_id=1537089540 instance=ExtResource("3_3c6mx")]
 position = Vector2(1536, 448)
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallRight" type="Node2D" parent="Room06" unique_id=1372292003 instance=ExtResource("3_3c6mx")]
+[node name="WallRight" type="Node2D" parent="Room06" unique_id=41315781 instance=ExtResource("3_3c6mx")]
 position = Vector2(2240, 448)
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="SolidBlock13" type="Node2D" parent="Room06" unique_id=1257725343 instance=ExtResource("7_10sx6")]
+[node name="SolidBlock13" type="Node2D" parent="Room06" unique_id=2076640447 instance=ExtResource("7_10sx6")]
 position = Vector2(1600, 512)
 script = ExtResource("8_cajol")
 cells = Vector2i(10, 1)
 label = "实体"
 
-[node name="BreakablePlatform14" type="Node2D" parent="Room06" unique_id=1723800893 instance=ExtResource("11_kr1u5")]
+[node name="BreakablePlatform14" type="Node2D" parent="Room06" unique_id=1190195019 instance=ExtResource("11_kr1u5")]
 position = Vector2(1600, 704)
 script = ExtResource("12_0p1wu")
 threshold = 120.0
 cells = Vector2i(3, 1)
 label = "裂纹板"
 
-[node name="BreakablePlatform15" type="Node2D" parent="Room06" unique_id=1516766813 instance=ExtResource("11_kr1u5")]
+[node name="BreakablePlatform15" type="Node2D" parent="Room06" unique_id=1881208207 instance=ExtResource("11_kr1u5")]
 position = Vector2(1856, 704)
 script = ExtResource("12_0p1wu")
 threshold = 250.0
 cells = Vector2i(3, 1)
 label = "裂纹板"
 
-[node name="BreakablePlatform16" type="Node2D" parent="Room06" unique_id=1379290256 instance=ExtResource("11_kr1u5")]
+[node name="BreakablePlatform16" type="Node2D" parent="Room06" unique_id=1110337448 instance=ExtResource("11_kr1u5")]
 position = Vector2(2112, 704)
 script = ExtResource("12_0p1wu")
 threshold = 420.0
 cells = Vector2i(3, 1)
 label = "裂纹板"
 
-[node name="BreakablePlatform17" type="Node2D" parent="Room06" unique_id=1566056486 instance=ExtResource("11_kr1u5")]
+[node name="BreakablePlatform17" type="Node2D" parent="Room06" unique_id=1842427827 instance=ExtResource("11_kr1u5")]
 position = Vector2(2176, 576)
 script = ExtResource("12_0p1wu")
 threshold = 260.0
@@ -305,7 +305,7 @@ face = 2
 cells = Vector2i(1, 2)
 label = "裂纹板"
 
-[node name="Room07" type="Node2D" parent="." unique_id=1514342302 instance=ExtResource("1_a7ix5")]
+[node name="Room07" type="Node2D" parent="." unique_id=1824645492 instance=ExtResource("1_a7ix5")]
 script = ExtResource("2_3wa6f")
 room_cells = Rect2i(0, 14, 12, 7)
 camera_cell = Vector2i(0, 14)
@@ -315,39 +315,39 @@ hint = "踩上圆盘并给出足够冲击，
 就会点亮通道 a。
 活塞弹出、天花板板碎裂。"
 
-[node name="Floor" type="Node2D" parent="Room07" unique_id=1405824073 instance=ExtResource("3_3c6mx")]
+[node name="Floor" type="Node2D" parent="Room07" unique_id=332904194 instance=ExtResource("3_3c6mx")]
 position = Vector2(0, 1280)
 script = ExtResource("4_i838g")
 cells = Vector2i(12, 1)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallLeft" type="Node2D" parent="Room07" unique_id=1060939865 instance=ExtResource("3_3c6mx")]
+[node name="WallLeft" type="Node2D" parent="Room07" unique_id=842248080 instance=ExtResource("3_3c6mx")]
 position = Vector2(0, 896)
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallRight" type="Node2D" parent="Room07" unique_id=929185378 instance=ExtResource("3_3c6mx")]
+[node name="WallRight" type="Node2D" parent="Room07" unique_id=495783194 instance=ExtResource("3_3c6mx")]
 position = Vector2(704, 896)
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="ImpactPlate18" type="Node2D" parent="Room07" unique_id=744885618 instance=ExtResource("19_by3ym")]
+[node name="ImpactPlate18" type="Node2D" parent="Room07" unique_id=1003944832 instance=ExtResource("19_by3ym")]
 position = Vector2(192, 1280)
 script = ExtResource("20_ywjo1")
 threshold = 170.0
 channel = "a"
 label = "压力板"
 
-[node name="Piston19" type="Node2D" parent="Room07" unique_id=419665754 instance=ExtResource("21_yc6gq")]
+[node name="Piston19" type="Node2D" parent="Room07" unique_id=1616668041 instance=ExtResource("21_yc6gq")]
 position = Vector2(512, 1280)
 script = ExtResource("22_v0xpy")
 mode = 1
 channel = "a"
 label = "活塞"
 
-[node name="BreakablePlatform20" type="Node2D" parent="Room07" unique_id=893474343 instance=ExtResource("11_kr1u5")]
+[node name="BreakablePlatform20" type="Node2D" parent="Room07" unique_id=86580576 instance=ExtResource("11_kr1u5")]
 position = Vector2(384, 960)
 script = ExtResource("12_0p1wu")
 threshold = 300.0
@@ -355,7 +355,7 @@ cells = Vector2i(4, 1)
 channel = "a"
 label = "裂纹板"
 
-[node name="Room08" type="Node2D" parent="." unique_id=2097478503 instance=ExtResource("1_a7ix5")]
+[node name="Room08" type="Node2D" parent="." unique_id=1693854277 instance=ExtResource("1_a7ix5")]
 script = ExtResource("2_3wa6f")
 room_cells = Rect2i(12, 14, 12, 7)
 camera_cell = Vector2i(12, 14)
@@ -364,51 +364,51 @@ title = "可移动物块"
 hint = "推它、用头顶它、站上去。
 把台上的箱子推下来，砸碎下面的板。"
 
-[node name="Floor" type="Node2D" parent="Room08" unique_id=1205433791 instance=ExtResource("3_3c6mx")]
+[node name="Floor" type="Node2D" parent="Room08" unique_id=500037691 instance=ExtResource("3_3c6mx")]
 position = Vector2(768, 1280)
 script = ExtResource("4_i838g")
 cells = Vector2i(12, 1)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallLeft" type="Node2D" parent="Room08" unique_id=755985811 instance=ExtResource("3_3c6mx")]
+[node name="WallLeft" type="Node2D" parent="Room08" unique_id=1574742996 instance=ExtResource("3_3c6mx")]
 position = Vector2(768, 896)
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallRight" type="Node2D" parent="Room08" unique_id=1153860104 instance=ExtResource("3_3c6mx")]
+[node name="WallRight" type="Node2D" parent="Room08" unique_id=2146954459 instance=ExtResource("3_3c6mx")]
 position = Vector2(1472, 896)
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="PushableBlock21" type="Node2D" parent="Room08" unique_id=1144236811 instance=ExtResource("23_8w52d")]
+[node name="PushableBlock21" type="Node2D" parent="Room08" unique_id=719069651 instance=ExtResource("23_8w52d")]
 position = Vector2(896, 1216)
 script = ExtResource("24_lkn6v")
 cells = Vector2i(1, 1)
 label = "物块"
 
-[node name="SolidBlock22" type="Node2D" parent="Room08" unique_id=864964820 instance=ExtResource("7_10sx6")]
+[node name="SolidBlock22" type="Node2D" parent="Room08" unique_id=1386804175 instance=ExtResource("7_10sx6")]
 position = Vector2(960, 1152)
 script = ExtResource("8_cajol")
 cells = Vector2i(3, 1)
 label = "实体"
 
-[node name="PushableBlock23" type="Node2D" parent="Room08" unique_id=1772307154 instance=ExtResource("23_8w52d")]
+[node name="PushableBlock23" type="Node2D" parent="Room08" unique_id=1689988083 instance=ExtResource("23_8w52d")]
 position = Vector2(1024, 1088)
 script = ExtResource("24_lkn6v")
 mass = 1.4
 cells = Vector2i(1, 1)
 label = "物块"
 
-[node name="BreakablePlatform24" type="Node2D" parent="Room08" unique_id=1338630052 instance=ExtResource("11_kr1u5")]
+[node name="BreakablePlatform24" type="Node2D" parent="Room08" unique_id=1751293793 instance=ExtResource("11_kr1u5")]
 position = Vector2(1152, 1216)
 script = ExtResource("12_0p1wu")
 threshold = 150.0
 cells = Vector2i(3, 1)
 label = "裂纹板"
 
-[node name="Room09" type="Node2D" parent="." unique_id=1651672030 instance=ExtResource("1_a7ix5")]
+[node name="Room09" type="Node2D" parent="." unique_id=1571347626 instance=ExtResource("1_a7ix5")]
 script = ExtResource("2_3wa6f")
 room_cells = Rect2i(24, 14, 12, 7)
 camera_cell = Vector2i(24, 14)
@@ -417,44 +417,44 @@ title = "冰面"
 hint = "摩擦力很低、速度上限更高。
 冲出去以后很难刹车。"
 
-[node name="Floor" type="Node2D" parent="Room09" unique_id=324308993 instance=ExtResource("3_3c6mx")]
+[node name="Floor" type="Node2D" parent="Room09" unique_id=1424999830 instance=ExtResource("3_3c6mx")]
 position = Vector2(1536, 1280)
 script = ExtResource("4_i838g")
 cells = Vector2i(12, 1)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallLeft" type="Node2D" parent="Room09" unique_id=46805585 instance=ExtResource("3_3c6mx")]
+[node name="WallLeft" type="Node2D" parent="Room09" unique_id=196407819 instance=ExtResource("3_3c6mx")]
 position = Vector2(1536, 896)
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallRight" type="Node2D" parent="Room09" unique_id=1152548156 instance=ExtResource("3_3c6mx")]
+[node name="WallRight" type="Node2D" parent="Room09" unique_id=907406076 instance=ExtResource("3_3c6mx")]
 position = Vector2(2240, 896)
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="IceFloor25" type="Node2D" parent="Room09" unique_id=1426057881 instance=ExtResource("25_6bjno")]
+[node name="IceFloor25" type="Node2D" parent="Room09" unique_id=1787065735 instance=ExtResource("25_6bjno")]
 position = Vector2(1600, 1280)
 script = ExtResource("26_awsbq")
 cells = Vector2i(9, 1)
 label = "冰面"
 
-[node name="SolidBlock26" type="Node2D" parent="Room09" unique_id=705416544 instance=ExtResource("7_10sx6")]
+[node name="SolidBlock26" type="Node2D" parent="Room09" unique_id=1352556593 instance=ExtResource("7_10sx6")]
 position = Vector2(2176, 1152)
 script = ExtResource("8_cajol")
 cells = Vector2i(1, 2)
 label = "实体"
 
-[node name="PushableBlock27" type="Node2D" parent="Room09" unique_id=1205727143 instance=ExtResource("23_8w52d")]
+[node name="PushableBlock27" type="Node2D" parent="Room09" unique_id=799692290 instance=ExtResource("23_8w52d")]
 position = Vector2(1728, 1216)
 script = ExtResource("24_lkn6v")
 mass = 0.8
 cells = Vector2i(1, 1)
 label = "物块"
 
-[node name="Room10" type="Node2D" parent="." unique_id=1994837154 instance=ExtResource("1_a7ix5")]
+[node name="Room10" type="Node2D" parent="." unique_id=607883354 instance=ExtResource("1_a7ix5")]
 script = ExtResource("2_3wa6f")
 room_cells = Rect2i(0, 21, 12, 7)
 camera_cell = Vector2i(0, 21)
@@ -463,32 +463,32 @@ title = "传送带"
 hint = "站上去会被带走，
 逆着走可以对抗。箱子也会被送走。"
 
-[node name="Floor" type="Node2D" parent="Room10" unique_id=817501481 instance=ExtResource("3_3c6mx")]
+[node name="Floor" type="Node2D" parent="Room10" unique_id=2058045754 instance=ExtResource("3_3c6mx")]
 position = Vector2(0, 1728)
 script = ExtResource("4_i838g")
 cells = Vector2i(12, 1)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallLeft" type="Node2D" parent="Room10" unique_id=1188700675 instance=ExtResource("3_3c6mx")]
+[node name="WallLeft" type="Node2D" parent="Room10" unique_id=499913345 instance=ExtResource("3_3c6mx")]
 position = Vector2(0, 1344)
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallRight" type="Node2D" parent="Room10" unique_id=1817261129 instance=ExtResource("3_3c6mx")]
+[node name="WallRight" type="Node2D" parent="Room10" unique_id=258204213 instance=ExtResource("3_3c6mx")]
 position = Vector2(704, 1344)
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="Conveyor28" type="Node2D" parent="Room10" unique_id=986067980 instance=ExtResource("27_w0qc3")]
+[node name="Conveyor28" type="Node2D" parent="Room10" unique_id=31423612 instance=ExtResource("27_w0qc3")]
 position = Vector2(64, 1728)
 script = ExtResource("28_5emu5")
 speed = 210.0
 cells = Vector2i(4, 1)
 label = "传送带"
 
-[node name="Conveyor29" type="Node2D" parent="Room10" unique_id=193913414 instance=ExtResource("27_w0qc3")]
+[node name="Conveyor29" type="Node2D" parent="Room10" unique_id=1448951294 instance=ExtResource("27_w0qc3")]
 position = Vector2(448, 1728)
 script = ExtResource("28_5emu5")
 direction = 0
@@ -496,13 +496,13 @@ speed = 210.0
 cells = Vector2i(4, 1)
 label = "传送带"
 
-[node name="PushableBlock30" type="Node2D" parent="Room10" unique_id=1213697905 instance=ExtResource("23_8w52d")]
+[node name="PushableBlock30" type="Node2D" parent="Room10" unique_id=2097978182 instance=ExtResource("23_8w52d")]
 position = Vector2(128, 1664)
 script = ExtResource("24_lkn6v")
 cells = Vector2i(1, 1)
 label = "物块"
 
-[node name="Room11" type="Node2D" parent="." unique_id=1186029132 instance=ExtResource("1_a7ix5")]
+[node name="Room11" type="Node2D" parent="." unique_id=1764475864 instance=ExtResource("1_a7ix5")]
 script = ExtResource("2_3wa6f")
 room_cells = Rect2i(12, 21, 12, 7)
 camera_cell = Vector2i(12, 21)
@@ -511,38 +511,38 @@ title = "缓冲介质"
 hint = "穿过蓝色介质会迅速掉速，
 重力也被削弱，像在水里。"
 
-[node name="Floor" type="Node2D" parent="Room11" unique_id=1810267378 instance=ExtResource("3_3c6mx")]
+[node name="Floor" type="Node2D" parent="Room11" unique_id=1152691145 instance=ExtResource("3_3c6mx")]
 position = Vector2(768, 1728)
 script = ExtResource("4_i838g")
 cells = Vector2i(12, 1)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallLeft" type="Node2D" parent="Room11" unique_id=127003682 instance=ExtResource("3_3c6mx")]
+[node name="WallLeft" type="Node2D" parent="Room11" unique_id=1248390406 instance=ExtResource("3_3c6mx")]
 position = Vector2(768, 1344)
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallRight" type="Node2D" parent="Room11" unique_id=2119048867 instance=ExtResource("3_3c6mx")]
+[node name="WallRight" type="Node2D" parent="Room11" unique_id=1539902575 instance=ExtResource("3_3c6mx")]
 position = Vector2(1472, 1344)
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="SolidBlock31" type="Node2D" parent="Room11" unique_id=165120931 instance=ExtResource("7_10sx6")]
+[node name="SolidBlock31" type="Node2D" parent="Room11" unique_id=2107841542 instance=ExtResource("7_10sx6")]
 position = Vector2(832, 1408)
 script = ExtResource("8_cajol")
 cells = Vector2i(3, 1)
 label = "实体"
 
-[node name="DampingMedium32" type="Node2D" parent="Room11" unique_id=748103926 instance=ExtResource("29_d573n")]
+[node name="DampingMedium32" type="Node2D" parent="Room11" unique_id=6705303 instance=ExtResource("29_d573n")]
 position = Vector2(896, 1472)
 script = ExtResource("30_mr4lh")
 drag = 3.4
 cells = Vector2i(7, 5)
 label = "缓冲介质"
 
-[node name="Room12" type="Node2D" parent="." unique_id=2089680856 instance=ExtResource("1_a7ix5")]
+[node name="Room12" type="Node2D" parent="." unique_id=333844961 instance=ExtResource("1_a7ix5")]
 script = ExtResource("2_3wa6f")
 room_cells = Rect2i(24, 21, 12, 7)
 camera_cell = Vector2i(24, 21)
@@ -551,31 +551,31 @@ title = "活塞"
 hint = "绿灯亮起时活塞正在伸出。
 被顶起来、被夹住都正常。"
 
-[node name="Floor" type="Node2D" parent="Room12" unique_id=1499844949 instance=ExtResource("3_3c6mx")]
+[node name="Floor" type="Node2D" parent="Room12" unique_id=1218598208 instance=ExtResource("3_3c6mx")]
 position = Vector2(1536, 1728)
 script = ExtResource("4_i838g")
 cells = Vector2i(12, 1)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallLeft" type="Node2D" parent="Room12" unique_id=814234811 instance=ExtResource("3_3c6mx")]
+[node name="WallLeft" type="Node2D" parent="Room12" unique_id=582781794 instance=ExtResource("3_3c6mx")]
 position = Vector2(1536, 1344)
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallRight" type="Node2D" parent="Room12" unique_id=1430310516 instance=ExtResource("3_3c6mx")]
+[node name="WallRight" type="Node2D" parent="Room12" unique_id=477675771 instance=ExtResource("3_3c6mx")]
 position = Vector2(2240, 1344)
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="Piston33" type="Node2D" parent="Room12" unique_id=1263873986 instance=ExtResource("21_yc6gq")]
+[node name="Piston33" type="Node2D" parent="Room12" unique_id=1818266355 instance=ExtResource("21_yc6gq")]
 position = Vector2(1664, 1728)
 script = ExtResource("22_v0xpy")
 period = 2.2
 label = "活塞"
 
-[node name="Piston34" type="Node2D" parent="Room12" unique_id=2051321891 instance=ExtResource("21_yc6gq")]
+[node name="Piston34" type="Node2D" parent="Room12" unique_id=1017631080 instance=ExtResource("21_yc6gq")]
 position = Vector2(1984, 1344)
 script = ExtResource("22_v0xpy")
 axis = 1
@@ -583,46 +583,46 @@ period = 2.2
 phase = 0.5
 label = "活塞"
 
-[node name="Room13" type="Node2D" parent="." unique_id=881753859 instance=ExtResource("1_a7ix5")]
+[node name="Room13" type="Node2D" parent="." unique_id=1449103980 instance=ExtResource("1_a7ix5")]
 script = ExtResource("2_3wa6f")
 room_cells = Rect2i(0, 28, 12, 7)
 camera_cell = Vector2i(0, 28)
 checkpoint_cell = Vector2i(1, 34)
 title = "圆弧轨道"
-hint = "右侧是凹面滑道：贴地走进去，弧面把水平速度转成向上。
-左上是凸面圆角坡：走上平台，从弧面顺势滑下。
+hint = "走上平台，从凸面圆角坡顺势滑下，正好落进右边的凹面滑道。
+也可以从两块弧面之间的空地直接走进滑道。
 身体会跟着弧面倾斜，倒挂也是自然物理。"
 
-[node name="Floor" type="Node2D" parent="Room13" unique_id=1085141519 instance=ExtResource("3_3c6mx")]
+[node name="Floor" type="Node2D" parent="Room13" unique_id=1221889968 instance=ExtResource("3_3c6mx")]
 position = Vector2(0, 2176)
 script = ExtResource("4_i838g")
 cells = Vector2i(12, 1)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallLeft" type="Node2D" parent="Room13" unique_id=1890577228 instance=ExtResource("3_3c6mx")]
+[node name="WallLeft" type="Node2D" parent="Room13" unique_id=1114122238 instance=ExtResource("3_3c6mx")]
 position = Vector2(0, 1792)
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallRight" type="Node2D" parent="Room13" unique_id=671187593 instance=ExtResource("3_3c6mx")]
+[node name="WallRight" type="Node2D" parent="Room13" unique_id=1862825236 instance=ExtResource("3_3c6mx")]
 position = Vector2(704, 1792)
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="SolidBlock35" type="Node2D" parent="Room13" unique_id=1589982168 instance=ExtResource("7_10sx6")]
+[node name="SolidBlock35" type="Node2D" parent="Room13" unique_id=955314911 instance=ExtResource("7_10sx6")]
 position = Vector2(128, 2112)
 script = ExtResource("8_cajol")
 cells = Vector2i(1, 1)
 label = "实体"
 
-[node name="SolidBlock36" type="Node2D" parent="Room13" unique_id=1582152264 instance=ExtResource("7_10sx6")]
+[node name="SolidBlock36" type="Node2D" parent="Room13" unique_id=695267367 instance=ExtResource("7_10sx6")]
 position = Vector2(192, 1984)
 script = ExtResource("8_cajol")
 label = "实体"
 
-[node name="ArcTrack37" type="Node2D" parent="Room13" unique_id=483320768 instance=ExtResource("31_fryb0")]
+[node name="ArcTrack37" type="Node2D" parent="Room13" unique_id=1273082195 instance=ExtResource("31_fryb0")]
 position = Vector2(320, 1984)
 script = ExtResource("32_gntqm")
 orientation = 2
@@ -630,18 +630,18 @@ mode = 0
 cells = Vector2i(3, 3)
 label = "圆弧"
 
-[node name="ArcTrack38" type="Node2D" parent="Room13" unique_id=472048362 instance=ExtResource("31_fryb0")]
-position = Vector2(512, 1984)
+[node name="ArcTrack38" type="Node2D" parent="Room13" unique_id=1954220561 instance=ExtResource("31_fryb0")]
+position = Vector2(576, 2048)
 script = ExtResource("32_gntqm")
-cells = Vector2i(3, 3)
+cells = Vector2i(2, 2)
 label = "圆弧"
 
-[node name="GoalPad39" type="Node2D" parent="Room13" unique_id=1208876776 instance=ExtResource("17_foold")]
+[node name="GoalPad39" type="Node2D" parent="Room13" unique_id=782257835 instance=ExtResource("17_foold")]
 position = Vector2(640, 2176)
 script = ExtResource("18_vx46w")
 label = "目标"
 
-[node name="Room14" type="Node2D" parent="." unique_id=1877853592 instance=ExtResource("1_a7ix5")]
+[node name="Room14" type="Node2D" parent="." unique_id=867306462 instance=ExtResource("1_a7ix5")]
 script = ExtResource("2_3wa6f")
 room_cells = Rect2i(12, 28, 12, 7)
 camera_cell = Vector2i(12, 28)
@@ -651,52 +651,52 @@ hint = "传送带把箱子运进压力板 c，
 压力板击碎天花板并弹出活塞。
 顶上的胶板可以挂住观看。"
 
-[node name="Floor" type="Node2D" parent="Room14" unique_id=1520125268 instance=ExtResource("3_3c6mx")]
+[node name="Floor" type="Node2D" parent="Room14" unique_id=1355016963 instance=ExtResource("3_3c6mx")]
 position = Vector2(768, 2176)
 script = ExtResource("4_i838g")
 cells = Vector2i(12, 1)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallLeft" type="Node2D" parent="Room14" unique_id=881974635 instance=ExtResource("3_3c6mx")]
+[node name="WallLeft" type="Node2D" parent="Room14" unique_id=1433904854 instance=ExtResource("3_3c6mx")]
 position = Vector2(768, 1792)
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="WallRight" type="Node2D" parent="Room14" unique_id=1990558336 instance=ExtResource("3_3c6mx")]
+[node name="WallRight" type="Node2D" parent="Room14" unique_id=204369223 instance=ExtResource("3_3c6mx")]
 position = Vector2(1472, 1792)
 script = ExtResource("4_i838g")
 cells = Vector2i(1, 6)
 color = Color(0.149, 0.247, 0.302, 1)
 
-[node name="StickyPlatform40" type="Node2D" parent="Room14" unique_id=466158707 instance=ExtResource("5_u3mcd")]
+[node name="StickyPlatform40" type="Node2D" parent="Room14" unique_id=876879535 instance=ExtResource("5_u3mcd")]
 position = Vector2(896, 1792)
 script = ExtResource("6_apw7t")
 cells = Vector2i(4, 1)
 label = "粘性"
 
-[node name="Conveyor41" type="Node2D" parent="Room14" unique_id=1698514452 instance=ExtResource("27_w0qc3")]
+[node name="Conveyor41" type="Node2D" parent="Room14" unique_id=700087781 instance=ExtResource("27_w0qc3")]
 position = Vector2(832, 2176)
 script = ExtResource("28_5emu5")
 speed = 240.0
 cells = Vector2i(4, 1)
 label = "传送带"
 
-[node name="PushableBlock42" type="Node2D" parent="Room14" unique_id=545156276 instance=ExtResource("23_8w52d")]
+[node name="PushableBlock42" type="Node2D" parent="Room14" unique_id=1403166335 instance=ExtResource("23_8w52d")]
 position = Vector2(896, 2112)
 script = ExtResource("24_lkn6v")
 mass = 1.2
 cells = Vector2i(1, 1)
 label = "物块"
 
-[node name="ImpactPlate43" type="Node2D" parent="Room14" unique_id=594068993 instance=ExtResource("19_by3ym")]
+[node name="ImpactPlate43" type="Node2D" parent="Room14" unique_id=953759065 instance=ExtResource("19_by3ym")]
 position = Vector2(1216, 2176)
 script = ExtResource("20_ywjo1")
 threshold = 120.0
 channel = "c"
 label = "压力板"
 
-[node name="BreakablePlatform44" type="Node2D" parent="Room14" unique_id=536779686 instance=ExtResource("11_kr1u5")]
+[node name="BreakablePlatform44" type="Node2D" parent="Room14" unique_id=2131458490 instance=ExtResource("11_kr1u5")]
 position = Vector2(1152, 1856)
 script = ExtResource("12_0p1wu")
 threshold = 300.0
@@ -704,7 +704,7 @@ cells = Vector2i(4, 1)
 channel = "c"
 label = "裂纹板"
 
-[node name="Piston45" type="Node2D" parent="Room14" unique_id=279555314 instance=ExtResource("21_yc6gq")]
+[node name="Piston45" type="Node2D" parent="Room14" unique_id=1368850357 instance=ExtResource("21_yc6gq")]
 position = Vector2(1408, 2176)
 script = ExtResource("22_v0xpy")
 mode = 1
