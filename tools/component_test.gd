@@ -19,6 +19,7 @@ const PaintWindow := preload("res://addons/grid_editor/paint_window.gd")
 const RoomScript := preload("res://level/room.gd")
 const LevelScript := preload("res://level/level.gd")
 const ArcTrack := preload("res://components/圆弧轨道/arc_track.gd")
+const GridCatalog := preload("res://addons/grid_editor/grid_catalog.gd")
 
 var lab: Node
 var frame := 0
@@ -64,6 +65,7 @@ func _run_all() -> void:
 	_piston()
 	_arc_geometry()
 	_arc_track()
+	_arc_editor()
 	_regressions()
 	_lab_structure()
 	_grid_resize()
@@ -259,6 +261,40 @@ func _arc_track() -> void:
 		- (pipe_r2 - lab.rig.foot.radius)) < 5.0
 	_check("descends into the floor or chains into the pipe", on_floor or on_pipe,
 		"y=%s pipeDist=%s" % [str(lab.rig.foot.pos.y), str(lab.rig.foot.pos.distance_to(pipe_c2))])
+
+
+## 编辑器接入检查：组件托盘靠 grid_catalog 自动扫描，画笔表里要有圆弧轨道；
+## 作图回路（rasterize → rebuild）必须原样保留它，且相邻弧面**不能合并**
+## （合并会改变弧的几何，状态型画笔一律不并）。
+func _arc_editor() -> void:
+	print("\n[+] arc track editor integration")
+	var catalog := GridCatalog.brushes()
+	var spec := {}
+	for entry in catalog:
+		if String(entry.id) == "圆弧轨道":
+			spec = entry
+	_check("palette auto-scans the arc brush", not spec.is_empty(),
+		str(spec.get("cells", "?")))
+	_check("arc brush points at the component scene",
+		String(spec.get("scene", "")) == "res://components/圆弧轨道/arc_track.tscn")
+	var room: Node2D = load("res://level/room.tscn").instantiate()
+	for x in 2:
+		var arc: Node2D = load("res://components/圆弧轨道/arc_track.tscn").instantiate()
+		arc.position = Vector2(x * 2 * CELL, 0)
+		arc.cells = Vector2i(2, 2)
+		arc.set_meta(PaintModel.META, "圆弧轨道")
+		room.add_child(arc)
+	var cells := PaintModel.rasterize(room)
+	_check("rasterize reads placed arc pieces", PaintModel.cell_count(cells) == 8,
+		str(PaintModel.cell_count(cells)))
+	var created := PaintModel.rebuild(room, cells)
+	var arcs := 0
+	for child in room.get_children():
+		if String(child.get_meta(PaintModel.META)) == "圆弧轨道":
+			arcs += 1
+	_check("adjacent arc pieces never merge", created == 2 and arcs == 2,
+		"created=%d arcs=%d" % [created, arcs])
+	room.free()
 
 
 # --- component tests --------------------------------------------------------

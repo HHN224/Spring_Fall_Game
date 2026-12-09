@@ -1,0 +1,72 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://level/room.gd" id="1_room"]
+[ext_resource type="PackedScene" path="res://level/spawn_point.tscn" id="2_spawn"]
+[ext_resource type="PackedScene" path="res://level/platform.tscn" id="3_platform"]
+[ext_resource type="PackedScene" path="res://level/dock.tscn" id="4_dock"]
+[ext_resource type="PackedScene" path="res://components/圆弧轨道/arc_track.tscn" id="5_arc"]
+
+[node name="Room" type="Node2D"]
+script = ExtResource("1_room")
+room_cells = Rect2i(0, 0, 20, 8)
+inherit_camera = false
+camera_mode = 0
+title = "圆弧轨道"
+hint = "从左到右：小滑道起跳、大滑道冲高、登上平台顺凸坡滑下、\n滑道末端向左折返。倒挂与横躺都是自然物理，R 回到出生点。"
+
+[node name="spawn_1_7" parent="." instance=ExtResource("2_spawn")]
+position = Vector2(64, 448)
+metadata/grid_brush = "spawn"
+
+[node name="Solid_0_7" parent="." instance=ExtResource("3_platform")]
+position = Vector2(0, 448)
+cells = Vector2i(20, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_0_0" parent="." instance=ExtResource("3_platform")]
+position = Vector2(0, 0)
+cells = Vector2i(1, 7)
+metadata/grid_brush = "solid"
+
+[node name="Solid_19_0" parent="." instance=ExtResource("3_platform")]
+position = Vector2(1216, 0)
+cells = Vector2i(1, 7)
+metadata/grid_brush = "solid"
+
+[node name="Arc_2_6" parent="." instance=ExtResource("5_arc")]
+position = Vector2(128, 384)
+cells = Vector2i(2, 2)
+metadata/grid_brush = "圆弧轨道"
+
+[node name="Arc_5_3" parent="." instance=ExtResource("5_arc")]
+position = Vector2(320, 192)
+cells = Vector2i(4, 4)
+metadata/grid_brush = "圆弧轨道"
+
+[node name="Solid_9_6" parent="." instance=ExtResource("3_platform")]
+position = Vector2(576, 384)
+cells = Vector2i(1, 1)
+metadata/grid_brush = "solid"
+
+[node name="Solid_10_5" parent="." instance=ExtResource("3_platform")]
+position = Vector2(640, 320)
+cells = Vector2i(2, 1)
+metadata/grid_brush = "solid"
+
+[node name="Arc_12_5" parent="." instance=ExtResource("5_arc")]
+position = Vector2(768, 320)
+cells = Vector2i(2, 2)
+mode = 0
+orientation = 2
+metadata/grid_brush = "圆弧轨道"
+
+[node name="Arc_15_4" parent="." instance=ExtResource("5_arc")]
+position = Vector2(960, 256)
+cells = Vector2i(3, 3)
+orientation = 1
+metadata/grid_brush = "圆弧轨道"
+
+[node name="Dock_17_7" parent="." instance=ExtResource("4_dock")]
+position = Vector2(1088, 448)
+cells = Vector2i(2, 1)
+metadata/grid_brush = "dock"
