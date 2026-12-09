@@ -43,12 +43,19 @@ func _init(owner_node: Node2D) -> void:
 	game = owner_node
 
 
-func build(rooms: Array) -> void:
+func build(level: Node2D) -> void:
 	_adopt_or_create()
 	# 房间连同里面的平台/闸门/组件一起搬进世界节点：局部坐标不变，
 	# 所以 body_rect() / grid_rect() 仍然是世界坐标。
-	for room_node in rooms:
-		room_node.reparent(world, false)
+	# Level 的**全部子分支**都要搬（不只房间）：像主井的 Walls、拼接关卡的
+	# 跨房间桥这类直接挂在 Level 下的几何体，如果留在 World 外面，它们画在
+	# 主窗口画布上而不是裁剪的 SubViewport 里——碰撞靠 GridSpace 凑巧对得上，
+	# 外观却完全不在取景框内（井壁因此整个消失）。
+	for branch in level.get_children():
+		branch.reparent(world, false)
+	# 分支追加会排在 Fx 之后（房间盖住粒子）；Fx 应该在世界之上、玩家之下。
+	if fx != null and fx.get_parent() == world:
+		world.move_child(fx, world.get_child_count() - 1 if player == null else player.get_index())
 	if player == null:
 		player = PlayerScene.instantiate()
 		player.name = "Player"
