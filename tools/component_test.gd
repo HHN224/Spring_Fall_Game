@@ -793,6 +793,19 @@ func _shaft_regression() -> void:
 	_check("five rooms", shaft.rooms.size() == 5, str(shaft.rooms.size()))
 	_check("four gates", shaft.gates.size() == 4, str(shaft.gates.size()))
 	_check("no components in the shaft", shaft.components.is_empty())
+	# 美术接入与剔除：Level 的直接分支（井壁）必须搬进滚动 World，闸门的外观槽
+	# 必须登记进剔除表——碎闸板的隐藏靠 game.broken 与这个序号对齐。
+	var stage = shaft._stage
+	_check("level branches live in the scrolling world",
+		stage.world.find_child("Walls", true, false) != null)
+	var gate_art: CanvasItem = null
+	for entry in stage.cull:
+		if int(entry.gate) == 0:
+			gate_art = entry.art
+			break
+	_check("gate art registered for culling", gate_art != null)
+	if gate_art != null:
+		_check("intact gate is visible", gate_art.is_visible_in_tree())
 	var rect := Rect2()
 	for solid in shaft.terrain:
 		if int(solid.gate) == 0:
@@ -812,6 +825,13 @@ func _shaft_regression() -> void:
 	for i in 40:
 		shaft._advance(1.0 / 240.0, 0.0, false, false)
 	_check("gate 1 breaks on a 3-cell drop", shaft.broken == 1, str(shaft.broken))
+	if gate_art != null:
+		# 剔除只在最近一次 tick 里跑过：碎裂那一刻闸门槽就应该已经被隐藏。
+		_check("broken gate art disappears", not gate_art.is_visible_in_tree())
+		# 重开（game.broken 归零）后闸门画回来——仅外观，碰撞本来就是数据。
+		shaft.broken = 0
+		stage._cull_off_screen()
+		_check("full restart restores gate art", gate_art.is_visible_in_tree())
 	shaft.queue_free()
 
 
