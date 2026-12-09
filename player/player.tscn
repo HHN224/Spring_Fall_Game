@@ -15,6 +15,11 @@ script = ExtResource("1_view")
 
 [node name="Visual" type="Node2D" parent="."]
 
+[node name="Outline" type="Line2D" parent="Visual"]
+width = 7.0
+default_color = Color(0.031, 0.078, 0.114, 1)
+joint_mode = 2
+
 [node name="Coil" type="Line2D" parent="Visual"]
 width = 4.0
 default_color = Color(0.49, 0.95, 0.81, 1)
