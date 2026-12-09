@@ -18,6 +18,7 @@ const PaintModel := preload("res://addons/grid_editor/paint_model.gd")
 const PaintWindow := preload("res://addons/grid_editor/paint_window.gd")
 const RoomScript := preload("res://level/room.gd")
 const LevelScript := preload("res://level/level.gd")
+const ArcTrack := preload("res://components/圆弧轨道/arc_track.gd")
 
 var lab: Node
 var frame := 0
@@ -61,6 +62,8 @@ func _run_all() -> void:
 	_conveyor()
 	_damping()
 	_piston()
+	_arc_geometry()
+	_arc_track()
 	_regressions()
 	_lab_structure()
 	_grid_resize()
@@ -137,6 +140,125 @@ func _at(cell: Vector2i) -> Node:
 		if component.grid_rect().position.is_equal_approx(target):
 			return component
 	return null
+
+
+# --- arc track: pure geometry + lab-station behaviour ------------------------
+
+## 纯几何：不实例化任何东西，直接测 contact() 的解析解。
+func _arc_geometry() -> void:
+	print("\n[+] arc track geometry")
+	var r_arc := 128.0
+	var r := 16.0
+	var c := Vector2.ZERO
+	var u1 := Vector2.RIGHT
+	var u2 := Vector2.DOWN
+	var diag := Vector2(1, 1).normalized()
+	# --- 凹面（弯壁）
+	var hit := ArcTrack.contact(Vector2(0, r_arc - r - 1.0), r, c, u1, u2, r_arc, true)
+	_check("pipe floor contact points up", hit.normal.distance_to(Vector2.UP) < 0.05,
+		str(hit.normal))
+	_check("pipe floor shallow penetration", float(hit.penetration) < 2.0,
+		str(hit.penetration))
+	hit = ArcTrack.contact(Vector2(0, r_arc - r + 5.0), r, c, u1, u2, r_arc, true)
+	_check("pipe floor resolves the intrusion", absf(float(hit.penetration) - 6.0) < 0.5,
+		str(hit.penetration))
+	hit = ArcTrack.contact(Vector2(r_arc + r - 1.0, 64.0), r, c, u1, u2, r_arc, true)
+	_check("pipe wall contact points right", hit.normal.distance_to(Vector2.RIGHT) < 0.05,
+		str(hit.normal))
+	hit = ArcTrack.contact(diag * (r_arc - 8.0), r, c, u1, u2, r_arc, true)
+	_check("pipe arc aims at the corner",
+		absf(hit.normal.angle() - (-diag).angle()) < 0.02, str(hit.normal))
+	_check("pipe arc penetration is the gap",
+		absf(float(hit.penetration) - (r - 8.0)) < 0.3, str(hit.penetration))
+	hit = ArcTrack.contact(Vector2(300.0, 300.0), r, c, u1, u2, r_arc, true)
+	_check("far body has no pipe contact", hit.is_empty())
+	# --- 凸面（圆角实体）
+	hit = ArcTrack.contact(Vector2(64.0, -10.0), r, c, u1, u2, r_arc, false)
+	_check("hill top edge points up", hit.normal.distance_to(Vector2.UP) < 0.05,
+		str(hit.normal))
+	hit = ArcTrack.contact(diag * (r_arc + 12.0), r, c, u1, u2, r_arc, false)
+	_check("hill arc pushes away from the corner",
+		absf(hit.normal.angle() - diag.angle()) < 0.02, str(hit.normal))
+	hit = ArcTrack.contact(Vector2(64.0, 10.0), r, c, u1, u2, r_arc, false)
+	_check("hill inside escapes through the nearest face",
+		hit.inside and hit.normal.distance_to(Vector2.UP) < 0.05
+		and absf(float(hit.penetration) - (r + 10.0)) < 0.5,
+		"%s %s" % [hit.normal, hit.penetration])
+	hit = ArcTrack.contact(Vector2(300.0, -300.0), r, c, u1, u2, r_arc, false)
+	_check("far body has no hill contact", hit.is_empty())
+
+
+## 试验场 14 号站的实机行为：贴弧、沿弧滑动不穿模、身体姿态法线。
+func _arc_track() -> void:
+	print("\n[14] arc track")
+	_station(12)
+	var pipe := _at(Vector2i(8, 31))
+	var ramp := _at(Vector2i(5, 31))
+	_check("arc components placed", pipe != null and ramp != null)
+	if pipe == null or ramp == null:
+		return
+	_check("station has both modes", int(pipe.get("mode")) == 1 and int(ramp.get("mode")) == 0
+		and int(ramp.get("orientation")) == 2)
+	# 凹面滑道：贴在弧面底部。
+	var pipe_c: Vector2 = pipe.stage_position() + pipe.frame()[0]
+	var r_arc: float = pipe.radius_px()
+	var tangent := pipe_c + Vector2(0, r_arc)
+	_place(tangent + Vector2(0, -lab.rig.foot.radius), Vector2.ZERO)
+	_step(30)
+	_check("foot rests on the pipe", lab.rig.foot.grounded, "surface=%s" % lab.rig.foot.surface)
+	_check("pipe surface reported", lab.rig.foot.surface == "arc", str(lab.rig.foot.surface))
+	_check("foot keeps the arc radius",
+		absf(lab.rig.foot.pos.distance_to(pipe_c) - (r_arc - lab.rig.foot.radius)) < 2.5,
+		str(lab.rig.foot.pos.distance_to(pipe_c)))
+	# 身体姿态法线跟随弧面（凹面开口朝弧心 → 法线指向弧心一侧）。
+	_check("contact normal recorded", lab.rig.foot.contact_normal.length() > 0.5,
+		str(lab.rig.foot.contact_normal))
+	# 沿弧面切向滑动：全程不得穿进实体（半径距离守恒），且能爬升再滑回。
+	var start_y: float = lab.rig.foot.pos.y
+	var qdir := Vector2(1, 1).normalized()
+	var at45: Vector2 = pipe_c + qdir * (r_arc - lab.rig.foot.radius)
+	_place(at45, Vector2(283, -283))
+	var min_dist := 1e9
+	var max_dist := -1e9
+	var top_y := 1e9
+	for i in 60:
+		_step(1)
+		var dist: float = lab.rig.foot.pos.distance_to(pipe_c)
+		min_dist = minf(min_dist, dist)
+		max_dist = maxf(max_dist, dist)
+		top_y = minf(top_y, lab.rig.foot.pos.y)
+	_check("no tunnelling while sliding the arc", min_dist > r_arc - lab.rig.foot.radius - 4.0,
+		"min dist %s (expect > %s)" % [min_dist, r_arc - lab.rig.foot.radius - 4.0])
+	_check("no floating off the arc while sliding",
+		max_dist < r_arc - lab.rig.foot.radius + 4.0 or max_dist > r_arc,
+		"max dist %s" % max_dist)
+	_check("the arc converts speed into height", start_y - top_y > 20.0,
+		"climb %s px" % str(start_y - top_y))
+	# 凸面圆角坡：从平台右缘走进弧面，顺弧面滑落到下层地板。
+	# （凸面的可行走切点在弧心正上方：弧心在底角，solid 填在弧面下方。）
+	var ramp_c: Vector2 = ramp.stage_position() + ramp.frame()[0]
+	var ramp_r: float = ramp.radius_px()
+	var platform_y: float = ramp_c.y - ramp_r
+	_place(Vector2(ramp_c.x - 60.0, platform_y - lab.rig.foot.radius), Vector2(240, 0))
+	var near_arc := 1e9
+	var lowest := -1e9
+	for i in 360:
+		_step(1, 1.0)
+		near_arc = minf(near_arc, absf(lab.rig.foot.pos.distance_to(ramp_c)
+			- (ramp_r + lab.rig.foot.radius)))
+		lowest = maxf(lowest, lab.rig.foot.pos.y)
+	_check("foot rides the convex face", near_arc < 3.0, str(near_arc))
+	_check("the convex ramp carries the body down",
+		lowest > platform_y + 96.0, "lowest y=%s (platform=%s)" % [str(lowest), str(platform_y)])
+	# 滑出凸坡后自然衔接：要么落在下层地板，要么顺势飞进旁边的凹面滑道
+	# （探针实测后者——两块弧面连成一条动线）。
+	var pipe_c2: Vector2 = pipe.stage_position() + pipe.frame()[0]
+	var pipe_r2: float = pipe.radius_px()
+	var on_floor := absf(lab.rig.foot.pos.y - (ramp_c.y - lab.rig.foot.radius)) < 12.0
+	var on_pipe := absf(lab.rig.foot.pos.distance_to(pipe_c2)
+		- (pipe_r2 - lab.rig.foot.radius)) < 5.0
+	_check("descends into the floor or chains into the pipe", on_floor or on_pipe,
+		"y=%s pipeDist=%s" % [str(lab.rig.foot.pos.y), str(lab.rig.foot.pos.distance_to(pipe_c2))])
 
 
 # --- component tests --------------------------------------------------------
@@ -1064,7 +1186,7 @@ func _grid_space() -> void:
 
 func _lab_structure() -> void:
 	print("\n[+] lab structure")
-	_check("thirteen stations", lab.rooms.size() == 13, str(lab.rooms.size()))
+	_check("fourteen stations", lab.rooms.size() == 14, str(lab.rooms.size()))
 	_check("components collected", lab.components.size() >= 25, str(lab.components.size()))
 	_check("blocks registered", lab.blocks.size() >= 4, str(lab.blocks.size()))
 	var kinds := {}

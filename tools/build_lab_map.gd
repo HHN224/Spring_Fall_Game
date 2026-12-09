@@ -34,6 +34,7 @@ const FOLDER := {
 	"damping_medium": "缓冲介质",
 	"piston": "活塞",
 	"goal_pad": "目标台",
+	"arc_track": "圆弧轨道",
 }
 const ROOM := preload("res://level/room.tscn")
 const PLATFORM := preload("res://level/platform.tscn")
@@ -53,6 +54,7 @@ const LABELS := {
 	"damping_medium": "缓冲介质",
 	"piston": "活塞",
 	"goal_pad": "目标",
+	"arc_track": "圆弧",
 }
 
 ## col, row, title, hint, spawn (room-local cell), parts:
@@ -135,7 +137,15 @@ var stations := [
 			["piston", Vector2i(7, 0), Vector2i(2, 1),
 				{"axis": 1, "stroke": 3, "period": 2.2, "phase": 0.5}],
 		]],
-	[0, 4, "组合", "传送带把箱子运进压力板 c，\n压力板击碎天花板并弹出活塞。\n顶上的胶板可以挂住观看。",
+	[0, 4, "圆弧轨道", "右侧是凹面滑道：贴地走进去，弧面把水平速度转成向上。\n左上是凸面圆角坡：走上平台，从弧面顺势滑下。\n身体会跟着弧面倾斜，倒挂也是自然物理。",
+		Vector2i(1, 6), [
+			["solid_block", Vector2i(2, 5), Vector2i(1, 1), {}],
+			["solid_block", Vector2i(3, 3), Vector2i(2, 1), {}],
+			["arc_track", Vector2i(5, 3), Vector2i(3, 3), {"mode": 0, "orientation": 2}],
+			["arc_track", Vector2i(8, 3), Vector2i(3, 3), {}],
+			["goal_pad", Vector2i(10, 6), Vector2i(2, 1), {}],
+		]],
+	[1, 4, "组合", "传送带把箱子运进压力板 c，\n压力板击碎天花板并弹出活塞。\n顶上的胶板可以挂住观看。",
 		Vector2i(1, 6), [
 			["sticky_platform", Vector2i(2, 0), Vector2i(4, 1), {}],
 			["conveyor", Vector2i(1, 6), Vector2i(4, 1), {"direction": 1, "speed": 240.0}],
