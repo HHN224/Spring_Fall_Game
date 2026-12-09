@@ -1,5 +1,8 @@
 extends Node2D
 
+## 编辑网格（16 px）；和物理能量格（64 px）分开。
+const GRID_CELL := 16
+
 ## 井道背景：旧网格配色 + 岩屑纹理 + 房间铭牌。
 ##
 ## 平台、闸门、回收站已经是独立的场景节点，自己画自己了，所以这里只剩背景。
@@ -69,7 +72,7 @@ func _draw() -> void:
 
 
 func _draw_grid(view: Rect2) -> void:
-	var cell: int = game.CELL
+	var cell: int = GRID_CELL
 	var top: int = floori(view.position.y / cell) * cell
 	var left: int = floori(view.position.x / cell) * cell
 	var bottom: int = ceili(view.end.y)

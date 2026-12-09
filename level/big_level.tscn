@@ -18,21 +18,21 @@ title = "房间 02"
 
 [node name="Bridge" parent="." instance=ExtResource("4_platform")]
 position = Vector2(832, 512)
-cells = Vector2i(3, 1)
+cells = Vector2i(12, 4)
 thin = true
 
 [node name="Step1" parent="." instance=ExtResource("4_platform")]
 position = Vector2(1024, 576)
-cells = Vector2i(1, 1)
+cells = Vector2i(4, 4)
 
 [node name="Step2" parent="." instance=ExtResource("4_platform")]
 position = Vector2(1088, 640)
-cells = Vector2i(1, 1)
+cells = Vector2i(4, 4)
 
 [node name="Step3" parent="." instance=ExtResource("4_platform")]
 position = Vector2(1152, 704)
-cells = Vector2i(1, 1)
+cells = Vector2i(4, 4)
 
 [node name="Landing" parent="." instance=ExtResource("4_platform")]
 position = Vector2(1216, 768)
-cells = Vector2i(1, 1)
+cells = Vector2i(4, 4)

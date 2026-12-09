@@ -54,9 +54,7 @@ func resolve(body: Rig.Body, allow_impact: bool) -> void:
 			body.vel -= normal * incoming * (1.0 + bounce)
 		if normal.y < -0.65:
 			body.grounded = true
-			body.support = true
-			body.support_normal = normal
-			body.support_tilts = component.tilts_bodies()
+			body.offer_support(normal, component.tilts_bodies())
 			if body == game.rig.foot:
 				game.support_row = roundi(rect.position.y / CELL)
 			# Ground surfaces only bite on a supporting contact, not on a side
@@ -66,9 +64,8 @@ func resolve(body: Rig.Body, allow_impact: bool) -> void:
 			# 曲面支撑：合入速度慢算「贴着」——近垂直/倒置的弧段也允许
 			# 蓄力、弹射与姿态对齐；快速撞上（incoming < -SUPPORT_SPEED）
 			# 是瞬时碰撞，不改变姿态语义、不给弹射能力。
-			body.support = true
-			body.support_normal = normal
-			body.support_tilts = true
+			# 曲面支撑优先于平面支撑：不能被后面跑的平面层覆盖掉。
+			body.offer_support(normal, true)
 		# 美术层的接触法线记录（平面 = 上，弧面 = 实际法线）。
 		if normal.y < -0.65 or component.tilts_bodies():
 			body.contact_normal = normal

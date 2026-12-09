@@ -8,7 +8,7 @@ size = Vector2(128, 64)
 
 [node name="PushableBlock" type="Node2D"]
 script = ExtResource("1_script")
-cells = Vector2i(1, 1)
+cells = Vector2i(4, 4)
 
 [node name="Visual" type="Node2D" parent="."]
 script = ExtResource("2_visual")

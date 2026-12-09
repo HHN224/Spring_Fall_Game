@@ -9,25 +9,25 @@
 [node name="LevelTemplate" type="Node2D"]
 
 [node name="Room01" parent="." instance=ExtResource("1_room")]
-room_cells = Rect2i(0, 0, 12, 7)
+room_cells = Rect2i(0, 0, 48, 28)
 camera_cell = Vector2i(0, 0)
-checkpoint_cell = Vector2i(2, 6)
+checkpoint_cell = Vector2i(8, 24)
 title = "新房间"
 
 [node name="FloorLeft" parent="Room01" instance=ExtResource("2_platform")]
 position = Vector2(0, 384)
-cells = Vector2i(4, 1)
+cells = Vector2i(16, 4)
 
 [node name="Gate" parent="Room01" instance=ExtResource("3_gate")]
 position = Vector2(256, 384)
-cells = Vector2i(3, 1)
+cells = Vector2i(12, 4)
 break_energy = 250.0
 title = "闸门"
 
 [node name="FloorRight" parent="Room01" instance=ExtResource("2_platform")]
 position = Vector2(448, 384)
-cells = Vector2i(2, 1)
+cells = Vector2i(8, 4)
 
 [node name="Dock" parent="Room01" instance=ExtResource("4_dock")]
 position = Vector2(576, 384)
-cells = Vector2i(2, 1)
+cells = Vector2i(8, 4)

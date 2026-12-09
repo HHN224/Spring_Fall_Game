@@ -11,12 +11,12 @@ extends Node2D
 ## cells / thin 是**编写参数**，Collision 里的形状只是跟着它变，方便你在编辑器里
 ## 看见并选中它。
 
-const CELL := 64
+const CELL := 16
 const Palette := preload("res://ui/palette.gd")
 const GridSpace := preload("res://visual/grid_space.gd")
 
 ## 网格尺寸（一格 64 px）。
-@export var cells := Vector2i(2, 1):
+@export var cells := Vector2i(8, 4):
 	set(value):
 		cells = Vector2i(maxi(int(value.x), 1), maxi(int(value.y), 1))
 		_refresh()
@@ -47,7 +47,7 @@ func _notification(what: int) -> void:
 		snap_to_grid()
 
 
-## 编辑器里拖到哪都吸附到 64 px 网格，和组件、房间用同一套格子。
+## 编辑器里拖到哪都吸附到 16 px 网格，和组件、房间用同一套格子。
 func snap_to_grid() -> void:
 	var snapped := position.snapped(Vector2(CELL, CELL))
 	if not position.is_equal_approx(snapped):

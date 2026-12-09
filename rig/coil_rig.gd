@@ -26,6 +26,19 @@ const WALK_SPEED := 220.0
 const STICK_HOLD := 210.0
 ## 曲面支撑的合入速度阈值：慢于它算「贴在曲面上」（支撑），更快算瞬时碰撞。
 const SUPPORT_SPEED := 200.0
+## 站姿「上方」跟随支撑法线的速度（rad/s）：上弧/落地时身体平滑转正。
+const SUPPORT_ALIGN_RATE := 14.0
+## 空中回正速度（rad/s）。0 = 空中保持离开支撑时的姿态，不拉直身体。
+## 想保留「弹射后自动回正」的旧手感就把它调大（比如 2.5）。
+const AIR_REALIGN_RATE := 0.0
+## 曲面没输入时的轻度摩擦（px/s²）。重力沿切的加速度一般 > 它，
+## 所以斜坡照样加速下滑；只有接近水平的那段才会慢慢停住。
+const CURVED_FRICTION := 120.0
+## 地面上的水平速度上限（原 v1 限制，保持手感不变）。
+const GROUND_HORIZONTAL := 396.0
+## 空中 / 刚弹射时的水平速度上限：弹射冲量最大 ~1160，必须放得下，
+## 否则陡弧面上的横向冲量会被钳掉（坡越垂直、弹簧给力越小）。
+const AIR_HORIZONTAL := 1400.0
 
 class Body:
 	var pos := Vector2.ZERO
@@ -96,11 +109,38 @@ class Body:
 	func is_stuck() -> bool:
 		return stuck_to != null and is_instance_valid(stuck_to)
 
-	func is_head() -> bool:
-		return radius == HEAD_RADIUS
+	## 记录一次「支撑」接触，多个碰撞层都可以调用。
+	##
+	## 关键规则：**曲面支撑（会带姿态的，比如圆弧轨道）优先于平面支撑**。
+	## 碰撞层按 components → blocks → terrain 顺序跑，最后跑的平面地形以前会
+	## 无条件覆盖 support_tilts=false——于是「站在弧面上、同时碰到地板」时
+	## 姿态语义被清掉，站姿弹簧退回世界竖直方向（表现为弹簧永远沿地面法线
+	## 给力，弧面上也不跟着弧走）。所以平面支撑不能盖掉已经存在的曲面支撑。
+	func offer_support(normal: Vector2, tilts: bool) -> void:
+		if support and support_tilts and not tilts:
+			return
+		support = true
+		support_normal = normal
+		support_tilts = tilts
 
+
+## 体型参数：默认 = 原常量；player/player_view.gd 会在 setup() 时按场景导出的
+## 尺寸（头/脚半径、站立高度、蹲下高度）调用 configure() 覆盖它们。
+var head_radius := HEAD_RADIUS
+var foot_radius := FOOT_RADIUS
+## 站立时头脚中心距（由总高 − 两个半径得到）。
+var stand_span := STANDING_SPAN
+## 弹簧静止长度 = stand_span + 预压量（默认 11，保持原手感）。
+var rest_length := REST_LENGTH
+## 压缩到最短时的中心距。
+var min_length := MIN_LENGTH
+## 拉伸上限。
+var max_length := MAX_LENGTH
 var head := Body.new(1.0, HEAD_RADIUS)
 var foot := Body.new(FOOT_MASS, FOOT_RADIUS)
+## 身体「上方」的参考方向。支撑时 = 支撑法线，离地后默认保持（不拉直），
+## 由 AIR_REALIGN_RATE 控制要不要慢慢回正。
+var posture_up := Vector2.UP
 var charging := false
 var tucked := false
 var charge := 0.0
@@ -116,10 +156,50 @@ var last_release := {}
 ## foot.pos - head.pos captured before this step's integration, used to catch a
 ## fast reel that would tunnel straight through the other body.
 var _prev_span := Vector2.ZERO
+## 起跳后空中变「收缩杆」：从支撑面蓄力释放（起跳）后，一旦离地就停止弹簧伸缩，
+## 长度只允许**收缩**、不允许再拉长（像一根只能往里推的伸缩杆）；落地或再次
+## 蓄力时恢复成弹簧。这样空中不会一直晃，但还能按 C 收杆钻缝。
+const ROD_AFTER_LAUNCH := true
+## 起跳瞬间锁定的杆长范围，避免锁成一根特别长的杆。
+const ROD_MIN := 44.0
+const ROD_MAX := 120.0
+## 空中收杆速度（px/s，按 C 时杆长缩短的速度）。
+const ROD_CONTRACT_SPEED := 900.0
+## 起跳锁杆后自动收缩到的长度（px）。这是跳跃高度的标定值：
+## 76 → 满蓄力正常跳脚部升高 ≈128.8 px（16px 网格下的 8 格，刚好够跳 8 格）；
+## 每 +1 px 杆长 → 脚部升高 −0.4 px（实测线性）。
+var rod_settle_length := 76.0
+## 空中按 C 收杆时收到底的长度（px）。由 player/player_view.gd 配置。
+var rod_retract_length := 32.0
+## 蓄力释放的冲量基准（px/s）。跳跃高度接口通过它做额外倍率。
+var launch_impulse := 1160.0
+## 自动收杆速度（px/s）。
+const ROD_SETTLE_SPEED := 640.0
+var rod := false
+var rod_length := REST_LENGTH
+## 锁杆时机：0 = 等弹簧伸到最长、相对速度反向时锁（推荐：起跳冲量完整）。
+## >0 = 弹簧伸到该长度就锁（更早、跳得更矮，留作调试用）。
+var rod_lock_length := 0.0
+var _rod_pending := false
+
+
+## 按玩家场景导出的尺寸重新配置体型。head/foot 半径、站立中心距、静止长度、
+## 压缩长度都会跟着变；弹簧预压量 = rest_length - stand_span 保持不变。
+func configure(head_r: float, foot_r: float, stand: float, rest: float,
+		min_l: float, max_l: float) -> void:
+	head_radius = maxf(1.0, head_r)
+	foot_radius = maxf(1.0, foot_r)
+	head.radius = head_radius
+	foot.radius = foot_radius
+	stand_span = maxf(1.0, stand)
+	rest_length = maxf(stand_span, rest)
+	min_length = clampf(min_l, head.radius + foot.radius, rest_length)
+	max_length = maxf(rest_length, max_l)
+	rod_length = rest_length
 
 
 func place(at: Vector2, supported: bool) -> void:
-	head.place(at - Vector2(0, STANDING_SPAN))
+	head.place(at - Vector2(0, stand_span))
 	foot.place(at)
 	foot.grounded = supported
 	charging = false
@@ -127,8 +207,62 @@ func place(at: Vector2, supported: bool) -> void:
 	charge = 0.0
 	release_glow = 0.0
 	air_release = false
+	posture_up = Vector2.UP
 	facing = 1.0
 	last_release = {}
+	rod = false
+	rod_length = rest_length
+	_rod_pending = false
+
+
+## 曲面上的切向控制。规则：
+##  - **蓄力（按住 S）时钉住**：沿切向刹停，所以能在斜坡/弧面上蹲住蓄力；
+##  - 有方向输入时沿切线加/减速，但**同向且已经比走速快时不往回拉**
+##    （保留下滑/弹射的动量，不会把 400 px/s 硬压回 220）；
+##  - 什么都不按时**不按地面刹车处理**，只加一点摩擦，让重力沿切向自然加速
+##    —— 这就是「斜坡下滑不减速」。
+## 切线方向 = 支撑法线朝 facing 一侧旋转 90°（竖直弧上 D 向上爬、A 向下走）。
+func _curved_traction(foot: Body, normal: Vector2, steer: float, brace: bool, dt: float) -> void:
+	var tangent := normal.rotated(PI / 2.0 * facing)
+	var vt := foot.vel.dot(tangent)
+	var vn := foot.vel.dot(normal)
+	if brace:
+		vt = move_toward(vt, 0.0, 2600.0 * foot.brake * dt)
+	elif steer != 0.0:
+		var target := steer * WALK_SPEED * foot.speed_scale
+		var same_way := vt * steer > 0.0
+		if not (same_way and absf(vt) > absf(target)):
+			vt = move_toward(vt, target, 650.0 * foot.traction * dt)
+	else:
+		vt = move_toward(vt, 0.0, CURVED_FRICTION * foot.brake * dt)
+	foot.vel = tangent * vt + normal * vn
+
+
+## 更新身体「上方」：有支撑就贴合支撑法线（快速），没支撑就保持；
+## AIR_REALIGN_RATE > 0 时在空里缓慢回正。
+func update_posture(dt: float) -> void:
+	var target := Vector2.UP
+	var supported := false
+	if foot.support and foot.support_normal != Vector2.ZERO:
+		target = foot.support_normal
+		supported = true
+	elif head.support and head.support_normal != Vector2.ZERO:
+		target = head.support_normal
+		supported = true
+	if supported:
+		# 支撑法线本身是连续的，直接贴。
+		posture_up = target
+		return
+	if AIR_REALIGN_RATE > 0.0:
+		posture_up = rotate_vector_toward(posture_up, target, AIR_REALIGN_RATE * dt)
+
+
+## 把 from 朝 to 旋转，最多转 max_angle（rad）。
+static func rotate_vector_toward(from: Vector2, to: Vector2, max_angle: float) -> Vector2:
+	if from.length_squared() < 0.000001 or to.length_squared() < 0.000001:
+		return to.normalized() if to.length_squared() > 0.000001 else Vector2.UP
+	var step := clampf(from.angle_to(to), -max_angle, max_angle)
+	return from.rotated(step).normalized()
 
 
 func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, collide: Callable) -> void:
@@ -137,7 +271,8 @@ func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, 
 	head.stick_cool = maxf(head.stick_cool - dt, 0.0)
 	var span := foot.pos - head.pos
 	var axis := span.normalized() if span.length_squared() > 0.000001 else Vector2.DOWN
-	var compression := clampf((REST_LENGTH - span.length()) / (REST_LENGTH - MIN_LENGTH), 0.0, 1.0)
+	var compression := clampf((rest_length - span.length()) / maxf(rest_length - min_length, 1.0), 0.0, 1.0)
+	update_posture(dt)
 	_tick_sticky(dt, steer)
 	_prev_span = foot.pos - head.pos
 	var head_stuck := head.is_stuck()
@@ -152,7 +287,7 @@ func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, 
 	elif charging:
 		var amount := charge * (0.4 + 0.6 * compression)
 		if amount > 0.035:
-			var impulse := axis * (1160.0 * amount)
+			var impulse := axis * (launch_impulse * amount)
 			# A pinned end cannot recoil, so its half of the reaction is added to
 			# the free body: gluing the head to a ceiling turns a charge into a
 			# much harder downward slam, and gluing the foot to the floor turns
@@ -174,10 +309,44 @@ func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, 
 			# 近似水平、倒置时向下）；原速度不清空，切向动量保留。
 			air_release = not (foot.support or head.support)
 			release_glow = 0.20
+			# 起跳（从支撑面释放）后才考虑变刚体；空中释放保持弹簧手感。
+			_rod_pending = ROD_AFTER_LAUNCH and not air_release
 			effect.call("slam" if air_release else "launch", foot.pos, amount)
 		charge = 0.0
 	charging = hold
 	tucked = retract and not hold
+	# 收缩杆状态：离地后锁定长度（只许收缩）；落地 / 再次蓄力时恢复弹簧。
+	if rod and (hold or foot.grounded or head.grounded
+			or foot.support or head.support):
+		rod = false
+	# 等弹簧**伸展开来**再锁杆：起跳后两端先被弹簧弹开，等相对速度反向
+	#（伸到最长、弹簧开始往回拉）的那一刻才变成收缩杆。太早锁会把起跳冲量
+	# 吃掉（约束直接取消两端相对速度），太晚则又出现弹簧回弹。
+	var lock_now := false
+	if _rod_pending and not (foot.grounded or head.grounded
+			or foot.support or head.support) and not hold:
+		if rod_lock_length > 0.0:
+			# 固定长度锁杆：弹簧伸到 rod_lock_length 就锁（脚位更高、跳得更高）。
+			lock_now = span.length() >= rod_lock_length
+		else:
+			# 等伸展到最长、相对速度反向再锁（起跳最高，但脚位最低）。
+			lock_now = span.length() >= rest_length \
+				and (foot.vel - head.vel).dot(axis) <= 0.0
+	if lock_now:
+		rod = true
+		rod_length = clampf(span.length(), ROD_MIN, ROD_MAX)
+		_rod_pending = false
+	# 起跳没升空就落回地面：作废挂起的锁杆，避免下一次落下时误触发。
+	if _rod_pending and (foot.grounded or head.grounded
+			or foot.support or head.support) and release_glow <= 0.0:
+		_rod_pending = false
+	# 起跳锁杆后自动收到 ROD_SETTLE_LENGTH（这就是「收缩杆」）；
+	# 按 C 收得更短更快，松手也不会弹回去。
+	if rod:
+		var settle: float = rod_retract_length if tucked else rod_settle_length
+		var speed := ROD_CONTRACT_SPEED if tucked else ROD_SETTLE_SPEED
+		if rod_length > settle:
+			rod_length = maxf(settle, rod_length - speed * dt)
 	if retract and (head_stuck or foot_stuck) and not hold:
 		# Retracting always wins over the glue: it is the "reel in" verb.
 		if head_stuck:
@@ -187,54 +356,62 @@ func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, 
 		head_stuck = false
 		foot_stuck = false
 
-	var target := REST_LENGTH
+	var target := rest_length
 	var stiffness := REST_STIFFNESS
 	var damping := 2.6
 	if charging:
-		target = MIN_LENGTH
+		target = min_length
 		stiffness = 150.0
 		damping = 12.0
 	elif tucked:
-		target = MIN_LENGTH + 2.0
+		target = min_length + 2.0
 		stiffness = 185.0
 		damping = 10.0
 	var relative := foot.vel - head.vel
+	var force := Vector2.ZERO
+	# 收缩杆状态：轴向弹簧关闭（长度由下面的约束管），但姿态弹簧保留。
 	var axial := clampf(stiffness * (span.length() - target) + damping * relative.dot(axis), -40000.0, 40000.0)
-	# 站姿稳定弹簧：把头部沿「身体上方」拉回脚的正上方。普通情况下
-	# 「上方」= 世界竖直（lateral = RIGHT，原有手感与数值完全一致）；
-	# 曲面支撑（圆弧轨道）时「上方」= 支撑法线 —— 身体作为整体自然立向
-	# 弧面法线方向，随弧面从竖直过渡到倾斜、横置、倒置。这是一个真实的
-	# 力（等大反向作用在两头），不是坐标锁定；离开曲面后由世界竖直
-	# 弹簧接管（空中缓慢回正 = 原有行为）。
+	if rod:
+		axial = 0.0
+	# 站姿稳定弹簧：把头部沿「身体上方」拉回脚的正上方。
+	#  - 有曲面支撑时：直接用支撑法线（圆弧轨道上身体随弧面倾斜/横置/倒置）——
+	#    和原来的行为完全一致，平地数值不变；
+	#  - 完全离地时：用 posture_up 保持离开支撑时的姿态（默认不回正），
+	#    所以弹射后身体不会被世界竖直的站姿弹簧拉直。
 	var lateral := Vector2.RIGHT
 	if foot.support and foot.support_tilts:
 		lateral = foot.support_normal.rotated(PI / 2.0)
 	elif head.support and head.support_tilts:
 		lateral = head.support_normal.rotated(PI / 2.0)
-	var force := axis * axial + lateral * (span.dot(lateral) * 180.0 + relative.dot(lateral) * 9.0)
+	elif not foot.support and not head.support:
+		lateral = posture_up.rotated(PI / 2.0)
+	force = axis * axial + lateral * (span.dot(lateral) * 180.0 + relative.dot(lateral) * 9.0)
 	head.vel += (Vector2.DOWN * GRAVITY * head.gravity_scale + force / head.mass) * dt
 	foot.vel += (Vector2.DOWN * GRAVITY * foot.gravity_scale - force / foot.mass) * dt
 
 	if steer != 0.0:
 		facing = signf(steer)
+	var curved := (foot.support and foot.support_tilts
+		and foot.support_normal != Vector2.ZERO and absf(foot.support_normal.x) > 0.001)
 	if foot.grounded and not foot.is_stuck():
-		var traction := (650.0 * foot.traction) if steer != 0.0 else (2600.0 * foot.brake)
 		var normal := foot.support_normal if (foot.support and
 			foot.support_normal != Vector2.ZERO) else Vector2.UP
-		if absf(normal.x) > 0.001:
-			# 曲面支撑（倾斜/近垂直/倒置弧段）：A/D 沿表面切线走——
-			# 前向 = 支撑法线朝 facing 一侧旋转 90°，D 顺身体朝向前进
-			#（竖直弧段上 D 向上爬、A 向下走），平面法线竖直时走不到这里。
-			var forward := normal.rotated(PI / 2.0 * facing)
-			var along := forward * (steer * WALK_SPEED * foot.speed_scale) + foot.carried
-			foot.vel.x = move_toward(foot.vel.x, along.x, traction * dt)
-			foot.vel.y = move_toward(foot.vel.y, along.y, traction * dt)
+		if curved:
+			_curved_traction(foot, foot.support_normal, steer, charging, dt)
+		elif absf(normal.x) > 0.001:
+			# 倾斜但非曲面（暂不存在，保底走切线）
+			_curved_traction(foot, normal, steer, charging, dt)
 		else:
 			# 普通地面：维持原世界水平操控（数值与手感完全不变）。
+			var traction := (650.0 * foot.traction) if steer != 0.0 else (2600.0 * foot.brake)
 			var top_speed := steer * WALK_SPEED * foot.speed_scale + foot.carried.x
 			foot.vel.x = move_toward(foot.vel.x, top_speed, traction * dt)
 			if absf(foot.carried.y) > 0.5:
 				foot.vel.y = move_toward(foot.vel.y, foot.carried.y, traction * dt)
+	elif curved and not foot.is_stuck():
+		# 近垂直 / 倒置弧段（normal.y 不够「上」，不算 grounded）：同样按切线控制。
+		# 以前这里落到空中操控，只对 x 做 25%/s 阻尼——下滑会被减速。
+		_curved_traction(foot, foot.support_normal, steer, charging, dt)
 	else:
 		foot.vel.x = (foot.vel.x + steer * 440.0 * dt) * (1.0 - 0.25 * dt)
 	if not head.grounded and not head.is_stuck():
@@ -243,7 +420,12 @@ func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, 
 	for body: Body in [head, foot]:
 		if body.drag > 0.0:
 			body.vel /= 1.0 + body.drag * dt
-		body.vel = body.vel.clamp(Vector2(-396, -2200), Vector2(396, 2400))
+		# 水平速度钳制：地面保持原来的 ±396；空中 / 刚弹射（release_glow）放宽。
+		# 弹射冲量的水平分量可以到 ~1160，用 396 会把它削掉一半以上——这就是
+		# 「斜坡越垂直，弹簧给力越小」的原因（越陡 → 冲量越偏水平 → 削得越多）。
+		var max_h := AIR_HORIZONTAL if (not (foot.grounded or head.grounded)
+			or release_glow > 0.0) else GROUND_HORIZONTAL
+		body.vel = body.vel.clamp(Vector2(-max_h, -2200), Vector2(max_h, 2400))
 		body.grounded = false
 		body.contact_normal = Vector2.ZERO
 		body.support = false
@@ -260,6 +442,8 @@ func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, 
 		body.pos = next
 		collide.call(body, true)
 	for pass_index in 3:
+		if rod:
+			_hold_rod()
 		_separate_bodies()
 		_limit_length()
 		for body: Body in [head, foot]:
@@ -327,10 +511,36 @@ func release_all(reason: String) -> void:
 ## infinite mass (1/m = 0) and must not move at all — using plain masses here
 ## (as the prototype did) handed the whole correction to the pinned body and
 ## shoved it through the panel, which is what flipped the rig upside down.
+## 收缩杆约束：长度上限 = rod_length。
+##  - 超过上限（被拉开）：按质量把两端收回，并消掉往外的相对速度；
+##  - 短于上限（收缩了）：把 rod_length 更新成当前长度 —— **收缩后不会自动弹回**。
+## 切向相对速度保留，杆可以自然转动。
+func _hold_rod() -> void:
+	var span := foot.pos - head.pos
+	var distance := span.length()
+	var axis := span / distance if distance > 0.001 else Vector2.DOWN
+	var head_inv := 0.0 if head.is_stuck() else 1.0 / head.mass
+	var foot_inv := 0.0 if foot.is_stuck() else 1.0 / foot.mass
+	var total := head_inv + foot_inv
+	if total <= 0.0:
+		return
+	if distance > rod_length:
+		var correction := axis * (distance - rod_length)
+		head.pos += correction * (head_inv / total)
+		foot.pos -= correction * (foot_inv / total)
+		var outward := (foot.vel - head.vel).dot(axis)
+		if outward > 0.0:
+			head.vel += axis * outward * (head_inv / total)
+			foot.vel -= axis * outward * (foot_inv / total)
+	else:
+		# 收缩（被挤压或按 C 收杆）：记住新长度，不再弹回。
+		rod_length = distance
+
+
 func _limit_length() -> void:
 	var span := foot.pos - head.pos
 	var length := span.length()
-	var error := length - clampf(length, MIN_LENGTH, MAX_LENGTH)
+	var error := length - clampf(length, min_length, max_length)
 	if absf(error) <= 0.01:
 		return
 	var axis := span / length if length > 0.001 else Vector2.DOWN

@@ -1,69 +1,78 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene format=3 uid="uid://t8veaqbjrwkh"]
 
-[ext_resource type="Script" path="res://player/player_view.gd" id="1_view"]
-[ext_resource type="Script" path="res://player/coil_line.gd" id="2_coil"]
-[ext_resource type="Script" path="res://visual/art_slot.gd" id="3_art"]
+[ext_resource type="Script" uid="uid://cnr1ugrcciwfl" path="res://player/player_view.gd" id="1_view"]
+[ext_resource type="Script" uid="uid://cb1g78cih2cwq" path="res://player/coil_line.gd" id="2_coil"]
+[ext_resource type="Script" uid="uid://daqlhlj7n8p8s" path="res://visual/art_slot.gd" id="3_art"]
 
-[sub_resource type="CircleShape2D" id="1_head"]
+[sub_resource type="CircleShape2D" id="CircleShape2D_g1dw6"]
+resource_local_to_scene = true
 radius = 13.0
 
-[sub_resource type="CircleShape2D" id="2_foot"]
+[sub_resource type="CircleShape2D" id="CircleShape2D_yw30f"]
+resource_local_to_scene = true
 radius = 16.0
 
-[node name="Player" type="Node2D"]
+[node name="Player" type="Node2D" unique_id=557551809]
 script = ExtResource("1_view")
 
-[node name="Visual" type="Node2D" parent="."]
+[node name="Visual" type="Node2D" parent="." unique_id=1019608829]
 
-[node name="Outline" type="Line2D" parent="Visual"]
+[node name="Outline" type="Line2D" parent="Visual" unique_id=191271620]
+points = PackedVector2Array(0, -44, -10.5, -41.25, 10.5, -38.5, -10.5, -35.75, 10.5, -33, -10.5, -30.25, 10.5, -27.5, -10.5, -24.75, 10.5, -22, -10.5, -19.25, 10.5, -16.5, -10.5, -13.75, 0, -11)
 width = 7.0
 default_color = Color(0.031, 0.078, 0.114, 1)
 joint_mode = 2
 
-[node name="Coil" type="Line2D" parent="Visual"]
+[node name="Coil" type="Line2D" parent="Visual" unique_id=1756678393]
+points = PackedVector2Array(0, -44, -10.5, -41.25, 10.5, -38.5, -10.5, -35.75, 10.5, -33, -10.5, -30.25, 10.5, -27.5, -10.5, -24.75, 10.5, -22, -10.5, -19.25, 10.5, -16.5, -10.5, -13.75, 0, -11)
 width = 4.0
 default_color = Color(0.49, 0.95, 0.81, 1)
 joint_mode = 2
 script = ExtResource("2_coil")
 
-[node name="Head" type="Node2D" parent="Visual"]
+[node name="Head" type="Node2D" parent="Visual" unique_id=47830816]
+position = Vector2(0, -55)
+scale = Vector2(3.7422655, 0.8072474)
 
-[node name="Art" type="Node2D" parent="Visual/Head"]
+[node name="Art" type="Node2D" parent="Visual/Head" unique_id=1571630437]
+rotation = 3.1415927
 script = ExtResource("3_art")
 color = Color(0.851, 0.969, 0.929, 1)
 size = Vector2(26, 26)
 shape = 1
 centered = true
 
-[node name="Body" type="StaticBody2D" parent="Visual/Head"]
+[node name="Body" type="StaticBody2D" parent="Visual/Head" unique_id=222792594]
 
-[node name="HeadShape" type="CollisionShape2D" parent="Visual/Head/Body"]
-shape = SubResource("1_head")
+[node name="HeadShape" type="CollisionShape2D" parent="Visual/Head/Body" unique_id=1308106469]
+shape = SubResource("CircleShape2D_g1dw6")
 
-[node name="Foot" type="Node2D" parent="Visual"]
+[node name="Foot" type="Node2D" parent="Visual" unique_id=1309497169]
+scale = Vector2(2.8056085, 0.57716376)
 
-[node name="Art" type="Node2D" parent="Visual/Foot"]
+[node name="Art" type="Node2D" parent="Visual/Foot" unique_id=672797166]
+rotation = 3.1415927
 script = ExtResource("3_art")
 color = Color(0.678, 0.792, 0.78, 1)
 size = Vector2(32, 32)
 shape = 1
 centered = true
 
-[node name="Body" type="StaticBody2D" parent="Visual/Foot"]
+[node name="Body" type="StaticBody2D" parent="Visual/Foot" unique_id=973087560]
 
-[node name="FootShape" type="CollisionShape2D" parent="Visual/Foot/Body"]
-shape = SubResource("2_foot")
+[node name="FootShape" type="CollisionShape2D" parent="Visual/Foot/Body" unique_id=318991157]
+shape = SubResource("CircleShape2D_yw30f")
 
-[node name="Animation" type="AnimationPlayer" parent="."]
+[node name="Animation" type="AnimationPlayer" parent="." unique_id=1765721962]
 
-[node name="Audio" type="Node" parent="."]
+[node name="Audio" type="Node" parent="." unique_id=720589768]
 
-[node name="Launch" type="AudioStreamPlayer" parent="Audio"]
+[node name="Launch" type="AudioStreamPlayer" parent="Audio" unique_id=29289225]
 
-[node name="Slam" type="AudioStreamPlayer" parent="Audio"]
+[node name="Slam" type="AudioStreamPlayer" parent="Audio" unique_id=606407296]
 
-[node name="Land" type="AudioStreamPlayer" parent="Audio"]
+[node name="Land" type="AudioStreamPlayer" parent="Audio" unique_id=661624329]
 
-[node name="Break" type="AudioStreamPlayer" parent="Audio"]
+[node name="Break" type="AudioStreamPlayer" parent="Audio" unique_id=207388006]
 
-[node name="Complete" type="AudioStreamPlayer" parent="Audio"]
+[node name="Complete" type="AudioStreamPlayer" parent="Audio" unique_id=1980559082]

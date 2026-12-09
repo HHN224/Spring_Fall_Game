@@ -43,9 +43,7 @@ func resolve(body: Rig.Body, allow_impact: bool) -> void:
 			# the key is held instead of dying on the first contact.
 		if normal.y < -0.65:
 			body.grounded = true
-			body.support = true
-			body.support_normal = normal
-			body.support_tilts = false
+			body.offer_support(normal, false)
 			body.contact_normal = normal
 			body.carried += block.vel
 			body.surface = "block"

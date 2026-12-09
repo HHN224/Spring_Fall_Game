@@ -10,7 +10,7 @@ extends Window
 ## 左侧格子区：左键画、右键擦。工具栏：选画笔、清空、应用到场景。
 ## 「应用」把格子表写成真正的 Platform / Gate / 组件节点，并标记场景已修改。
 
-const CELL := 64.0
+const CELL := 16.0
 const PaintModel := preload("res://addons/grid_editor/paint_model.gd")
 
 var editor: EditorInterface = null

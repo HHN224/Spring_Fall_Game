@@ -13,7 +13,7 @@ extends RefCounted
 ##
 ## 组件以「左上角」为锚点写 position，所以 to_world 返回的就是格子左上角像素。
 
-const CELL := 64.0
+const CELL := 16.0
 
 
 ## 世界像素坐标落在哪个格子（floor，和 tile map 的点击一致）。

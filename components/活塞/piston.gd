@@ -17,7 +17,7 @@ extends "res://components/map_component.gd"
 		axis = value
 		_redraw()
 ## How far the rod travels, in grid cells.
-@export_range(1, 8, 1) var stroke := 3
+@export_range(1, 32, 1) var stroke := 12
 ## Seconds for a full out-and-back cycle (Cycle mode only).
 @export_range(0.4, 8.0, 0.1) var period := 2.4
 ## Cycle offset, 0..1. Two pistons 0.5 apart alternate.

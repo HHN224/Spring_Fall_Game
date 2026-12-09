@@ -12,7 +12,7 @@ extends EditorPlugin
 ## 托盘（component_palette.gd）列出所有画笔：地形（平台/闸门/回收站）+ 组件
 ## （自动扫描 components/ 目录）。每个按钮带造型缩略图 + 中文名，点击高亮。
 
-const CELL := 64.0
+const CELL := 16.0
 const HANDLE_SIZE := 7.0
 const HIT_RADIUS := 11.0
 

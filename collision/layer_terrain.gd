@@ -69,7 +69,6 @@ func resolve(body: Rig.Body, allow_impact: bool) -> void:
 			body.vel -= normal * incoming * (1.0 + bounce)
 		if normal.y < -0.65:
 			body.grounded = true
-			# 平面地形永远是普通支撑：法线竖直、不带姿态（support_tilts=false）。
-			body.support = true
-			body.support_normal = normal
-			body.support_tilts = false
+			# 平面地形是普通支撑：但它**不能**盖掉已经记录的曲面支撑
+			#（角色同时站在弧面 + 地板上时，姿态要跟着弧面走）。
+			body.offer_support(normal, false)

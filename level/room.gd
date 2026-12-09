@@ -8,11 +8,11 @@ extends Node2D
 ##
 ## 编辑器里会把房间框、相机框和存档点画出来，方便对位。
 
-const CELL := 64
+const CELL := 16
 const GridSpace := preload("res://visual/grid_space.gd")
 
 ## 房间边界（地图格，绝对坐标）。
-@export var room_cells := Rect2i(0, 0, 12, 7):
+@export var room_cells := Rect2i(0, 0, 48, 28):
 	set(value):
 		room_cells = value
 		queue_redraw()

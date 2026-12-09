@@ -8,7 +8,7 @@
 
 [node name="Room" type="Node2D" unique_id=1023703107]
 script = ExtResource("1_room")
-room_cells = Rect2i(0, 0, 20, 8)
+room_cells = Rect2i(0, 0, 80, 32)
 inherit_camera = false
 camera_mode = 0
 title = "圆弧轨道"
@@ -21,16 +21,16 @@ metadata/grid_brush = "spawn"
 
 [node name="Solid_0_7" parent="." unique_id=1402643195 instance=ExtResource("3_platform")]
 position = Vector2(0, 448)
-cells = Vector2i(20, 1)
+cells = Vector2i(80, 4)
 metadata/grid_brush = "solid"
 
 [node name="Solid_0_0" parent="." unique_id=1702976370 instance=ExtResource("3_platform")]
-cells = Vector2i(1, 7)
+cells = Vector2i(4, 28)
 metadata/grid_brush = "solid"
 
 [node name="Solid_19_0" parent="." unique_id=1143499982 instance=ExtResource("3_platform")]
 position = Vector2(1216, 0)
-cells = Vector2i(1, 7)
+cells = Vector2i(4, 28)
 metadata/grid_brush = "solid"
 
 [node name="Arc_2_6" parent="." unique_id=584643303 instance=ExtResource("5_arc")]
@@ -39,12 +39,12 @@ metadata/grid_brush = "圆弧轨道"
 
 [node name="Arc_5_3" parent="." unique_id=41676570 instance=ExtResource("5_arc")]
 position = Vector2(320, 192)
-cells = Vector2i(4, 4)
+cells = Vector2i(16, 16)
 metadata/grid_brush = "圆弧轨道"
 
 [node name="Solid_9_6" parent="." unique_id=1992500258 instance=ExtResource("3_platform")]
 position = Vector2(576, 384)
-cells = Vector2i(1, 1)
+cells = Vector2i(4, 4)
 metadata/grid_brush = "solid"
 
 [node name="Solid_10_5" parent="." unique_id=1390813274 instance=ExtResource("3_platform")]
@@ -60,11 +60,11 @@ metadata/grid_brush = "圆弧轨道"
 [node name="Arc_15_4" parent="." unique_id=1583172644 instance=ExtResource("5_arc")]
 position = Vector2(960, 256)
 orientation = 1
-cells = Vector2i(3, 3)
+cells = Vector2i(12, 12)
 metadata/grid_brush = "圆弧轨道"
 
 [node name="Dock_17_7" parent="." unique_id=1812256072 instance=ExtResource("4_dock")]
 position = Vector2(1088, 448)
-cells = Vector2i(2, 1)
+cells = Vector2i(8, 4)
 color = Color(0.49411765, 0.9490196, 0.80784315, 1)
 metadata/grid_brush = "dock"

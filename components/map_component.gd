@@ -40,7 +40,7 @@ extends Node2D
 ## which is why a component can simply draw itself
 ## instead of being painted by an external canvas.
 
-const CELL := 64
+const CELL := 16
 const Palette := preload("res://ui/palette.gd")
 const ArtSlot := preload("res://visual/art_slot.gd")
 const GridSpace := preload("res://visual/grid_space.gd")
@@ -56,7 +56,7 @@ const ICE := Palette.ICE
 const FILM := Palette.FILM
 
 ## Size in grid cells. (1, 1) is one 64 px map cell.
-@export var cells := Vector2i(2, 1):
+@export var cells := Vector2i(8, 4):
 	set(value):
 		cells = Vector2i(maxi(int(value.x), 1), maxi(int(value.y), 1))
 		_redraw()

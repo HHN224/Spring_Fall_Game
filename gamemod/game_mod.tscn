@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://cnj872iltt1cg"]
 
 [ext_resource type="Script" uid="uid://bagnsjoa6qphr" path="res://game/game.gd" id="1_game"]
-[ext_resource type="PackedScene" uid="uid://tk1m7law7nl5" path="res://level/rooms/room0001.tscn" id="2_7jinm"]
+[ext_resource type="PackedScene" path="res://level/rooms/room_01.tscn" id="2_7jinm"]
 [ext_resource type="Script" uid="uid://cdf25i2ldmye4" path="res://ui/coil_hud.gd" id="2_hud"]
 [ext_resource type="Script" uid="uid://c6u7ukrlkp2k2" path="res://level/shaft_backdrop.gd" id="3_backdrop"]
 [ext_resource type="Script" uid="uid://noknbqocj5k7" path="res://level/fx_art.gd" id="4_fx"]
@@ -13,7 +13,7 @@ camera_mode = 2
 
 [node name="Level" type="Node2D" parent="." unique_id=694981914]
 
-[node name="Room" parent="Level" unique_id=2142823352 instance=ExtResource("2_7jinm")]
+[node name="Room" parent="Level" unique_id=631443180 instance=ExtResource("2_7jinm")]
 
 [node name="Viewport" type="Control" parent="." unique_id=1057486784]
 clip_contents = true

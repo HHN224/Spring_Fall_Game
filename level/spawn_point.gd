@@ -6,9 +6,9 @@ extends Node2D
 ## 策划直接把这个节点拖到「地板那一格」，玩家就会在这一格正上方出生——
 ## 不用记格坐标，也不容易填进墙里。
 ##
-## 位置吸附到 64 px 网格；它标的是**地板格子**，脚底会落在这个格子的上沿。
+## 位置吸附到 16 px 网格；它标的是**地板格子**，脚底会落在这个格子的上沿。
 
-const CELL := 64
+const CELL := 16
 
 
 func is_spawn_point() -> bool:
@@ -21,7 +21,7 @@ func _enter_tree() -> void:
 
 
 ## 不再监听 NOTIFICATION_TRANSFORM_CHANGED：否则用户一旦拖动出生点，
-## 位置会立刻被吸附回 64px 网格，表现为「放下去就改不了」。拖动时的
+## 位置会立刻被吸附回 16px 网格，表现为「放下去就改不了」。拖动时的
 ## 贴格交给 Godot 编辑器自带的「使用网格吸附」开关即可。
 func snap_to_grid() -> void:
 	var snapped := position.snapped(Vector2(CELL, CELL))

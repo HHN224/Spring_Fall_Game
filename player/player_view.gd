@@ -1,3 +1,4 @@
+@tool
 extends Node2D
 
 ## 玩家 = 一个场景，不是一个脚本画出来的东西。
@@ -20,6 +21,80 @@ extends Node2D
 const Palette := preload("res://ui/palette.gd")
 const BodyArt := preload("res://player/body_art.gd")
 
+## 弹簧静止长度与站立中心距之间的固定预压量（保持原手感：66 - 55 = 11）。
+const REST_PRELOAD := 11.0
+
+## 跳跃高度 ↔ 杆长的标定（实测线性：竿长每 +1 px，脚部升高 −0.4 px）。
+const BASE_LAUNCH_IMPULSE := 1160.0
+const JUMP_PER_ROD := 0.4
+const JUMP_ANCHOR_HEIGHT := 128.8
+const JUMP_ANCHOR_ROD := 76.0
+const ROD_MIN_PX := 44.0
+const ROD_MAX_PX := 120.0
+var _syncing_rod := false
+## 运行时在 _ready 里记录场景里 Head/Foot 的摆位：之后 sync 会每帧覆盖节点位置，
+## 但「站立距离」必须始终按场景摆位算（重新 setup 时不会被当前物理姿态污染）。
+var _layout_head := Vector2.ZERO
+var _layout_foot := Vector2.ZERO
+var _layout_captured := false
+
+@export_group("跳跃与伸缩杆")
+## 满蓄力跳的**脚部升高**（px）。和 [member rod_settle_length] 双向联动：
+## 改这个数字，杆长会自动换算；改杆长，这个数字也会自动更新。
+@export_range(100.0, 175.0, 0.1) var jump_height := 128.8:
+	set(value):
+		jump_height = value
+		if _syncing_rod:
+			return
+		_syncing_rod = true
+		rod_settle_length = clampf(JUMP_ANCHOR_ROD
+			- (jump_height - JUMP_ANCHOR_HEIGHT) / JUMP_PER_ROD, ROD_MIN_PX, ROD_MAX_PX)
+		_syncing_rod = false
+## 起跳后自动收缩到的**杆长**（px）。默认 76 = 128.8 px 跳跃高度。
+@export_range(44.0, 120.0, 0.5) var rod_settle_length := 76.0:
+	set(value):
+		rod_settle_length = value
+		if _syncing_rod:
+			return
+		_syncing_rod = true
+		jump_height = JUMP_ANCHOR_HEIGHT + (JUMP_ANCHOR_ROD - rod_settle_length) * JUMP_PER_ROD
+		_syncing_rod = false
+## 空中按 C 收杆时收到底的杆长（px）。
+@export_range(30.0, 120.0, 1.0) var rod_retract_length := 32.0
+## 额外力度倍率：1.0 = 标定手感；想要超出杆长范围的更高跳时加大
+## （注意：蓄力释放的冲量同时用于砸地，会一起变强）。
+@export_range(0.5, 2.0, 0.05) var jump_power := 1.0
+
+
+@export_group("角色尺寸")
+## 头部半径：宽 = 高 = 2 × 半径（默认 13 → 26 px）。
+@export var head_radius := 13.0:
+	set(value):
+		head_radius = maxf(1.0, value)
+		_apply_layout()
+## 脚部半径：宽 = 高 = 2 × 半径（默认 16 → 32 px）。
+@export var foot_radius := 16.0:
+	set(value):
+		foot_radius = maxf(1.0, value)
+		_apply_layout()
+## 站立总高（头脚外沿），默认 84 = 13 + 16 + 55（中心距）。
+## **实际生效的是场景里 Head 与 Foot 两个节点的距离**：直接拖 Head 就能改；
+## 这个值只用于兜底和 [member snap_layout]。
+@export var stand_height := 84.0:
+	set(value):
+		stand_height = maxf(8.0, value)
+## 勾一下：把 Head/Foot 按 stand_height 重置成站立姿势（执行完自动弹回）。
+@export var snap_layout := false:
+	set(value):
+		snap_layout = false
+		if value:
+			_reset_to_exported_height()
+## 蓄满收缩时的总高：默认 59（测试场 HUD 里写的也是这个数）。
+@export var crouch_height := 59.0:
+	set(value):
+		crouch_height = maxf(8.0, value)
+		_apply_layout()
+
 var game: Node2D = null
 var rig = null
 
@@ -39,6 +114,13 @@ var audio_root: Node = null
 
 func _ready() -> void:
 	_bind_nodes()
+	if Engine.is_editor_hint():
+		_apply_layout()
+	elif head != null and foot != null:
+		# 运行时：趁物理还没覆盖节点位置，先把场景摆位记下来。
+		_layout_head = head.position
+		_layout_foot = foot.position
+		_layout_captured = true
 
 
 ## 按名字递归找节点：改层级不会坏，只有改名字才会。
@@ -75,9 +157,8 @@ func _report_missing() -> void:
 func setup(game_ref: Node2D) -> void:
 	game = game_ref
 	rig = game_ref.rig
-	# 碰撞形状是尺寸的唯一来源：策划改半径，求解器就按新半径算。
-	read_radius(head_shape, rig.head)
-	read_radius(foot_shape, rig.foot)
+	# 尺寸的唯一来源 = 本场景导出的四个数值（头/脚半径、站立高、蹲下高）。
+	_apply_rig()
 	# 本体手绘：把画家注册到两个美术槽（和组件的 draw_on 是同一套机制）。
 	if rig != null:
 		head_painter = BodyArt.new()
@@ -87,11 +168,133 @@ func setup(game_ref: Node2D) -> void:
 	sync()
 
 
-## 把形状里的圆半径读进物理体；找不到形状就用 rig 的默认值。
-func read_radius(shape_node: CollisionShape2D, body) -> void:
-	if shape_node == null or not shape_node.shape is CircleShape2D:
+## 把场景导出的尺寸推给物理体；同时把碰撞形状同步成同样的半径，
+## 这样编辑器里看到的头/脚大小 = 实际碰撞大小。
+func _apply_rig() -> void:
+	if rig == null:
 		return
-	body.radius = (shape_node.shape as CircleShape2D).radius
+	var dims := layout_dimensions()
+	rig.configure(head_radius, foot_radius, float(dims["stand_span"]),
+		float(dims["rest_length"]), float(dims["min_length"]), rig.max_length)
+	# 跳跃 / 伸缩杆接口：杆长、收杆长度、额外力度。
+	rig.rod_settle_length = clampf(rod_settle_length, rig.min_length, ROD_MAX_PX)
+	rig.rod_retract_length = clampf(rod_retract_length, rig.min_length, rig.rod_settle_length)
+	rig.launch_impulse = BASE_LAUNCH_IMPULSE * maxf(0.2, jump_power)
+	_apply_shapes()
+
+
+## 碰撞形状跟随导出的半径（形状资源复制一份，避免和其它玩家实例共享）。
+func _apply_shapes() -> void:
+	for entry in [[head_shape, head_radius], [foot_shape, foot_radius]]:
+		var shape_node: CollisionShape2D = entry[0]
+		var radius: float = entry[1]
+		if shape_node == null or not shape_node.shape is CircleShape2D:
+			continue
+		var circle := shape_node.shape as CircleShape2D
+		if not circle.resource_local_to_scene:
+			circle = circle.duplicate()
+			circle.resource_local_to_scene = true
+			shape_node.shape = circle
+		circle.radius = radius
+
+
+## 编辑器预览：同步尺寸、线圈、美术朝向。**不改 Head/Foot 的位置**——
+## 那两个节点的距离就是实际生效的站立中心距，拖动即可调整。
+func _apply_layout() -> void:
+	if not Engine.is_editor_hint():
+		return
+	if head == null or foot == null:
+		_bind_nodes()
+	if not is_instance_valid(head) or not is_instance_valid(foot):
+		return
+	_apply_shapes()
+	var layout := standing_layout()
+	for entry in [[head_art, head_radius], [foot_art, foot_radius]]:
+		var art = entry[0]
+		if art != null:
+			art.size = Vector2.ONE * float(entry[1]) * 2.0
+			var axis: Vector2 = layout["foot"] - layout["head"]
+			if axis.length_squared() > 0.001:
+				art.rotation = axis.angle() + PI * 0.5
+	_sync_coil_points(layout["head"], layout["foot"])
+
+
+## 编辑器预览里画弹簧：直接写 Line2D 的 points（不调用脚本方法，
+## 避免编辑器脚本重载时撞上占位实例）。运行时仍走 coil.set_between()。
+func _sync_coil_points(a: Vector2, b: Vector2) -> void:
+	var line := coil as Line2D
+	if line == null:
+		return
+	var count: int = int(line.get("coils")) if line.get("coils") != null else 12
+	var amplitude: float = float(line.get("amplitude")) if line.get("amplitude") != null else 10.5
+	var inset: float = float(line.get("inset")) if line.get("inset") != null else 11.0
+	var span := b - a
+	var axis := span.normalized() if span.length_squared() > 0.0001 else Vector2.DOWN
+	var ortho := axis.orthogonal()
+	var start := a + axis * inset
+	var end := b - axis * inset
+	var packed := PackedVector2Array([start])
+	for i in range(1, count):
+		var across := amplitude if i % 2 == 0 else -amplitude
+		packed.append(start.lerp(end, float(i) / float(count)) + ortho * across)
+	packed.append(end)
+	line.points = packed
+	var outline := line.get_parent().get_node_or_null("Outline") as Line2D
+	if outline != null:
+		outline.points = packed
+
+
+## 按导出的 stand_height 重置 Head/Foot 的位置（编辑器的「归位」按钮）。
+func _reset_to_exported_height() -> void:
+	if head == null or foot == null:
+		_bind_nodes()
+	if head == null or foot == null:
+		return
+	var span: float = maxf(4.0, stand_height - head_radius - foot_radius)
+	head.position = Vector2(0.0, -span)
+	foot.position = Vector2.ZERO
+	_layout_head = head.position
+	_layout_foot = foot.position
+	_layout_captured = true
+	_apply_layout()
+
+
+## 编辑器里每帧刷新预览（拖动 Head/Foot 时线圈和美术跟着变）。
+func _process(_delta: float) -> void:
+	if Engine.is_editor_hint() and is_inside_tree():
+		_apply_layout()
+
+
+## 站立时头/脚中心的本地位置。
+## 有 Head/Foot 节点时**以节点位置为准**（拖 Head 就能改站立距离）；
+## 没绑定节点时用 stand_height − 两个半径兜底。
+func standing_layout() -> Dictionary:
+	if _layout_captured and not Engine.is_editor_hint():
+		return {"head": _layout_head, "foot": _layout_foot}
+	if head != null and foot != null:
+		return {"head": head.position, "foot": foot.position}
+	var span: float = maxf(4.0, stand_height - head_radius - foot_radius)
+	return {"head": Vector2(0.0, -span), "foot": Vector2.ZERO}
+
+
+## 实际生效的站立中心距（= 场景里 Head 与 Foot 的距离）。
+func layout_span() -> float:
+	return maxf(4.0, Vector2(standing_layout()["head"]).distance_to(Vector2(standing_layout()["foot"])))
+
+
+## 由场景布局推出的物理长度：站立中心距 / 弹簧静止长度 / 压缩长度。
+func layout_dimensions() -> Dictionary:
+	var span := layout_span()
+	var crouch: float = maxf(head_radius + foot_radius, crouch_height - head_radius - foot_radius)
+	return {"stand_span": span, "rest_length": span + REST_PRELOAD, "min_length": crouch}
+
+
+## 由「头半径 / 脚半径 / 站立总高 / 蹲下总高」推出物理用的长度。
+static func derived_dimensions(head_r: float, foot_r: float, stand_h: float,
+		crouch_h: float) -> Dictionary:
+	var span: float = maxf(4.0, stand_h - head_r - foot_r)
+	var crouch: float = maxf(head_r + foot_r, crouch_h - head_r - foot_r)
+	return {"stand_span": span, "rest_length": span + REST_PRELOAD, "min_length": crouch}
 
 
 ## 每帧由舞台调用：把物理数据刷到节点上。

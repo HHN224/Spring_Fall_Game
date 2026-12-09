@@ -14,7 +14,7 @@ extends RefCounted
 ## 地形画笔（实心/棚架/井壁/闸门/回收站）不是 components 目录下的组件，
 ## 走 level/ 下的 scene，这里手工登记，和组件画笔放进同一张表。
 
-const CELL := 64
+const CELL := 16
 const GridSnapper := preload("res://addons/grid_editor/grid_snapper.gd")
 
 ## 组件目录。扫描它下面每个含 .tscn 的子目录。

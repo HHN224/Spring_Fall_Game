@@ -63,7 +63,8 @@ func _draw_header() -> void:
 	_text(Vector2(278, 63), "下坠协议", 25, WHITE)
 	_text(Vector2(445, 61), "GAME JAM 原型", 15, MUTED)
 	_text(Vector2(864, 45), "当前深度", 15, MUTED)
-	var depth := maxf((game.rig.foot.pos.y - game.checkpoints[0].y) / game.CELL, 0.0)
+	# 深度按**编辑网格**（16 px）显示，和作图/房间格子一致。
+	var depth := maxf((game.rig.foot.pos.y - game.checkpoints[0].y) / 16.0, 0.0)
 	_text(Vector2(966, 65), "%04.1f 格" % depth, 24, WHITE)
 	draw_line(Vector2(28, 87), Vector2(1112, 87), LINE, 1.0)
 
@@ -139,7 +140,14 @@ func _draw_controls() -> void:
 	_control_row(586, "C", "按住回收 · 弹起后提脚")
 	_text(Vector2(860, 613), "上v %.0f / 下v %.0f / 距 %.1f px" % [game.rig.head.vel.y,
 		game.rig.foot.vel.y, game.rig.head.pos.distance_to(game.rig.foot.pos)], 12, MINT)
-	_text(Vector2(860, 634), "1 格 = 64 px · 直立约 84 / 蹲下 59 px", 13, MUTED)
+	# 角色尺寸直接读玩家场景的导出值，改尺寸后 HUD 也跟着变。
+	var stand := 84.0
+	var crouch := 59.0
+	var player = game._stage.player if game.get("_stage") != null else null
+	if player != null and player.get("stand_height") != null:
+		stand = float(player.stand_height)
+		crouch = float(player.crouch_height)
+	_text(Vector2(860, 634), "1 格 = 16 px · 直立约 %.0f / 蹲下 %.0f px" % [stand, crouch], 13, MUTED)
 
 
 func _draw_footer() -> void:

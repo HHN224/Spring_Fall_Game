@@ -7,56 +7,56 @@
 [ext_resource type="PackedScene" path="res://level/spawn_point.tscn" id="7_spawn"]
 
 [node name="Room" unique_id=2052922851 instance=ExtResource("1_u4kf6")]
-checkpoint_cell = Vector2i(6, 5)
+checkpoint_cell = Vector2i(24, 20)
 title = "房间"
 
 [node name="Solid_0_0" parent="." index="0" unique_id=1525913400 instance=ExtResource("2_4u2hd")]
-cells = Vector2i(12, 1)
+cells = Vector2i(48, 4)
 metadata/grid_brush = "solid"
 
 [node name="Solid_0_1" parent="." index="1" unique_id=1372811942 instance=ExtResource("2_4u2hd")]
 position = Vector2(0, 64)
-cells = Vector2i(1, 6)
+cells = Vector2i(4, 24)
 metadata/grid_brush = "solid"
 
 [node name="Solid_5_6" parent="." index="2" unique_id=2144352145 instance=ExtResource("2_4u2hd")]
 position = Vector2(320, 384)
-cells = Vector2i(3, 1)
+cells = Vector2i(12, 4)
 metadata/grid_brush = "solid"
 
 [node name="Solid_11_6" parent="." index="3" unique_id=1018212532 instance=ExtResource("2_4u2hd")]
 position = Vector2(704, 384)
-cells = Vector2i(1, 1)
+cells = Vector2i(4, 4)
 metadata/grid_brush = "solid"
 
 [node name="Solid_11_5" parent="." index="4" unique_id=165078343 instance=ExtResource("2_4u2hd")]
 position = Vector2(704, 320)
-cells = Vector2i(1, 1)
+cells = Vector2i(4, 4)
 metadata/grid_brush = "solid"
 
 [node name="Solid_11_4" parent="." index="5" unique_id=404932911 instance=ExtResource("2_4u2hd")]
 position = Vector2(704, 256)
-cells = Vector2i(1, 1)
+cells = Vector2i(4, 4)
 metadata/grid_brush = "solid"
 
 [node name="Solid_11_3" parent="." index="6" unique_id=315974370 instance=ExtResource("2_4u2hd")]
 position = Vector2(704, 192)
-cells = Vector2i(1, 1)
+cells = Vector2i(4, 4)
 metadata/grid_brush = "solid"
 
 [node name="Solid_11_2" parent="." index="7" unique_id=559281040 instance=ExtResource("2_4u2hd")]
 position = Vector2(704, 128)
-cells = Vector2i(1, 1)
+cells = Vector2i(4, 4)
 metadata/grid_brush = "solid"
 
 [node name="Solid_11_1" parent="." index="8" unique_id=867291217 instance=ExtResource("2_4u2hd")]
 position = Vector2(704, 64)
-cells = Vector2i(1, 1)
+cells = Vector2i(4, 4)
 metadata/grid_brush = "solid"
 
 [node name="Trampoline_1_6" parent="." index="9" unique_id=1158933640 instance=ExtResource("4_2hwij")]
 position = Vector2(64, 384)
-cells = Vector2i(4, 1)
+cells = Vector2i(16, 4)
 metadata/grid_brush = "trampoline"
 
 [node name="Breakable Platform_8_6" parent="." index="10" unique_id=158730414 instance=ExtResource("6_fivuq")]

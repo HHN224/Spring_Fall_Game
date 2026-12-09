@@ -13,7 +13,7 @@ extends RefCounted
 ## 因为格子表和节点能互相还原（rasterize / rebuild），关掉编辑器再打开接着画也没问题。
 ## rebuild 是幂等的：同样的格子集合永远得到同样的节点布局。
 
-const CELL := 64
+const CELL := 16
 
 ## 画笔表。
 ## `kind` 对应 platform.gd 的 Kind 枚举，-1 表示这条画笔不是平台。
@@ -49,7 +49,7 @@ const META := "grid_brush"
 ## 坑：`PackedScene.pack()` 会把「值等于脚本初值」的属性当成默认值**省略**，
 ## 所以合并出的 2×1 节点在保存后没有 `cells` 行，重新加载时退回场景自己的值
 ## （冰面 4×1、传送带 3×1…）→ 覆盖的格子变多。合并时避开这个尺寸即可。
-const SCRIPT_DEFAULT_CELLS := Vector2i(2, 1)
+const SCRIPT_DEFAULT_CELLS := Vector2i(8, 4)
 
 
 ## 把任意画笔 id 解析成 BRUSHES 里的规范键。
@@ -239,15 +239,17 @@ static func rebuild(container: Node, cells: Dictionary) -> int:
 	return created
 
 
-## 合并结果如果正好等于脚本初值（2×1），拆成两格。
-## 这样保存时 `cells` 一定会作为覆盖写出来，重新加载不会变大。
+## 合并结果如果正好等于脚本初值（现在是 8×4），对半拆开。
+## 这样保存时 `cells` 一定会作为覆盖写出来，重新加载不会退回场景默认尺寸。
 static func _split_script_default(run: Rect2i, scene_default: Vector2i) -> Array[Rect2i]:
 	var out: Array[Rect2i] = []
 	if run.size != SCRIPT_DEFAULT_CELLS or scene_default == SCRIPT_DEFAULT_CELLS:
 		out.append(run)
 		return out
-	for x in run.size.x:
-		out.append(Rect2i(run.position + Vector2i(x, 0), Vector2i.ONE))
+	# 2×1 → 1×1 + 1×1（和旧行为一致）；8×4 → 4×4 + 4×4。
+	var half := maxi(run.size.x / 2, 1)
+	out.append(Rect2i(run.position, Vector2i(half, run.size.y)))
+	out.append(Rect2i(run.position + Vector2i(half, 0), Vector2i(run.size.x - half, run.size.y)))
 	return out
 
 

@@ -10,7 +10,11 @@ extends SceneTree
 ## non-zero on the first broken expectation.
 
 const DT := 1.0 / 240.0
+## 测试里的 CELL 表示「像素单位」（旧 64px 格），GRID 是新网格（16px），
+## UNIT = 1 个旧格等于几个新格。
 const CELL := 64
+const GRID := 16
+const UNIT := 4
 const MapComponent := preload("res://components/map_component.gd")
 const GridResize := preload("res://addons/grid_editor/grid_resize.gd")
 const GridSpace := preload("res://visual/grid_space.gd")
@@ -19,6 +23,8 @@ const PaintWindow := preload("res://addons/grid_editor/paint_window.gd")
 const RoomScript := preload("res://level/room.gd")
 const LevelScript := preload("res://level/level.gd")
 const ArcTrack := preload("res://components/圆弧轨道/arc_track.gd")
+const RigScript := preload("res://rig/coil_rig.gd")
+const PlayerView := preload("res://player/player_view.gd")
 const GridCatalog := preload("res://addons/grid_editor/grid_catalog.gd")
 
 var lab: Node
@@ -64,6 +70,12 @@ func _run_all() -> void:
 	_damping()
 	_piston()
 	_arc_geometry()
+	_arc_support_priority()
+	_arc_posture_memory()
+	_rod_after_launch()
+	_jump_height()
+	_jump_tuning()
+	_player_size()
 	_arc_track()
 	_arc_posture()
 	_arc_editor()
@@ -157,12 +169,15 @@ func _arc_geometry() -> void:
 	var u2 := Vector2.DOWN
 	var diag := Vector2(1, 1).normalized()
 	# --- 凹面（弯壁）
-	var hit := ArcTrack.contact(Vector2(0, r_arc - r - 1.0), r, c, u1, u2, r_arc, true)
+	# 圆心到弧心距离 = r_arc - r + 1 → 圆比弧面多探进去 1px（接触）。
+	# 之前写成 - 1（还差 1px 才碰到），contact() 正确返回空字典，测试却直接取
+	# hit.normal，于是整段几何测试被脚本错误吞掉。
+	var hit := ArcTrack.contact(Vector2(0, r_arc - r + 1.0), r, c, u1, u2, r_arc, true)
 	_check("pipe floor contact points up", hit.normal.distance_to(Vector2.UP) < 0.05,
 		str(hit.normal))
 	_check("pipe floor shallow penetration", float(hit.penetration) < 2.0,
 		str(hit.penetration))
-	hit = ArcTrack.contact(Vector2(0, r_arc - r + 5.0), r, c, u1, u2, r_arc, true)
+	hit = ArcTrack.contact(Vector2(0, r_arc - r + 6.0), r, c, u1, u2, r_arc, true)
 	_check("pipe floor resolves the intrusion", absf(float(hit.penetration) - 6.0) < 0.5,
 		str(hit.penetration))
 	hit = ArcTrack.contact(Vector2(r_arc + r - 1.0, 64.0), r, c, u1, u2, r_arc, true)
@@ -312,8 +327,21 @@ func _arc_posture() -> void:
 	var along: float = vhead.normalized().dot(axis_c)
 	_check("release fires along the body axis", along > 0.9 and vhead.length() > 600.0,
 		"|v|=%.0f along=%.2f" % [vhead.length(), along])
-	_check("release keeps some tangential motion", vhead.length() < pre_speed + 1400.0
-		and absf(vhead.x) < 396.1, "vx=%.0f" % vhead.x)
+	_check("release keeps some tangential motion", vhead.length() < pre_speed + 1400.0,
+		"|v|=%.0f" % vhead.length())
+	# 曾经的水平速度钳制 ±396 会把斜向弹射削掉一半：坡越垂直、冲量越偏水平、
+	# 被削得越多（表现 = 弹簧给力变小）。空中/刚弹射时放宽后应接近满冲量。
+	_check("launch is not eaten by the horizontal clamp",
+		vhead.length() > 900.0 and absf(vhead.x) <= 1400.0,
+		"|v|=%.0f vx=%.0f" % [vhead.length(), vhead.x])
+
+	# 弹簧给力之后不再把身体拉直：空中保持离开弧面时的斜姿态。
+	for i in 30:
+		_step(1)
+	var air_axis: Vector2 = (lab.rig.head.pos - lab.rig.foot.pos).normalized()
+	_check("posture is kept after the spring fires",
+		absf(air_axis.dot(Vector2(1, 1).normalized())) > 0.85,
+		"axis=%s" % str(air_axis.snapped(Vector2(0.1, 0.1))))
 
 	# --- 近垂直弧段：释放近似水平
 	var wall_pos: Vector2 = c + Vector2(r - lab.rig.foot.radius, -40.0)
@@ -328,10 +356,10 @@ func _arc_posture() -> void:
 	_step(120, 0.0, true)
 	_step(1)
 	var vwall: Vector2 = lab.rig.head.vel
-	# 水平弹射会撞上既有的 ±396 水平速度钳制（v1 限制，见 COMPONENTS.md）：
-	# 判定标准 = 水平主导且达到钳制速度。
+	# 空中/刚弹射放宽了水平钳制（地面仍是 ±396），所以近水平释放应该
+	# 以水平速度为主，而且速度量级接近完整冲量。
 	_check("near-vertical arc releases near-horizontally",
-		absf(vwall.x) > absf(vwall.y) * 1.2 and vwall.length() > 400.0,
+		absf(vwall.x) > absf(vwall.y) * 1.2 and vwall.length() > 900.0,
 		"v=%s" % str(vwall.snapped(Vector2(1, 1))))
 
 	# --- 瞬时碰撞：快速撞击不给支撑语义
@@ -363,19 +391,23 @@ func _arc_editor() -> void:
 	for x in 2:
 		var arc: Node2D = load("res://components/圆弧轨道/arc_track.tscn").instantiate()
 		arc.position = Vector2(x * 2 * CELL, 0)
-		arc.cells = Vector2i(2, 2)
+		arc.cells = Vector2i(2, 2) * UNIT
 		arc.set_meta(PaintModel.META, "圆弧轨道")
 		room.add_child(arc)
 	var cells := PaintModel.rasterize(room)
-	_check("rasterize reads placed arc pieces", PaintModel.cell_count(cells) == 8,
-		str(PaintModel.cell_count(cells)))
+	var painted := PaintModel.cell_count(cells)
+	_check("rasterize reads placed arc pieces", painted == 8 * UNIT * UNIT, str(painted))
 	var created := PaintModel.rebuild(room, cells)
 	var arcs := 0
 	for child in room.get_children():
 		if String(child.get_meta(PaintModel.META)) == "圆弧轨道":
 			arcs += 1
-	_check("adjacent arc pieces never merge", created == 2 and arcs == 2,
+	# 弧面是薄条型：横向一行一条 run，竖向不合并（竖向合并会改变弧的几何）。
+	_check("arc pieces are rebuilt row by row", created == 8 * UNIT / 4 and arcs == created,
 		"created=%d arcs=%d" % [created, arcs])
+	_check("rebuild keeps the painted arc cells",
+		PaintModel.cell_count(PaintModel.rasterize(room)) == painted,
+		str(PaintModel.cell_count(PaintModel.rasterize(room))))
 	room.free()
 
 
@@ -792,20 +824,20 @@ func _grid_paint() -> void:
 	var room := Node2D.new()
 	root.add_child(room)
 	var solid: Node2D = load("res://level/platform.tscn").instantiate()
-	solid.cells = Vector2i(3, 1)
+	solid.cells = Vector2i(3, 1) * UNIT
 	solid.set_meta(PaintModel.META, "solid")
 	room.add_child(solid)
 	var gate: Node2D = load("res://level/gate.tscn").instantiate()
-	gate.cells = Vector2i(2, 1)
+	gate.cells = Vector2i(2, 1) * UNIT
 	gate.position = Vector2(5 * CELL, 0)
 	gate.set_meta(PaintModel.META, "gate")
 	room.add_child(gate)
 
 	var cells := PaintModel.rasterize(room)
 	_check("rasterize reads both brushes",
-		PaintModel.cell_count(cells) == 5
+		PaintModel.cell_count(cells) == 5 * UNIT * UNIT
 			and (cells.get("solid", {}) as Dictionary).has(Vector2i(0, 0))
-			and (cells.get("gate", {}) as Dictionary).has(Vector2i(6, 0)),
+			and (cells.get("gate", {}) as Dictionary).has(Vector2i(5 * UNIT, 0)),
 		str(PaintModel.cell_count(cells)))
 	PaintModel.rebuild(room, cells)
 	# 合并后节点数会变（2×1 还会被拆开避开 pack 省略），关键是格子覆盖不能变。
@@ -813,7 +845,7 @@ func _grid_paint() -> void:
 	for child in room.get_children():
 		if child.has_meta(PaintModel.META):
 			covered += int(child.cells.x * child.cells.y)
-	_check("rebuild preserves the painted cells", covered == 5, str(covered))
+	_check("rebuild preserves the painted cells", covered == 5 * UNIT * UNIT, str(covered))
 	room.queue_free()
 
 
@@ -845,7 +877,7 @@ func _paint_window() -> void:
 	_check("a painted run merges into one node", solid.size() == 1, str(solid.size()))
 	if solid.size() == 1:
 		_check("the merged node spans the painted cells",
-			solid[0].cells == Vector2i(3, 1) and solid[0].position == Vector2(0, 320),
+			solid[0].cells == Vector2i(3, 1) and solid[0].position == Vector2(0, 5 * GRID),
 			"%s @ %s" % [solid[0].cells, solid[0].position])
 
 	# 擦掉中间一格，应该拆成左右两块。
@@ -897,7 +929,7 @@ func _room_template() -> void:
 func _room_camera() -> void:
 	print("\n[+] room camera")
 	var room: Node2D = load("res://level/room.tscn").instantiate()
-	room.room_cells = Rect2i(0, 0, 12, 7)
+	room.room_cells = Rect2i(0, 0, 12 * UNIT, 7 * UNIT)
 	room.camera_size_override = Vector2i(400, 300)
 	_check("camera keeps its override size",
 		room.camera_rect().size == Vector2(400, 300), str(room.camera_rect().size))
@@ -945,7 +977,7 @@ func _spawn_marker() -> void:
 		room.spawn_point(16.0) == Vector2(192, 368), str(room.spawn_point(16.0)))
 	# 没有标记时用 checkpoint_cell 兜底
 	room.remove_child(marker)
-	room.checkpoint_cell = Vector2i(2, 6)
+	room.checkpoint_cell = Vector2i(2, 6) * UNIT
 	_check("checkpoint_cell still works as a fallback",
 		room.spawn_point(16.0) == Vector2(128, 368), str(room.spawn_point(16.0)))
 	marker.free()
@@ -955,7 +987,7 @@ func _spawn_marker() -> void:
 	var snapper: Node2D = load("res://level/spawn_point.tscn").instantiate()
 	snapper.position = Vector2(100, 130)
 	snapper.snap_to_grid()
-	_check("the spawn marker snaps to the grid", snapper.position == Vector2(128, 128),
+	_check("the spawn marker snaps to the grid", snapper.position == Vector2(96, 128),
 		str(snapper.position))
 	snapper.free()
 
@@ -964,24 +996,24 @@ func _spawn_marker() -> void:
 func _room_fit() -> void:
 	print("\n[+] room fit")
 	var room: Node2D = load("res://level/room.tscn").instantiate()
-	room.room_cells = Rect2i(0, 0, 12, 7)
+	room.room_cells = Rect2i(0, 0, 12 * UNIT, 7 * UNIT)
 	var outside: Node2D = load("res://level/platform.tscn").instantiate()
-	outside.position = Vector2(0, -64)
-	outside.cells = Vector2i(1, 1)
+	outside.position = Vector2(0, -CELL)
+	outside.cells = Vector2i(1, 1) * UNIT
 	room.add_child(outside)
 	var bounds: Rect2i = room.content_bounds()
-	_check("content bounds include nodes above the frame", bounds == Rect2i(0, -1, 1, 1), str(bounds))
+	_check("content bounds include nodes above the frame", bounds == Rect2i(0, -4, 4, 4), str(bounds))
 	room.fit_room_to_content()
-	_check("fitting grows the room to cover content", room.room_cells == Rect2i(0, -1, 12, 8),
+	_check("fitting grows the room to cover content", room.room_cells == Rect2i(0, -4, 12 * UNIT, 8 * UNIT),
 		str(room.room_cells))
 
 	var sparse: Node2D = load("res://level/room.tscn").instantiate()
-	sparse.room_cells = Rect2i(0, 0, 12, 7)
+	sparse.room_cells = Rect2i(0, 0, 12 * UNIT, 7 * UNIT)
 	var floor_node: Node2D = load("res://level/platform.tscn").instantiate()
 	floor_node.position = Vector2(0, 384)
 	sparse.add_child(floor_node)
 	sparse.fit_room_to_content()
-	_check("fitting never shrinks a sparse room", sparse.room_cells == Rect2i(0, 0, 12, 7),
+	_check("fitting never shrinks a sparse room", sparse.room_cells == Rect2i(0, 0, 12 * UNIT, 7 * UNIT),
 		str(sparse.room_cells))
 	room.free()
 	sparse.free()
@@ -1103,11 +1135,11 @@ func _paint_merge_ids() -> void:
 	spawn.set_meta(PaintModel.META, "spawn")
 	room.add_child(spawn)
 	var first: Node2D = load("res://components/缓冲介质/damping_medium.tscn").instantiate()
-	first.cells = Vector2i.ONE
+	first.cells = Vector2i.ONE * UNIT
 	first.set_meta(PaintModel.META, "缓冲介质")
 	room.add_child(first)
 	var second: Node2D = load("res://components/缓冲介质/damping_medium.tscn").instantiate()
-	second.cells = Vector2i.ONE
+	second.cells = Vector2i.ONE * UNIT
 	second.position = Vector2(CELL, 0)
 	second.set_meta(PaintModel.META, "缓冲介质")
 	room.add_child(second)
@@ -1116,7 +1148,7 @@ func _paint_merge_ids() -> void:
 		PaintModel.brush_key("缓冲介质"))
 	var cells := PaintModel.rasterize(room)
 	_check("rasterize reads nodes tagged with a chinese id",
-		PaintModel.cell_count(cells) == 2, str(PaintModel.cell_count(cells)))
+		PaintModel.cell_count(cells) == 2 * UNIT * UNIT, str(PaintModel.cell_count(cells)))
 	var created := PaintModel.rebuild(room, cells)
 	var tagged := 1  # 出生点标记
 	var brushed := 0
@@ -1126,7 +1158,7 @@ func _paint_merge_ids() -> void:
 			if String(child.get_meta(PaintModel.META)) != "spawn":
 				brushed += int(child.cells.x * child.cells.y)
 	# 两格相邻会被合并（2×1 再拆成两个 1×1 以避开 pack 省略），覆盖仍是 2 格。
-	_check("rebuild keeps the chinese brush cells", brushed == 2 and created == 2,
+	_check("rebuild keeps the chinese brush cells", brushed == 2 * UNIT * UNIT and created == 2,
 		"created=%d brushed=%d" % [created, brushed])
 	_check("rebuild never deletes the spawn marker", room.spawn_marker() != null, "spawn")
 	room.free()
@@ -1141,19 +1173,19 @@ func _paint_vertical() -> void:
 	for y in 5:
 		var brick: Node2D = load("res://level/platform.tscn").instantiate()
 		brick.position = Vector2(0, y * CELL)
-		brick.cells = Vector2i(1, 1)
+		brick.cells = Vector2i(1, 1) * UNIT
 		brick.set_meta(PaintModel.META, "solid")
 		room.add_child(brick)
 	# 竖直 1×3 冰面（薄条：不该并）
 	for y in 3:
 		var ice: Node2D = load("res://components/冰面/ice_floor.tscn").instantiate()
 		ice.position = Vector2(5 * CELL, y * CELL)
-		ice.cells = Vector2i(1, 1)
+		ice.cells = Vector2i(1, 1) * UNIT
 		ice.set_meta(PaintModel.META, "ice_floor")
 		room.add_child(ice)
 	# 同一格上叠一个粘性平台（和实心墙重叠）
 	var sticky: Node2D = load("res://components/粘性平台/sticky_platform.tscn").instantiate()
-	sticky.cells = Vector2i(1, 1)
+	sticky.cells = Vector2i(1, 1) * UNIT
 	sticky.set_meta(PaintModel.META, "sticky_platform")
 	room.add_child(sticky)
 
@@ -1180,25 +1212,25 @@ func _paint_vertical() -> void:
 		elif brush == "sticky_platform":
 			sticky_nodes += 1
 	_check("a vertical solid column merges into one node",
-		wall == 1 and wall_cells == 5, "wall=%d cells=%d" % [wall, wall_cells])
-	_check("thin components do not merge vertically", ice == 3, str(ice))
+		wall == 1 and wall_cells == 5 * UNIT * UNIT, "wall=%d cells=%d" % [wall, wall_cells])
+	_check("thin components do not merge vertically", ice == 3 * UNIT, str(ice))
 	_check("overlapping nodes survive the rebuild", sticky_nodes == 1, str(sticky_nodes))
 
-	# 2×1 的合并结果要拆成两个 1×1：等于脚本初值的属性会被 pack 省略，
-	# 保存后重新加载会退回场景默认尺寸（冰面 4×1）导致覆盖变大。
+	# 合并结果如果正好等于脚本初值（8×4），属性会被 pack 省略：保存后重新加载
+	# 会退回场景默认尺寸（粘性平台 12×4）导致覆盖变大，所以要对半拆开。
 	var room2: Node2D = load("res://level/room.tscn").instantiate()
 	for x in 2:
-		var sliver: Node2D = load("res://components/冰面/ice_floor.tscn").instantiate()
+		var sliver: Node2D = load("res://components/粘性平台/sticky_platform.tscn").instantiate()
 		sliver.position = Vector2(x * CELL, 0)
-		sliver.cells = Vector2i.ONE
-		sliver.set_meta(PaintModel.META, "冰面")
+		sliver.cells = Vector2i.ONE * UNIT
+		sliver.set_meta(PaintModel.META, "sticky_platform")
 		room2.add_child(sliver)
 	PaintModel.rebuild(room2, PaintModel.rasterize(room2))
 	var slivers := 0
 	for child in room2.get_children():
 		if child.has_meta(PaintModel.META):
 			slivers += 1
-	_check("a 2x1 run is split so its cells override survives saving", slivers == 2, str(slivers))
+	_check("an 8x4 run is split so its cells override survives saving", slivers == 2, str(slivers))
 	room2.free()
 	room.free()
 
@@ -1210,14 +1242,14 @@ func _merge_keeps_props() -> void:
 	var room: Node2D = load("res://level/room.tscn").instantiate()
 	for x in 2:
 		var plate: Node2D = load("res://components/冲击压力板/impact_plate.tscn").instantiate()
-		plate.cells = Vector2i.ONE
+		plate.cells = Vector2i(UNIT, 1)
 		plate.position = Vector2(x * CELL, 0)
 		plate.set("channel", "a")
 		plate.set("threshold", 40.0)
 		plate.set_meta(PaintModel.META, "冲击压力板")
 		room.add_child(plate)
 	var piston: Node2D = load("res://components/活塞/piston.tscn").instantiate()
-	piston.cells = Vector2i.ONE
+	piston.cells = Vector2i(UNIT, 1)
 	piston.position = Vector2(4 * CELL, 0)
 	piston.set("channel", "a")
 	piston.set("mode", 1)
@@ -1341,9 +1373,9 @@ func _lab_structure() -> void:
 ## 并且可以一键把所有房间切成「整间房」镜头。
 func _level_stitching() -> void:
 	print("\n[+] level stitching")
-	# Vector2.snapped 取最近网格：100/64≈1.56 → 2 格；130/64≈2.03 → 2 格。
+	# Vector2.snapped 取最近 16px 网格：100→96，130→128。
 	_check("snapped_position rounds to the nearest grid cell",
-		LevelScript.snapped_position(Vector2(100, 130)) == Vector2(128, 128),
+		LevelScript.snapped_position(Vector2(100, 130)) == Vector2(96, 128),
 		str(LevelScript.snapped_position(Vector2(100, 130))))
 
 	var level: Node2D = load("res://level/level.tscn").instantiate()
@@ -1352,7 +1384,7 @@ func _level_stitching() -> void:
 	rail.position = Vector2(100, 130)
 	var moved: int = level.align_all()
 	_check("level snaps a track block to the grid",
-		moved == 1 and rail.position == Vector2(128, 128), "%s moved=%d" % [str(rail.position), moved])
+		moved == 1 and rail.position == Vector2(96, 128), "%s moved=%d" % [str(rail.position), moved])
 
 	var stitched: Node2D = load("res://level/big_level.tscn").instantiate()
 	_check("a stitched level has two rooms", stitched.rooms().size() == 2, str(stitched.rooms().size()))
@@ -1365,10 +1397,10 @@ func _level_stitching() -> void:
 	# 编辑器辅助线必须用本地坐标画，否则房间拼接后会多偏移一次自己的 position。
 	var sample: Node2D = load("res://level/rooms/room_01.tscn").instantiate()
 	_check("room guides use local coordinates",
-		sample.local_region() == Rect2(Vector2(sample.room_cells.position) * 64,
-			Vector2(sample.room_cells.size) * 64), str(sample.local_region()))
+		sample.local_region() == Rect2(Vector2(sample.room_cells.position) * GRID,
+			Vector2(sample.room_cells.size) * GRID), str(sample.local_region()))
 	_check("camera guide is local too",
-		sample.local_camera_rect().position == Vector2(sample.camera_cell) * 64,
+		sample.local_camera_rect().position == Vector2(sample.camera_cell) * GRID,
 		str(sample.local_camera_rect().position))
 	sample.position = Vector2(1280, 384)
 	_check("world region includes the room position",
@@ -1533,7 +1565,7 @@ func _contact_regressions() -> void:
 	var tile_speed: float = game.rig.foot.vel.y
 	var plate = preload("res://components/可破碎平台/breakable_platform.gd").new()
 	plate.position = Vector2(0, 350)
-	plate.cells = Vector2i(16, 1)
+	plate.cells = Vector2i(16, 1) * UNIT
 	plate.threshold = 120.0
 	game.components.assign([plate])
 	game.terrain.clear()
@@ -1558,7 +1590,7 @@ func _contact_regressions() -> void:
 	# Ordinary hard components use the same 0.12 restitution as tile geometry.
 	var solid = preload("res://components/实体平台/solid_block.gd").new()
 	solid.position = Vector2(0, 350)
-	solid.cells = Vector2i(16, 1)
+	solid.cells = Vector2i(16, 1) * UNIT
 	game.components.assign([solid])
 	game.rig.place(Vector2(500, 335), false)
 	game.rig.foot.vel = Vector2(0, 800)
@@ -1567,7 +1599,7 @@ func _contact_regressions() -> void:
 		"vy=%.2f" % game.rig.foot.vel.y)
 	var pressure = preload("res://components/冲击压力板/impact_plate.gd").new()
 	pressure.position = Vector2(0, 350)
-	pressure.cells = Vector2i(16, 1)
+	pressure.cells = Vector2i(16, 1) * UNIT
 	pressure.threshold = 0.0
 	game.components.assign([pressure])
 	game.rig.place(Vector2(500, 335), false)
@@ -1576,7 +1608,7 @@ func _contact_regressions() -> void:
 	_check("constraint pass cannot fire even a zero-threshold plate", not pressure.triggered)
 	var trampoline = preload("res://components/蹦床/trampoline.gd").new()
 	trampoline.position = Vector2(0, 350)
-	trampoline.cells = Vector2i(16, 1)
+	trampoline.cells = Vector2i(16, 1) * UNIT
 	trampoline.min_impact = 0.0
 	game.components.assign([trampoline])
 	game.rig.place(Vector2(500, 335), false)
@@ -1590,3 +1622,206 @@ func _contact_regressions() -> void:
 	pressure.free()
 	trampoline.free()
 	game.free()
+
+## 碰撞层顺序是 components → blocks → terrain：最后跑的平面地形曾经会无条件
+## 覆盖 support_tilts=false，把弧面支撑的姿态语义清掉，于是站姿弹簧退回世界
+## 竖直方向（表现就是「弹簧永远沿地面法线给力」）。曲面支撑必须优先。
+func _arc_support_priority() -> void:
+	print("\n[+] arc support priority")
+	var body = RigScript.Body.new(1.35, 16.0)
+	var arc_normal := Vector2(0.7, -0.7).normalized()
+	body.offer_support(arc_normal, true)
+	body.offer_support(Vector2.UP, false)   # 后跑的地板层
+	_check("flat contacts cannot wipe the tilted support",
+		body.support and body.support_tilts and body.support_normal.is_equal_approx(arc_normal),
+		"tilts=%s normal=%s" % [str(body.support_tilts), str(body.support_normal)])
+	body.support = false
+	body.support_tilts = false
+	body.support_normal = Vector2.ZERO
+	body.offer_support(Vector2.UP, false)
+	_check("a plain floor support is still recorded",
+		body.support and not body.support_tilts, str(body.support_normal))
+	body.offer_support(arc_normal, true)
+	_check("a tilted contact upgrades a flat support",
+		body.support_tilts and body.support_normal.is_equal_approx(arc_normal),
+		str(body.support_normal))
+
+## 弹射后「拉直身体」的根因：站姿弹簧在空中用的是世界竖直方向。
+## 现在用 posture_up 记住离开支撑时的姿态，空中保持（默认不回正）。
+func _arc_posture_memory() -> void:
+	print("\n[+] posture memory (no straightening after launch)")
+	var rig = RigScript.new()
+	var normal := Vector2(1, -1).normalized()
+	rig.foot.support = true
+	rig.foot.support_normal = normal
+	rig.update_posture(DT)
+	_check("the support normal becomes the posture up",
+		rig.posture_up.is_equal_approx(normal), str(rig.posture_up))
+	rig.foot.support = false
+	for i in 240:
+		rig.update_posture(DT)
+	_check("airborne keeps the launch posture",
+		rig.posture_up.angle_to(normal) < 0.02, str(rig.posture_up))
+	rig.foot.support = true
+	rig.foot.support_normal = Vector2.UP
+	rig.update_posture(DT)
+	_check("landing snaps the posture back to the surface",
+		rig.posture_up.angle_to(Vector2.UP) < 0.02, str(rig.posture_up))
+
+## 起跳后变「收缩杆」：离地后停止弹簧伸缩，长度只能收缩、不能拉长；
+## 按 C 收杆；再次蓄力/落地恢复成弹簧。
+func _rod_after_launch() -> void:
+	print("\n[+] retractable rod after launch")
+	_station(0)
+	var spawn: Vector2 = lab.checkpoints[lab.active_room]
+	_place(spawn, Vector2.ZERO)
+	_step(30)
+	_check("standing before the jump", lab.rig.foot.grounded, "grounded=%s" % str(lab.rig.foot.grounded))
+	_step(60, 0.0, true)
+	_check("charge builds up", lab.rig.charge > 0.5, "charge=%.2f" % lab.rig.charge)
+	_step(1)
+	var became_rod := false
+	for i in 40:
+		_step(1)
+		if lab.rig.rod:
+			became_rod = true
+			break
+	_check("the coil becomes a retractable rod after takeoff", became_rod, "rod=%s" % str(lab.rig.rod))
+	if not became_rod:
+		return
+	var locked: float = lab.rig.rod_length
+	var span_now: float = lab.rig.foot.pos.distance_to(lab.rig.head.pos)
+	_check("the rod starts at the launch length", absf(span_now - locked) < 2.0,
+		"span=%.1f locked=%.1f" % [span_now, locked])
+	_step(40)
+	var span_later: float = lab.rig.foot.pos.distance_to(lab.rig.head.pos)
+	_check("the rod settles down to the calibrated length",
+		absf(span_later - lab.rig.rod_settle_length) < 2.0,
+		"span=%.1f settle=%.1f" % [span_later, lab.rig.rod_settle_length])
+	_check("the rod does not stretch past the launch length", span_later <= locked + 1.0,
+		"span=%.1f locked=%.1f" % [span_later, locked])
+	# 按 C 收杆：变短，而且松手后不会弹回去
+	_step(20, 0.0, false, true)
+	var contracted: float = lab.rig.foot.pos.distance_to(lab.rig.head.pos)
+	_check("pressing C retracts the rod in the air", contracted < locked - 6.0,
+		"span=%.1f locked=%.1f" % [contracted, locked])
+	_step(30)
+	var after_release: float = lab.rig.foot.pos.distance_to(lab.rig.head.pos)
+	_check("the rod does not spring back after retracting", after_release < locked - 6.0,
+		"span=%.1f locked=%.1f" % [after_release, locked])
+	# 再次蓄力 → 恢复弹簧
+	_step(4, 0.0, true)
+	_check("charging again restores the spring", not lab.rig.rod, "rod=%s" % str(lab.rig.rod))
+
+## 起跳高度标定：满蓄力正常跳 = 128.8 px（16px 网格 8 格），跳起按 C 收腿 = 143.5 px。
+func _jump_height() -> void:
+	print("\n[+] jump height (2 cells / a bit more with tuck)")
+	var normal := _measure_jump(false)
+	var tucked := _measure_jump(true)
+	var cells := 64.0
+	_check("a full charge jump clears two cells",
+		normal >= cells * 2.0 and normal <= cells * 2.1,
+		"%.1f px (%.2f cells)" % [normal, normal / cells])
+	_check("a two-cell jump is at the target height",
+		absf(normal - 128.8) < 6.0, "%.1f px" % normal)
+	_check("tucking the legs in the air adds height but stays near two cells",
+		tucked > normal + 6.0 and tucked <= cells * 2.4,
+		"%.1f px (%.2f cells)" % [tucked, tucked / cells])
+
+
+## 满蓄力起跳，量脚部的最大升高（tuck=true 时起跳后按 C 收腿）。
+func _measure_jump(tuck: bool) -> float:
+	_station(0)
+	var spawn: Vector2 = lab.checkpoints[lab.active_room]
+	lab.rig.place(spawn, false)
+	lab.free_fall = false
+	_step(30)
+	var start: Vector2 = lab.rig.foot.pos
+	_step(240, 0.0, true)
+	_step(1)
+	var peak := start.y
+	for i in 600:
+		_step(1, 0.0, false, tuck and i >= 24)
+		peak = minf(peak, lab.rig.foot.pos.y)
+	return start.y - peak
+
+## 角色尺寸：玩家场景上的四个导出值（头/脚半径、站立高、蹲下高）
+## 会被换算成物理长度并推给 rig；编辑器里也按同样尺寸摆出站立姿势。
+func _player_size() -> void:
+	print("\n[+] player size controls")
+	var dims: Dictionary = PlayerView.derived_dimensions(13.0, 16.0, 84.0, 59.0)
+	_check("standing span = height - head and foot radii",
+		is_equal_approx(float(dims["stand_span"]), 55.0), str(dims["stand_span"]))
+	_check("rest length keeps the original 11 px preload",
+		is_equal_approx(float(dims["rest_length"]), 66.0), str(dims["rest_length"]))
+	_check("crouch height maps to the original minimum span",
+		is_equal_approx(float(dims["min_length"]), 30.0), str(dims["min_length"]))
+	var big: Dictionary = PlayerView.derived_dimensions(20.0, 24.0, 120.0, 88.0)
+	_check("bigger bodies keep the derived spans consistent",
+		is_equal_approx(float(big["stand_span"]), 76.0)
+		and is_equal_approx(float(big["rest_length"]), 87.0)
+		and is_equal_approx(float(big["min_length"]), 44.0), str(big))
+	var player = load("res://player/player.tscn").instantiate()
+	var layout: Dictionary = player.standing_layout()
+	_check("the editor layout stands the head above the foot",
+		layout["head"].y < layout["foot"].y - 40.0, str(layout))
+	_check("the editor layout uses the derived standing span",
+		is_equal_approx(layout["head"].y, -55.0), str(layout["head"]))
+	player.free()
+	# 运行时：lab 的 rig 应该已经按玩家场景配置过
+	_check("the runtime rig takes the player scene's radii",
+		is_equal_approx(lab.rig.head.radius, 13.0) and is_equal_approx(lab.rig.foot.radius, 16.0),
+		"%s / %s" % [lab.rig.head.radius, lab.rig.foot.radius])
+	_check("the runtime rig uses the derived standing span and rest length",
+		is_equal_approx(lab.rig.stand_span, 55.0) and is_equal_approx(lab.rig.rest_length, 66.0),
+		"%s / %s" % [lab.rig.stand_span, lab.rig.rest_length])
+	# 拖动 Head/Foot 的距离就是站立中心距：改节点位置，布局尺寸立刻跟着变。
+	var dragged = load("res://player/player.tscn").instantiate()
+	dragged._bind_nodes()
+	var dragged_head: Node2D = dragged.head
+	dragged_head.position = Vector2(0, -70)
+	var dragged_dims: Dictionary = dragged.layout_dimensions()
+	_check("moving the Head node changes the standing span",
+		is_equal_approx(float(dragged_dims["stand_span"]), 70.0)
+		and is_equal_approx(float(dragged_dims["rest_length"]), 81.0), str(dragged_dims))
+	dragged.free()
+
+## 跳跃高度 / 伸缩杆长度对外接口：玩家场景上两个导出值双向联动，
+## 运行时把杆长和冲量推给 rig；实测跳跃高度跟随。
+func _jump_tuning() -> void:
+	print("\n[+] jump / rod tuning")
+	var fresh = load("res://player/player.tscn").instantiate()
+	fresh._bind_nodes()
+	_check("default jump height is the calibrated 128.8 px",
+		is_equal_approx(fresh.jump_height, 128.8), str(fresh.jump_height))
+	_check("default rod settle length is 76 px",
+		is_equal_approx(fresh.rod_settle_length, 76.0), str(fresh.rod_settle_length))
+	fresh.jump_height = 140.0
+	_check("raising the jump height shortens the rod",
+		absf(fresh.rod_settle_length - 48.0) < 0.6, str(fresh.rod_settle_length))
+	fresh.rod_settle_length = 90.0
+	_check("changing the rod updates the jump height",
+		absf(fresh.jump_height - 123.2) < 0.2, str(fresh.jump_height))
+	fresh.free()
+
+	# 运行时生效：改成 140 px 跳，重新配置 rig，实测高度接近 140。
+	var player = lab._stage.player
+	var saved_jump: float = player.jump_height
+	var saved_power: float = player.jump_power
+	player.jump_height = 140.0
+	player.setup(lab)
+	_check("the rig receives the tuned rod length",
+		absf(lab.rig.rod_settle_length - 48.0) < 0.6, str(lab.rig.rod_settle_length))
+	var measured := _measure_jump(false)
+	_check("a tuned 140 px jump measures close to 140 px",
+		absf(measured - 140.0) < 8.0, "%.1f px" % measured)
+	player.jump_power = 1.2
+	player.setup(lab)
+	_check("jump power scales the launch impulse",
+		is_equal_approx(lab.rig.launch_impulse, 1392.0), str(lab.rig.launch_impulse))
+	_check("the rod retract length is pushed to the rig",
+		is_equal_approx(lab.rig.rod_retract_length, 32.0), str(lab.rig.rod_retract_length))
+	# 恢复默认，避免影响后续测试
+	player.jump_power = saved_power
+	player.jump_height = saved_jump
+	player.setup(lab)

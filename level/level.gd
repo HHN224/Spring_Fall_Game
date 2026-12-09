@@ -18,7 +18,7 @@ extends Node2D
 ##   2. **一键整间房镜头**：勾上 `rooms_show_full`，所有房间切「整间房」取景，
 ##      玩家进哪个房间就看到哪个房间的全景。
 
-const CELL := 64
+const CELL := 16
 
 ## 拼接时自动把子节点对齐到 64 网格（编辑器和运行时都会对齐）。
 @export var auto_align := true:

@@ -12,7 +12,10 @@ extends SceneTree
 ## components around, tune the exported values, and re-run the game. Regenerating
 ## overwrites the file, so treat the generator as the "reset to factory layout".
 
+## 生成器里的站台数据仍按「1 单位 = 64 px」写，输出时换算成新网格。
 const CELL := 64
+const GRID := 16
+const UNIT_CELLS := 4
 const ROOM_W := 12
 const ROOM_H := 7
 ## Each component ships its script and its scene together, so a station is just
@@ -174,9 +177,9 @@ func _initialize() -> void:
 
 		var room: Node2D = ROOM.instantiate()
 		room.name = "Room%02d" % (index + 1)
-		room.room_cells = Rect2i(ox, oy, ROOM_W, ROOM_H)
-		room.camera_cell = Vector2i(ox, oy)
-		room.checkpoint_cell = Vector2i(ox + spawn.x, oy + spawn.y)
+		room.room_cells = Rect2i(ox * UNIT_CELLS, oy * UNIT_CELLS, ROOM_W * UNIT_CELLS, ROOM_H * UNIT_CELLS)
+		room.camera_cell = Vector2i(ox * UNIT_CELLS, oy * UNIT_CELLS)
+		room.checkpoint_cell = Vector2i((ox + spawn.x) * UNIT_CELLS, (oy + spawn.y) * UNIT_CELLS)
 		room.title = data[2]
 		room.hint = data[3]
 		_attach(map, room)
@@ -207,7 +210,7 @@ func _platform(parent: Node, node_name: String, at: Vector2i, size: Vector2i) ->
 	var node: Node2D = PLATFORM.instantiate()
 	node.name = node_name
 	node.position = Vector2(at) * CELL
-	node.cells = size
+	node.cells = size * UNIT_CELLS
 	_attach(parent, node)
 
 
@@ -227,7 +230,7 @@ func _part(kind: String, at: Vector2i, size: Vector2i, props: Dictionary) -> Nod
 	part_index += 1
 	node.name = "%s%02d" % [kind.capitalize().replace(" ", ""), part_index]
 	node.position = Vector2(at) * CELL
-	node.cells = size
+	node.cells = size * UNIT_CELLS
 	for key in props:
 		node.set(key, props[key])
 	if not props.has("label") and LABELS.has(kind):
