@@ -56,14 +56,16 @@ The exe also carries its own icon, product name and version, so it looks right i
 
 ## Map components (jam build)
 
-The jam build adds twelve reusable pieces of level furniture on top of the shaft:
+The jam build adds fifteen reusable pieces of level furniture on top of the shaft:
 sticky panels, trampolines, one-way platforms, membranes, fully solid blocks,
 breakable plates, impact pressure plates, pushable crates, ice, conveyor belts,
-damping volumes and pistons. Each one is a **folder** under `components/` holding
-its script and its scene side by side (`components/ice_floor/ice_floor.tscn`), so
-dragging that one scene into a room is the whole workflow. They snap to the same
-64 px grid as the tile rooms, and a pressure plate can drive pistons, belts and
-breakables by sharing an activation channel name.
+damping volumes, pistons, the lab-only goal pad, analytic **arc tracks**
+(quarter circles and semicircles) and **talk points** (dialogue markers). Each
+one is a **folder** under `components/` holding its script and its scene side by
+side (`components/冰面/ice_floor.tscn`), so dragging that one scene into a room is
+the whole workflow. They snap to the same 16 px grid as the tile rooms, and a
+pressure plate can drive pistons, belts and breakables by sharing an activation
+channel name.
 
 Play them one by one in the lab:
 
@@ -81,6 +83,38 @@ Full parameter reference, wiring rules and the known limitations are in
 godot --headless --path . --script tools/component_test.gd   # component, editor and Web regression checks
 godot --headless --path . --script tools/build_lab_map.gd    # rebuild the lab map
 ```
+
+## Web level editor
+
+`tools/level_editor/index.html` is a **single-file** level editor for the current
+runtime: drag the 16 px grid brushes, play the room at the same 240 Hz with the
+same rig (solid/gate/split/small jump/rod/arc/dialogue), then export a ready-to-run
+Godot `.tscn`.
+
+It is not a mock-up. The physics is a line-by-line JS port of
+`rig/coil_rig.gd`, `collision/*.gd` and the component scripts, and it is checked
+against the Godot build: flat-ground full charge jumps **128.815 px** (calibrated
+128.8), the standing rig is **83.93 px**, and a scripted 3-second walk matches the
+exported Godot scene within **0.6 px**, with identical charge/release/gate-break
+values. The arc track port also matches `Arc_Room`'s five arcs, including the
+semicircle.
+
+- **Brushes:** six terrain pieces + fifteen map components (all twelve jam
+  components, the goal pad, arc tracks and talk points).
+- **Playtest:** `A/D`, `S` charge, `C` retract, `Space` small hop, `F` split
+  (short press = switch control, hold = reel), `E` dialogue, `R` respawn,
+  `Shift+R` full reset.
+- **Export:** a `Coilfall → Level → Room → entities` scene that runs with F6;
+  node properties stay editable in the inspector.
+
+Open the file directly (no server), or rebuild it from `tools/level_editor/src/`:
+
+```powershell
+pwsh -File tools/level_editor/build.ps1
+```
+
+The full usage / physics-alignment notes are in
+**[tools/level_editor/README.md](tools/level_editor/README.md)**.
 
 ## Building a release
 
@@ -148,6 +182,7 @@ Fall_Game/
 │   ├── component_test.gd   # headless behaviour tests for every component
 │   ├── screenshot.gd       # renders a scene to a PNG, for visual diffs
 │   ├── lab_tour.tscn/.gd   # screenshot driver, walks all 13 stations
+│   ├── level_editor/       # single-file web level editor + src/ + build.ps1
 │   └── release_readme.txt  # player-facing README text for the zip
 ├── build/              # generated releases, gitignored
 │   ├── .gdignore       # stops build artifacts being packed into the game
