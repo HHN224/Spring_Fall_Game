@@ -62,6 +62,9 @@ func _build_ui() -> void:
 	_brush_picker = OptionButton.new()
 	var group := ""
 	for brush: String in PaintModel.BRUSHES.keys():
+		# 整块组件（圆弧/对话点）由组件托盘直接拖放，不作画格子。
+		if PaintModel.is_fixed(brush):
+			continue
 		var g := String(PaintModel.BRUSHES[brush].get("group", ""))
 		if g != group:
 			if not _items.is_empty():

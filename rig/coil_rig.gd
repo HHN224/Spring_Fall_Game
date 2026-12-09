@@ -181,6 +181,34 @@ var rod_length := REST_LENGTH
 ## >0 = 弹簧伸到该长度就锁（更早、跳得更矮，留作调试用）。
 var rod_lock_length := 0.0
 var _rod_pending := false
+## --- 上下半身分离（F）------------------------------------------------------
+## 分离后弹簧变成绳子：没有弹性力、没有站姿力、也不再限长，
+## 上下半身各自受重力/碰撞独立运动；再按 F 合体，弹簧重新接管。
+## 分离时给两半「各自方向」的冲量（px/s），由玩家场景导出（split_impulse）。
+var split_impulse := 420.0
+
+var split := false
+## 分离时玩家控制哪一半：0 = 下半身（脚，默认），1 = 上半身（头）。
+## 短按 F 切换；长按 F 收回（把不受控制的那一半拉向受控制的一半）。
+const CONTROL_LOWER := 0
+const CONTROL_UPPER := 1
+var control := CONTROL_LOWER
+## 小跳：不用弹簧蓄力，直接给两半一个向上速度。默认值对应「正常跳 128.8 px
+## 的一半 ≈ 64.4 px」（实测 64.5）。玩家场景会按 jump_height 自动重算。
+## 弹簧预压/两端结构会让实际升高略低于纯抛物线，这个系数是实测修正。
+const SMALL_JUMP_LIFT := 0.919
+var small_jump_speed := 384.0
+## 收回过程：绳子一边缩短一边把两半拉近，拉到站立长度才合体。
+const REEL_SPEED := 560.0
+const REEL_TIMEOUT := 2.6
+var reeling := false
+var rope_length := 0.0
+var reel_time := 0.0
+## 收回时下半身固定在开始收回的位置（上半身可以继续移动）。
+var reel_anchor := Vector2.ZERO
+## 由 game 每帧注入：`(from, to, radius) -> bool`，两点之间的线段是否被固体挡住。
+## 收回/合体都靠它避免「隔墙合体」。
+var sight_blocked := Callable()
 
 
 ## 按玩家场景导出的尺寸重新配置体型。head/foot 半径、站立中心距、静止长度、
@@ -213,6 +241,209 @@ func place(at: Vector2, supported: bool) -> void:
 	rod = false
 	rod_length = rest_length
 	_rod_pending = false
+	split = false
+	control = CONTROL_LOWER
+	reeling = false
+	rope_length = 0.0
+	reel_time = 0.0
+	reel_anchor = Vector2.ZERO
+
+
+## 由「期望的正常跳高度」换算小跳初速度：小跳高度固定为正常跳的一半。
+## 这样玩家场景里改 jump_height（或 jump_power 联动后的高度）时小跳也会跟着变。
+func small_jump_speed_for(normal_height: float) -> float:
+	var target := maxf(8.0, normal_height * 0.5)
+	return sqrt(2.0 * GRAVITY * target / SMALL_JUMP_LIFT)
+
+
+## 小跳：站在地面/支撑面上按空格，直接给上下两半一个向上速度，不经过弹簧蓄力。
+## 返回 true 表示真的起跳了（空中、蓄力/收腿中、分离中都不行）。
+func small_jump() -> bool:
+	if charging or tucked or rod:
+		return false
+	if split:
+		# 分离后：小跳只作用于**玩家正在控制**的那一半（上半身或下半身）。
+		if reeling:
+			return false
+		var body: Body = head if control == CONTROL_UPPER else foot
+		if not (body.grounded or body.support):
+			return false
+		body.vel.y = minf(body.vel.y, -small_jump_speed)
+		release_glow = 0.10
+		return true
+	if not (foot.grounded or foot.support):
+		return false
+	# 合体：两半同时获得同样的向上速度，弹簧不参与发力。
+	head.vel.y = minf(head.vel.y, -small_jump_speed)
+	foot.vel.y = minf(foot.vel.y, -small_jump_speed)
+	_rod_pending = false
+	release_glow = 0.10
+	return true
+
+
+## 切换控制权（只在分离状态有意义）：下半身 ↔ 上半身。
+func controlling_upper() -> bool:
+	return control == CONTROL_UPPER
+
+
+func toggle_control() -> int:
+	if split:
+		control = CONTROL_UPPER if control == CONTROL_LOWER else CONTROL_LOWER
+	return control
+
+
+## F 键：上下半身分离 / 合体。
+##
+## 分离：给上半身（头）和下半身（脚）沿身体轴线**各自方向**的冲量——
+## 头往「上」、脚往「下」弹开；弹簧变成绳子（没有弹性/站姿力，也不再限长）。
+## 合体：恢复弹簧，弹簧会把两半自然拉回站立长度。
+func toggle_split() -> bool:
+	if split:
+		if reeling:
+			_finish_reel()
+		else:
+			_start_reel()
+		return true
+	var span := foot.pos - head.pos
+	var axis := span.normalized() if span.length_squared() > 0.000001 else Vector2.DOWN
+	split = true
+	charging = false
+	charge = 0.0
+	rod = false
+	_rod_pending = false
+	# 各自方向的力：头 -axis（身体上方），脚 +axis（身体下方）。
+	head.vel -= axis * (split_impulse / head.mass)
+	foot.vel += axis * (split_impulse / foot.mass)
+	return true
+
+
+## 开始收回：绳子从当前长度开始缩短，把两半拉向彼此。
+func _start_reel() -> void:
+	reeling = true
+	reel_time = 0.0
+	rope_length = foot.pos.distance_to(head.pos)
+	# 受控制的那一半固定在原地，只有另一半会被绳子拉回来。
+	reel_anchor = (foot if control == CONTROL_LOWER else head).pos
+	charging = false
+	charge = 0.0
+	tucked = false
+	rod = false
+	_rod_pending = false
+
+
+## 收回过程每个物理步：绳子缩短；拉到站立长度（rest_length）就合体。
+## 如果两半之间隔着墙（视线被挡），不会合体：一直收到超时后放弃收回。
+func _reel_step(dt: float) -> void:
+	if not reeling:
+		return
+	reel_time += dt
+	rope_length = maxf(rope_length - REEL_SPEED * dt, 0.0)
+	if reel_time >= REEL_TIMEOUT:
+		# 收不动（被墙/地形挡住）：放弃收回，保持分离，绝不穿墙合体。
+		reeling = false
+		rope_length = 0.0
+		reel_time = 0.0
+		return
+	if foot.pos.distance_to(head.pos) <= rest_length and _sight_clear():
+		_finish_reel()
+
+
+## 两半之间的视线是否通畅（没有固体挡在中间）。
+func _sight_clear() -> bool:
+	if not sight_blocked.is_valid():
+		return true
+	return not bool(sight_blocked.call(head.pos, foot.pos, 2.0))
+
+
+## 收回完成：合体 + 校正姿态（躺平的情况由 _assemble_upright 立起来）。
+func _finish_reel() -> void:
+	reeling = false
+	split = false
+	rope_length = 0.0
+	reel_time = 0.0
+	charging = false
+	charge = 0.0
+	rod = false
+	_rod_pending = false
+	release_glow = 0.0
+	_assemble_upright()
+
+
+## 收绳约束：绳子比两半距离短时把绳子收紧。
+## 收回过程中下半身固定，所以只把上半身拉向下半身。
+func _rope_constraint() -> void:
+	if reeling:
+		# 隔墙时不要隔着墙拉，等玩家绕过去或者超时放弃。
+		if not _sight_clear():
+			return
+		var anchored: Body = foot if control == CONTROL_LOWER else head
+		var reeled: Body = head if control == CONTROL_LOWER else foot
+		var vec := anchored.pos - reeled.pos
+		var dist := vec.length()
+		if dist <= rope_length or dist <= 0.0001:
+			return
+		var dir := vec / dist
+		reeled.pos += dir * (dist - rope_length)
+		# 抵消「正在远离锚点」的那部分速度，靠近的速度保留。
+		var away: float = reeled.vel.dot(-dir)
+		if away > 0.0:
+			reeled.vel += dir * away
+		return
+	var span := foot.pos - head.pos
+	var dist := span.length()
+	if dist <= rope_length or dist <= 0.0001:
+		return
+	var axis := span / dist
+	var head_inv := 0.0 if head.is_stuck() else 1.0 / head.mass
+	var foot_inv := 0.0 if foot.is_stuck() else 1.0 / foot.mass
+	var total := head_inv + foot_inv
+	if total <= 0.0:
+		return
+	var correction := axis * (dist - rope_length)
+	head.pos += correction * (head_inv / total)
+	foot.pos -= correction * (foot_inv / total)
+	var outward := (foot.vel - head.vel).dot(axis)
+	if outward > 0.0:
+		head.vel += axis * outward * (head_inv / total)
+		foot.vel -= axis * outward * (foot_inv / total)
+
+
+## 收回时把受控制的那一半钉在锚点上（位置和速度都清零）。
+func _hold_anchored_body() -> void:
+	var anchored: Body = foot if control == CONTROL_LOWER else head
+	anchored.pos = reel_anchor
+	anchored.vel = Vector2.ZERO
+
+
+## 合体时如果两半已经躺平（分离后各自落地），直接把身体收回站立姿态。
+##
+## 双体弹簧没有力矩：两端都着地、轴线水平时，轴向弹簧只会沿水平方向顶，
+## 站姿的横向弹簧也只能横向压缩，身体永远站不起来。所以「收回」= 把上半身
+## 收到下半身的正上方，再交给弹簧/碰撞处理。
+func _assemble_upright() -> void:
+	var dir := head.pos - foot.pos
+	# 只在脚踩在「地面类」表面上时沿用支撑法线，否则一律按世界向上收。
+	var upright := Vector2.UP
+	if foot.support and foot.support_normal.length_squared() > 0.25 and foot.support_normal.y < -0.6:
+		upright = foot.support_normal.normalized()
+	# 已经基本竖直就不用动。
+	if dir.length_squared() > 0.000001 and dir.normalized().dot(upright) >= 0.55:
+		return
+	# 以受控制的那一半为锚点，把另一半收到正上方/正下方。
+	# 目标位置如果被固体挡住（低天花板/墙），宁可不扶正也不穿墙传送。
+	var anchor_pos: Vector2 = foot.pos if control == CONTROL_LOWER else head.pos
+	var moving: Body = head if control == CONTROL_LOWER else foot
+	var target: Vector2 = anchor_pos + (upright * rest_length if control == CONTROL_LOWER
+		else -upright * rest_length)
+	if sight_blocked.is_valid() and bool(sight_blocked.call(anchor_pos, target, moving.radius)):
+		return
+	if control == CONTROL_LOWER:
+		head.pos = target
+	else:
+		foot.pos = target
+	head.vel = Vector2.ZERO
+	foot.vel = Vector2.ZERO
+	posture_up = upright
 
 
 ## 曲面上的切向控制。规则：
@@ -278,7 +509,28 @@ func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, 
 	var head_stuck := head.is_stuck()
 	var foot_stuck := foot.is_stuck()
 
-	if hold:
+	if split:
+		# 分离状态：弹簧不工作，S/C 也不蓄力。
+		_reel_step(dt)
+		if reeling:
+			# 收回：受控制的一半固定在原地，被拉回来的另一半仍可左右移动。
+			var anchored: Body = foot if control == CONTROL_LOWER else head
+			var reeled: Body = head if control == CONTROL_LOWER else foot
+			anchored.vel = Vector2.ZERO
+			if absf(steer) > 0.01:
+				reeled.vel.x = move_toward(reeled.vel.x, steer * 260.0, 1500.0 * dt)
+			steer = 0.0
+		elif control == CONTROL_UPPER:
+			# 分离且控制上半身：A/D 直接驱动上半身，下半身不接受输入。
+			if absf(steer) > 0.01:
+				head.vel.x = move_toward(head.vel.x, steer * 260.0, 900.0 * dt)
+			steer = 0.0
+		charging = false
+		charge = 0.0
+		tucked = false
+		rod = false
+		_rod_pending = false
+	elif hold:
 		# While one end is glued it cannot compress the coil by itself, so the
 		# charge ramp borrows a floor value: gluing is a deliberate "load the
 		# spring" action, not a dead end.
@@ -313,8 +565,9 @@ func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, 
 			_rod_pending = ROD_AFTER_LAUNCH and not air_release
 			effect.call("slam" if air_release else "launch", foot.pos, amount)
 		charge = 0.0
-	charging = hold
-	tucked = retract and not hold
+	if not split:
+		charging = hold
+		tucked = retract and not hold
 	# 收缩杆状态：离地后锁定长度（只许收缩）；落地 / 再次蓄力时恢复弹簧。
 	if rod and (hold or foot.grounded or head.grounded
 			or foot.support or head.support):
@@ -369,25 +622,30 @@ func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, 
 		damping = 10.0
 	var relative := foot.vel - head.vel
 	var force := Vector2.ZERO
-	# 收缩杆状态：轴向弹簧关闭（长度由下面的约束管），但姿态弹簧保留。
-	var axial := clampf(stiffness * (span.length() - target) + damping * relative.dot(axis), -40000.0, 40000.0)
-	if rod:
-		axial = 0.0
-	# 站姿稳定弹簧：把头部沿「身体上方」拉回脚的正上方。
-	#  - 有曲面支撑时：直接用支撑法线（圆弧轨道上身体随弧面倾斜/横置/倒置）——
-	#    和原来的行为完全一致，平地数值不变；
-	#  - 完全离地时：用 posture_up 保持离开支撑时的姿态（默认不回正），
-	#    所以弹射后身体不会被世界竖直的站姿弹簧拉直。
-	var lateral := Vector2.RIGHT
-	if foot.support and foot.support_tilts:
-		lateral = foot.support_normal.rotated(PI / 2.0)
-	elif head.support and head.support_tilts:
-		lateral = head.support_normal.rotated(PI / 2.0)
-	elif not foot.support and not head.support:
-		lateral = posture_up.rotated(PI / 2.0)
-	force = axis * axial + lateral * (span.dot(lateral) * 180.0 + relative.dot(lateral) * 9.0)
+	# 分离（绳子）状态：完全没有内部力——没有轴向弹簧、没有站姿力，
+	# 上下半身只受重力和碰撞独立运动。
+	if not split:
+		# 收缩杆状态：轴向弹簧关闭（长度由下面的约束管），但姿态弹簧保留。
+		var axial := clampf(stiffness * (span.length() - target) + damping * relative.dot(axis), -40000.0, 40000.0)
+		if rod:
+			axial = 0.0
+		# 站姿稳定弹簧：把头部沿「身体上方」拉回脚的正上方。
+		#  - 有曲面支撑时：直接用支撑法线（圆弧轨道上身体随弧面倾斜/横置/倒置）——
+		#    和原来的行为完全一致，平地数值不变；
+		#  - 完全离地时：用 posture_up 保持离开支撑时的姿态（默认不回正），
+		#    所以弹射后身体不会被世界竖直的站姿弹簧拉直。
+		var lateral := Vector2.RIGHT
+		if foot.support and foot.support_tilts:
+			lateral = foot.support_normal.rotated(PI / 2.0)
+		elif head.support and head.support_tilts:
+			lateral = head.support_normal.rotated(PI / 2.0)
+		elif not foot.support and not head.support:
+			lateral = posture_up.rotated(PI / 2.0)
+		force = axis * axial + lateral * (span.dot(lateral) * 180.0 + relative.dot(lateral) * 9.0)
 	head.vel += (Vector2.DOWN * GRAVITY * head.gravity_scale + force / head.mass) * dt
 	foot.vel += (Vector2.DOWN * GRAVITY * foot.gravity_scale - force / foot.mass) * dt
+
+
 
 	if steer != 0.0:
 		facing = signf(steer)
@@ -442,10 +700,20 @@ func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, 
 		body.pos = next
 		collide.call(body, true)
 	for pass_index in 3:
-		if rod:
-			_hold_rod()
-		_separate_bodies()
-		_limit_length()
+		if split:
+			# 绳子状态：不限长（可随意拉开）；收回过程中绳子收紧、
+			# 下半身钉住、只把上半身拉回来。
+			if reeling:
+				_hold_anchored_body()
+				_rope_constraint()
+			_separate_bodies()
+			if reeling:
+				_hold_anchored_body()
+		else:
+			if rod:
+				_hold_rod()
+			_separate_bodies()
+			_limit_length()
 		for body: Body in [head, foot]:
 			if not body.is_stuck():
 				collide.call(body, false)

@@ -68,3 +68,8 @@ position = Vector2(1088, 448)
 cells = Vector2i(8, 4)
 color = Color(0.49411765, 0.9490196, 0.80784315, 1)
 metadata/grid_brush = "dock"
+[node name="ArcHalf" parent="." instance=ExtResource("5_arc")]
+position = Vector2(256, 352)
+cells = Vector2i(12, 6)
+radius_cells = 6
+shape = 1

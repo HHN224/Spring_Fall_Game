@@ -35,9 +35,24 @@ func _jump(index: int) -> void:
 func _input(event: InputEvent) -> void:
 	if not level_loaded:
 		return
-	if not (event is InputEventKey and event.pressed and not event.echo):
+	if not (event is InputEventKey) or event.echo:
 		return
 	var key: Key = event.physical_keycode
+	# 对话打开时只接受 E（打开/推进/关闭），其它键不响应。
+	if dialog_open:
+		if event.pressed and key == KEY_E:
+			_talk()
+		return
+	if event.pressed and key == KEY_E:
+		_talk()
+		return
+	# F：短按切换控制 / 长按收回（按下、松开都要处理）。
+	if _f_key(event):
+		return
+	if not event.pressed:
+		return
+	if _jump_key(key):
+		return
 	var count := rooms.size()
 	match key:
 		KEY_P:

@@ -74,7 +74,10 @@ func _run_all() -> void:
 	_arc_posture_memory()
 	_rod_after_launch()
 	_jump_height()
+	_small_jump()
 	_jump_tuning()
+	_talk_point()
+	_split_body()
 	_player_size()
 	_arc_track()
 	_arc_posture()
@@ -374,10 +377,10 @@ func _arc_posture() -> void:
 
 
 ## 编辑器接入检查：组件托盘靠 grid_catalog 自动扫描，画笔表里要有圆弧轨道；
-## 作图回路（rasterize → rebuild）必须原样保留它，且相邻弧面**不能合并**
-## （合并会改变弧的几何，状态型画笔一律不并）。
+## 圆弧是「整块组件」：网格化作图不能把它拆成一条条（那会改变几何），
+## 所以登记为 fixed 画笔，合并/重建都原地保留；占格自动保持正方形。
 func _arc_editor() -> void:
-	print("\n[+] arc track editor integration")
+	print("\n[+] arc track grid integration")
 	var catalog := GridCatalog.brushes()
 	var spec := {}
 	for entry in catalog:
@@ -387,29 +390,57 @@ func _arc_editor() -> void:
 		str(spec.get("cells", "?")))
 	_check("arc brush points at the component scene",
 		String(spec.get("scene", "")) == "res://components/圆弧轨道/arc_track.tscn")
+	var arc_key := PaintModel.brush_key("圆弧轨道")
+	_check("arc tracks are fixed paint brushes", PaintModel.is_fixed(arc_key), arc_key)
+	_check("arc tracks default to a square footprint",
+		spec.get("cells") == Vector2i(8, 8), str(spec.get("cells")))
+
+	# 相邻两个 1/4 弧可以拼成半圆：占格正方形、合并不会拆开。
 	var room: Node2D = load("res://level/room.tscn").instantiate()
 	for x in 2:
 		var arc: Node2D = load("res://components/圆弧轨道/arc_track.tscn").instantiate()
-		arc.position = Vector2(x * 2 * CELL, 0)
-		arc.cells = Vector2i(2, 2) * UNIT
+		arc.position = Vector2(x * 8 * CELL, 0)
+		arc.cells = Vector2i(8, 8)
 		arc.set_meta(PaintModel.META, "圆弧轨道")
 		room.add_child(arc)
 	var cells := PaintModel.rasterize(room)
-	var painted := PaintModel.cell_count(cells)
-	_check("rasterize reads placed arc pieces", painted == 8 * UNIT * UNIT, str(painted))
-	var created := PaintModel.rebuild(room, cells)
+	_check("rasterize leaves fixed components out of the grid",
+		PaintModel.cell_count(cells) == 0, str(PaintModel.cell_count(cells)))
+	var stats := PaintModel.merge_room(room)
 	var arcs := 0
+	var square := true
 	for child in room.get_children():
 		if String(child.get_meta(PaintModel.META)) == "圆弧轨道":
 			arcs += 1
-	# 弧面是薄条型：横向一行一条 run，竖向不合并（竖向合并会改变弧的几何）。
-	_check("arc pieces are rebuilt row by row", created == 8 * UNIT / 4 and arcs == created,
-		"created=%d arcs=%d" % [created, arcs])
-	_check("rebuild keeps the painted arc cells",
-		PaintModel.cell_count(PaintModel.rasterize(room)) == painted,
-		str(PaintModel.cell_count(PaintModel.rasterize(room))))
+			if child.cells != Vector2i(8, 8):
+				square = false
+	_check("merging never splits an arc", arcs == 2 and square,
+		"arcs=%d before=%d" % [arcs, int(stats["before"])])
+	_check("merging does not touch fixed brushes", int(stats["before"]) == 0, str(stats))
 	room.free()
 
+	# 半径模式：直接给半径，占格自动推出来（四分之一 r×r，半圆 2r×r）。
+	var sample: Node2D = load("res://components/圆弧轨道/arc_track.tscn").instantiate()
+	sample.radius_cells = 6
+	_check("radius mode drives a quarter-arc footprint",
+		sample.cells == Vector2i(6, 6) and is_equal_approx(sample.radius_px(), 6.0 * GRID),
+		"%s / %.0f" % [str(sample.cells), sample.radius_px()])
+	sample.shape = 1
+	_check("a semicircle occupies 2r x r cells",
+		sample.cells == Vector2i(12, 6) and is_equal_approx(sample.radius_px(), 6.0 * GRID),
+		"%s / %.0f" % [str(sample.cells), sample.radius_px()])
+	# 半圆槽：圆心在槽底上方 → 法线向上、压入 6 px。
+	var hit: Dictionary = sample.deepest_contact(Vector2(96.0, 86.0), 16.0, 0.0)
+	_check("a semicircular trough pushes the body up",
+		not hit.is_empty() and (hit["normal"] as Vector2).is_equal_approx(Vector2.UP)
+		and absf(float(hit["penetration"]) - 6.0) < 0.6, str(hit))
+	# 圆拱：从上方压上去 → 法线向上。
+	sample.mode = 0
+	var hump: Dictionary = sample.deepest_contact(Vector2(96.0, -10.0), 16.0, 0.0)
+	_check("a semicircular hump pushes the body up",
+		not hump.is_empty() and (hump["normal"] as Vector2).is_equal_approx(Vector2.UP)
+		and absf(float(hump["penetration"]) - 6.0) < 0.6, str(hump))
+	sample.free()
 
 # --- component tests --------------------------------------------------------
 
@@ -827,17 +858,18 @@ func _grid_paint() -> void:
 	solid.cells = Vector2i(3, 1) * UNIT
 	solid.set_meta(PaintModel.META, "solid")
 	room.add_child(solid)
-	var gate: Node2D = load("res://level/gate.tscn").instantiate()
-	gate.cells = Vector2i(2, 1) * UNIT
-	gate.position = Vector2(5 * CELL, 0)
-	gate.set_meta(PaintModel.META, "gate")
-	room.add_child(gate)
+	# 第二个画笔要用可合并的（vmerge）组件；闸门是 fixed，不会进格子表。
+	var film: Node2D = load("res://components/半透膜/membrane.tscn").instantiate()
+	film.cells = Vector2i(2, 1) * UNIT
+	film.position = Vector2(5 * CELL, 0)
+	film.set_meta(PaintModel.META, "membrane")
+	room.add_child(film)
 
 	var cells := PaintModel.rasterize(room)
 	_check("rasterize reads both brushes",
 		PaintModel.cell_count(cells) == 5 * UNIT * UNIT
 			and (cells.get("solid", {}) as Dictionary).has(Vector2i(0, 0))
-			and (cells.get("gate", {}) as Dictionary).has(Vector2i(5 * UNIT, 0)),
+			and (cells.get("membrane", {}) as Dictionary).has(Vector2i(5 * UNIT, 0)),
 		str(PaintModel.cell_count(cells)))
 	PaintModel.rebuild(room, cells)
 	# 合并后节点数会变（2×1 还会被拆开避开 pack 省略），关键是格子覆盖不能变。
@@ -1213,7 +1245,8 @@ func _paint_vertical() -> void:
 			sticky_nodes += 1
 	_check("a vertical solid column merges into one node",
 		wall == 1 and wall_cells == 5 * UNIT * UNIT, "wall=%d cells=%d" % [wall, wall_cells])
-	_check("thin components do not merge vertically", ice == 3 * UNIT, str(ice))
+	# 冰面这类薄组件是 fixed：合并不会拆它，3 个节点原样保留。
+	_check("thin components are left untouched by merging", ice == 3, str(ice))
 	_check("overlapping nodes survive the rebuild", sticky_nodes == 1, str(sticky_nodes))
 
 	# 合并结果如果正好等于脚本初值（8×4），属性会被 pack 省略：保存后重新加载
@@ -1273,7 +1306,7 @@ func _merge_keeps_props() -> void:
 		elif brush == "活塞":
 			piston_channel = String(child.get("channel"))
 			piston_mode = int(child.get("mode"))
-	_check("merge still collapses the two plate cells", plates == 1, "%d, before=%d" % [plates, int(stats["before"])])
+	_check("merge leaves state components untouched", plates == 2, "%d, before=%d" % [plates, int(stats["before"])])
 	_check("merge keeps the plate channel", plate_channel == "a", plate_channel)
 	_check("merge keeps the plate threshold", is_equal_approx(plate_threshold, 40.0), str(plate_threshold))
 	_check("merge keeps the piston channel and mode",
@@ -1825,3 +1858,322 @@ func _jump_tuning() -> void:
 	player.jump_power = saved_power
 	player.jump_height = saved_jump
 	player.setup(lab)
+
+## 对话点：靠近成为交互目标，E 打开/推进/关闭对话框，重开收起。
+func _talk_point() -> void:
+	print("\n[+] talk point (E dialogue)")
+	var catalog := GridCatalog.brushes()
+	var found := false
+	for entry in catalog:
+		if String(entry.id) == "对话点":
+			found = String(entry.get("scene", "")).ends_with("talk_point.tscn")
+	_check("the palette auto-discovers the talk point brush", found, "对话点")
+	var point = load("res://components/对话点/talk_point.tscn").instantiate()
+	point.text = "第一句\n第二句"
+	point.speaker = "测试"
+	_check("a talk point is a fixed paint brush", PaintModel.is_fixed("对话点"), "对话点")
+	_check("a talk point never blocks bodies", not point.blocks_bodies(), "")
+	_check("its interaction radius is in cells",
+		is_equal_approx(point.interact_radius_px(), 4.0 * GRID), str(point.interact_radius_px()))
+	var data: Dictionary = point.dialog_data()
+	_check("dialog data splits the text into lines",
+		(data["lines"] as Array).size() == 2 and String(data["speaker"]) == "测试", str(data))
+	# 放到玩家脚边，走真实的 E 键流程。
+	lab.add_child(point)
+	point.position = lab.rig.foot.pos - Vector2(4.0 * GRID, 2.0 * GRID)
+	lab.components.append(point)
+	_step(3)
+	_check("a nearby talk point becomes the interaction target",
+		lab.talk_target == point, str(lab.talk_target))
+	var event := InputEventKey.new()
+	event.physical_keycode = KEY_E
+	event.pressed = true
+	lab._input(event)
+	_check("E opens the dialog", lab.dialog_open and lab.dialog_lines.size() == 2,
+		"%s/%d" % [str(lab.dialog_open), lab.dialog_lines.size()])
+	_check("the dialog starts at the first line", lab.dialog_index == 0, str(lab.dialog_index))
+	lab._input(event)
+	_check("E advances to the next line", lab.dialog_index == 1, str(lab.dialog_index))
+	lab._input(event)
+	_check("E on the last line closes the dialog", not lab.dialog_open, str(lab.dialog_open))
+	# 重开（R）要收起对话框。
+	_step(3)
+	lab._input(event)
+	_check("the dialog can be opened again", lab.dialog_open, str(lab.dialog_open))
+	lab._clear_run()
+	_check("a run reset closes the dialog", not lab.dialog_open, str(lab.dialog_open))
+	# one_shot：读完就不再作为目标
+	point.one_shot = true
+	point.talked = true
+	_check("a one-shot talk point stops offering the prompt", not point.can_talk(), "")
+	lab.components.erase(point)
+	point.free()
+
+	# 合并/重建不能删掉对话点（它不在画笔表里，属于「非油漆节点」）。
+	var merge_room: Node2D = load("res://level/room.tscn").instantiate()
+	var solid: Node2D = load("res://level/platform.tscn").instantiate()
+	solid.cells = Vector2i(8, 4)
+	solid.set_meta(PaintModel.META, "solid")
+	merge_room.add_child(solid)
+	var keep = load("res://components/对话点/talk_point.tscn").instantiate()
+	keep.set_meta(PaintModel.META, "对话点")
+	merge_room.add_child(keep)
+	PaintModel.merge_room(merge_room)
+	var kept := false
+	for child in merge_room.get_children():
+		if child == keep:
+			kept = true
+	_check("merging never deletes a talk point", kept and is_instance_valid(keep), "")
+	merge_room.free()
+
+## F：分离 / 切换控制 / 收回。
+##
+## 合体：按 F 分离。
+## 分离：短按 F（<0.35s 松开）切换控制上半身/下半身；长按 F 收回——
+## 受控制的一半固定在原地，另一半被绳子拉回来，收完自动合体。
+func _split_body() -> void:
+	print("\n[+] split body / control switch / reel")
+	_station(0)
+	var spawn: Vector2 = lab.checkpoints[lab.active_room]
+	lab.rig.place(spawn, false)
+	_step(30)
+	var span_before: float = lab.rig.foot.pos.distance_to(lab.rig.head.pos)
+	_check("the body starts joined", not lab.rig.split, "")
+	_check("the body starts controlling the lower half", not lab.rig.controlling_upper(), "")
+	# 合体时按 F → 分离。
+	_key(KEY_F, true)
+	_key(KEY_F, false)
+	_check("a short F splits the upper and lower body",
+		lab.rig.split and not lab.rig.reeling, "")
+	var axis: Vector2 = (lab.rig.foot.pos - lab.rig.head.pos).normalized()
+	_check("the two halves get opposite impulses",
+		lab.rig.head.vel.dot(axis) < -20.0 and lab.rig.foot.vel.dot(axis) > 20.0,
+		"head=%.0f foot=%.0f" % [lab.rig.head.vel.dot(axis), lab.rig.foot.vel.dot(axis)])
+	_step(90)
+	var span_split: float = lab.rig.foot.pos.distance_to(lab.rig.head.pos)
+	_check("the rope lets the halves separate freely",
+		span_split > span_before + 60.0, "span %.1f -> %.1f" % [span_before, span_split])
+	# 分离时弹簧不蓄力。
+	_step(20, 0.0, true)
+	_check("charging is disabled while split",
+		lab.rig.charge < 0.01 and not lab.rig.charging, "charge=%.2f" % lab.rig.charge)
+	# 短按 F（按下后马上松开）→ 切换控制上半身。
+	_key(KEY_F, true)
+	_key(KEY_F, false)
+	_check("a short F switches the controlled half",
+		lab.rig.controlling_upper(), "")
+	# 控制上半身时：A/D 驱动头，脚不接受输入。
+	lab.rig.head.vel.x = 0.0
+	lab.rig.foot.vel.x = 0.0
+	_step(30, 1.0)
+	_check("steering moves the controlled upper body",
+		lab.rig.head.vel.x > 20.0, "head vx=%.0f" % lab.rig.head.vel.x)
+	# 再短按切回下半身：A/D 驱动脚。
+	_key(KEY_F, true)
+	_key(KEY_F, false)
+	_check("a short F switches back to the lower half",
+		not lab.rig.controlling_upper(), "")
+	lab.rig.foot.vel.x = 0.0
+	_step(30, 1.0)
+	_check("steering moves the controlled lower body",
+		lab.rig.foot.vel.x > 20.0, "foot vx=%.0f" % lab.rig.foot.vel.x)
+	# 先走开把绳子拉长，方便观察收回过程。
+	_step(150, 1.0)
+	var span_long: float = lab.rig.foot.pos.distance_to(lab.rig.head.pos)
+	# 长按 F（按住超过 0.35 s）→ 开始收回。
+	_key(KEY_F, true)
+	_step(90)
+	_check("holding F starts reeling the rope in",
+		lab.rig.reeling, "reeling=%s span=%.1f" % [str(lab.rig.reeling), span_long])
+	# 收回时：受控制的下半身钉住不动，被拉的上半身继续移动。
+	var foot_anchor: Vector2 = lab.rig.foot.pos
+	var head_before: Vector2 = lab.rig.head.pos
+	_step(10)
+	_check("the anchored lower body cannot move while reeling",
+		lab.rig.foot.pos.distance_to(foot_anchor) < 3.0,
+		"moved %.1f px" % lab.rig.foot.pos.distance_to(foot_anchor))
+	_check("the reeled upper body keeps moving",
+		lab.rig.head.pos.distance_to(head_before) > 3.0,
+		"moved %.1f px" % lab.rig.head.pos.distance_to(head_before))
+	_key(KEY_F, false)
+	# 收完后自动合体并站起来。
+	var steps := 0
+	while lab.rig.split and steps < 400:
+		_step(1)
+		steps += 1
+	var joined_angle := rad_to_deg((lab.rig.foot.pos - lab.rig.head.pos).angle_to(Vector2.DOWN))
+	_check("the body rejoins after the reel", not lab.rig.split, "")
+	_check("the body stands up after the reel", absf(joined_angle) < 5.0,
+		"%.0f°" % joined_angle)
+	# 出生/重开：重置分离和控制权。
+	lab.rig.toggle_split()
+	_check("the rig is split again", lab.rig.split, "")
+	lab.rig.place(spawn, false)
+	_check("placing the rig re-joins the body and resets control",
+		not lab.rig.split and not lab.rig.controlling_upper(), "")
+
+	# 策划可调的分体力度（玩家场景导出 split_impulse）。
+	var fresh_player = load("res://player/player.tscn").instantiate()
+	_check("the split force is a designer-facing export",
+		fresh_player.get("split_impulse") != null
+			and is_equal_approx(float(fresh_player.split_impulse), 420.0),
+		str(fresh_player.get("split_impulse")))
+	fresh_player.free()
+	var player = lab._stage.player
+	var saved_force: float = player.split_impulse
+	player.split_impulse = 800.0
+	player.setup(lab)
+	_check("the rig receives the tuned split force",
+		is_equal_approx(lab.rig.split_impulse, 800.0), str(lab.rig.split_impulse))
+	lab.rig.place(lab.checkpoints[lab.active_room], false)
+	_step(30)
+	lab.rig.toggle_split()
+	var tuned_axis: Vector2 = (lab.rig.foot.pos - lab.rig.head.pos).normalized()
+	_check("the tuned split force drives the halves apart",
+		absf(-lab.rig.head.vel.dot(tuned_axis) * lab.rig.head.mass - 800.0) < 150.0,
+		"impulse=%.0f" % (-lab.rig.head.vel.dot(tuned_axis) * lab.rig.head.mass))
+	lab.rig.place(lab.checkpoints[lab.active_room], false)
+	player.split_impulse = saved_force
+	player.setup(lab)
+
+	# 隔墙收回：两半距离已经小于 rest_length（旧逻辑会立刻合体/传送），
+	# 但中间有墙时不能穿墙合体。
+	lab.rig.place(Vector2(400.0, 368.0), true)
+	_step(30)
+	lab.rig.toggle_split()
+	lab.rig.head.pos = Vector2(400.0, 330.0)
+	lab.rig.head.vel = Vector2.ZERO
+	lab.rig.foot.vel = Vector2.ZERO
+	var wall := {"rect": Rect2(340.0, 343.0, 120.0, 9.0), "gate": -1}
+	lab.terrain.append(wall)
+	var close_distance: float = lab.rig.head.pos.distance_to(lab.rig.foot.pos)
+	_check("the halves are already closer than the join distance",
+		close_distance <= lab.rig.rest_length, "%.1f <= %.1f" % [close_distance, lab.rig.rest_length])
+	lab.rig.toggle_split()
+	_step(700)
+	_check("a wall blocks the reel (no merge through it)",
+		lab.rig.split and not lab.rig.reeling,
+		"split=%s reeling=%s" % [str(lab.rig.split), str(lab.rig.reeling)])
+	_check("the halves stay on their own sides of the wall",
+		lab.rig.head.pos.y < 343.0 and lab.rig.foot.pos.y > 352.0,
+		"head y=%.0f foot y=%.0f" % [lab.rig.head.pos.y, lab.rig.foot.pos.y])
+	lab.terrain.erase(wall)
+	lab.rig.place(lab.checkpoints[lab.active_room], false)
+
+	# 躺平收回：分离后各自落地、横向分开，长按 F 收回时上半身被拉回并站立。
+	lab._jump(0)
+	_step(90)
+	lab.rig.toggle_split()
+	_step(480, 1.0)
+	var lying_angle := rad_to_deg((lab.rig.foot.pos - lab.rig.head.pos).angle_to(Vector2.DOWN))
+	_check("the halves can end up lying side by side", absf(lying_angle) > 60.0,
+		"%.0f°" % lying_angle)
+	# 直接开始收回（不经过按键计时），验证收完自动扶正。
+	lab.rig.toggle_split()
+	_check("reeling starts from the lying pose", lab.rig.split and lab.rig.reeling, "")
+	var lie_steps := 0
+	while lab.rig.split and lie_steps < 400:
+		_step(1)
+		lie_steps += 1
+	var joined: Vector2 = lab.rig.foot.pos - lab.rig.head.pos
+	_check("rejoining from a lying pose stands the body up",
+		joined.angle_to(Vector2.DOWN) < 0.25,
+		"%.0f° after %d frames" % [rad_to_deg(joined.angle_to(Vector2.DOWN)), lie_steps])
+
+## 给 lab 发一个按键按下/松开事件（F 的短按/长按都靠这对事件区分）。
+func _key(code: Key, pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.pressed = pressed
+	lab._input(event)
+
+
+## 空格小跳：不用弹簧蓄力，直接起跳，高度约为正常跳（128.8）的一半。
+func _small_jump() -> void:
+	print("\n[+] small jump (space)")
+	_station(0)
+	lab.rig.place(lab.checkpoints[lab.active_room], false)
+	lab.free_fall = false
+	_step(60)
+	_check("the body starts on the ground",
+		lab.rig.foot.grounded or lab.rig.foot.support, "")
+	var start: Vector2 = lab.rig.foot.pos
+	var event := InputEventKey.new()
+	event.physical_keycode = KEY_SPACE
+	event.pressed = true
+	lab._input(event)
+	_check("space hops upward without charging the spring",
+		lab.rig.foot.vel.y < -300.0 and not lab.rig.charging,
+		"foot vy=%.0f" % lab.rig.foot.vel.y)
+	var peak := start.y
+	var midair_blocked := false
+	for i in 600:
+		_step(1)
+		peak = minf(peak, lab.rig.foot.pos.y)
+		if i == 12:
+			midair_blocked = not lab.rig.small_jump()
+	var height := start.y - peak
+	_check("the hop reaches half the normal jump height",
+		absf(height - 64.4) < 8.0, "%.1f px (normal is 128.8 -> half 64.4)" % height)
+	# 空中再按空格不会二段跳。
+	_check("no hop in mid-air", midair_blocked, "")
+	# 策划改 jump_height 后，小跳自动保持「正常跳的一半」。
+	var player = lab._stage.player
+	var saved_jump: float = player.jump_height
+	player.jump_height = 140.0
+	player.setup(lab)
+	lab.rig.place(lab.checkpoints[lab.active_room], false)
+	_step(60)
+	var tall_start: float = lab.rig.foot.pos.y
+	_check("a tuned body can still hop", lab.rig.small_jump(), "")
+	var tall_peak := tall_start
+	for i in 600:
+		_step(1)
+		tall_peak = minf(tall_peak, lab.rig.foot.pos.y)
+	var tall_height := tall_start - tall_peak
+	_check("the hop tracks half of the tuned jump height",
+		absf(tall_height - 70.0) < 9.0, "%.1f px (half of 140)" % tall_height)
+	player.jump_height = saved_jump
+	player.setup(lab)
+	lab.rig.place(lab.checkpoints[lab.active_room], false)
+	_step(30)
+	# 蓄力中不能小跳。
+	_step(30, 0.0, true)
+	_check("no hop while charging the spring", not lab.rig.small_jump(), "")
+
+	# 分离后：被控制的那一半也能小跳。
+	_station(0)
+	lab.rig.place(lab.checkpoints[lab.active_room], false)
+	_step(30)
+	lab.rig.toggle_split()
+	_step(60)
+	var guard := 0
+	while not (lab.rig.foot.grounded or lab.rig.foot.support) and guard < 400:
+		_step(1)
+		guard += 1
+	var foot_start: Vector2 = lab.rig.foot.pos
+	_check("the controlled lower half can small jump while split",
+		lab.rig.small_jump(), "")
+	var split_peak := foot_start.y
+	for i in 300:
+		_step(1)
+		split_peak = minf(split_peak, lab.rig.foot.pos.y)
+	_check("the split lower-half hop keeps the half-jump height",
+		absf((foot_start.y - split_peak) - 64.4) < 10.0,
+		"%.1f px" % (foot_start.y - split_peak))
+	# 切到上半身：只有被控制的那一半获得小跳速度。
+	lab.rig.toggle_control()
+	_check("control switched to the upper half", lab.rig.controlling_upper(), "")
+	lab.rig.head.grounded = true
+	lab.rig.head.vel = Vector2.ZERO
+	lab.rig.foot.vel = Vector2.ZERO
+	_check("the controlled upper half can small jump while split",
+		lab.rig.small_jump(), "")
+	_check("only the controlled half hops",
+		lab.rig.head.vel.y < -300.0 and absf(lab.rig.foot.vel.y) < 0.1,
+		"head vy=%.0f foot vy=%.0f" % [lab.rig.head.vel.y, lab.rig.foot.vel.y])
+	lab.rig.head.grounded = false
+	# 收回中不能小跳。
+	lab.rig.toggle_split()
+	_check("reeling blocks the split small jump", not lab.rig.small_jump(), "")
+	lab.rig.place(lab.checkpoints[lab.active_room], false)

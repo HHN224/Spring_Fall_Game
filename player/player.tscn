@@ -32,7 +32,7 @@ script = ExtResource("2_coil")
 
 [node name="Head" type="Node2D" parent="Visual" unique_id=47830816]
 position = Vector2(0, -55)
-scale = Vector2(3.7422655, 0.8072474)
+scale = Vector2(1.2222664, 0.8072474)
 
 [node name="Art" type="Node2D" parent="Visual/Head" unique_id=1571630437]
 rotation = 3.1415927
@@ -48,7 +48,7 @@ centered = true
 shape = SubResource("CircleShape2D_g1dw6")
 
 [node name="Foot" type="Node2D" parent="Visual" unique_id=1309497169]
-scale = Vector2(2.8056085, 0.57716376)
+scale = Vector2(1.1594467, -0.8494084)
 
 [node name="Art" type="Node2D" parent="Visual/Foot" unique_id=672797166]
 rotation = 3.1415927
