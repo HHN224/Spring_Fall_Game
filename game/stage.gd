@@ -24,6 +24,7 @@ const FxArt := preload("res://level/fx_art.gd")
 const PlayerScene := preload("res://player/player.tscn")
 const Palette := preload("res://ui/palette.gd")
 const GridSpace := preload("res://visual/grid_space.gd")
+const ShaftBuilder := preload("res://game/shaft_builder.gd")
 
 var game: Node2D
 var viewport: Control
@@ -37,23 +38,56 @@ var fx: Node2D
 var player: Node2D
 ## 本帧镜头覆盖的世界矩形，由 room_camera 通过 set_camera_view() 设置。
 var _camera_rect := Rect2()
+## 一切能被剔除出取景框的外观槽：关卡几何（平台/闸门/回收站/井壁）和组件。
+## 剔除**只隐藏 CanvasItem**：机关照常 tick，求解器读的是数据矩形，
+## 与节点可见性无关。主井只看得到一间房，试验场有十三站——美术细节回来
+## 之后不剔除就会全部每帧绘制（实测会把试验场拖到 ~24 fps）。
+var cull: Array[Dictionary] = []
 
 
 func _init(owner_node: Node2D) -> void:
 	game = owner_node
 
 
-func build(rooms: Array) -> void:
+func build(level: Node2D) -> void:
 	_adopt_or_create()
 	# 房间连同里面的平台/闸门/组件一起搬进世界节点：局部坐标不变，
 	# 所以 body_rect() / grid_rect() 仍然是世界坐标。
-	for room_node in rooms:
-		room_node.reparent(world, false)
+	# Level 的**全部子分支**都要搬（不只房间）：像主井的 Walls、拼接关卡的
+	# 跨房间桥这类直接挂在 Level 下的几何体，如果留在 World 外面，它们画在
+	# 主窗口画布上而不是裁剪的 SubViewport 里——碰撞靠 GridSpace 凑巧对得上，
+	# 外观却完全不在取景框内（井壁因此整个消失）。
+	var branches := level.get_children()
+	for branch in branches:
+		branch.reparent(world, false)
+	_build_cull(branches)
+	# 分支追加会排在 Fx 之后（房间盖住粒子）；Fx 应该在世界之上、玩家之下。
+	if fx != null and fx.get_parent() == world:
+		world.move_child(fx, world.get_child_count() - 1 if player == null else player.get_index())
 	if player == null:
 		player = PlayerScene.instantiate()
 		player.name = "Player"
 		world.add_child(player)
 	player.setup(game)
+
+
+## 收集可剔除的外观槽。闸门按扫描器同样的 flatten 顺序编号——这个序号就是
+## game.gates / terrain 表里的 gate 下标，碎闸板计数 `game.broken` 靠它对齐。
+## `branches` 是搬移前缓存的 Level 子分支列表（搬移后 Level 已空）。
+func _build_cull(branches: Array) -> void:
+	cull.clear()
+	var gate_index := 0
+	for branch in branches:
+		for node in ShaftBuilder.flatten(branch):
+			var art := node.get_node_or_null("Visual") as CanvasItem
+			if art == null:
+				continue
+			var is_gate: bool = node.has_method("is_gate")
+			cull.append({"node": node, "art": art,
+				"gate": gate_index if is_gate else -1,
+				"dock": node.has_method("is_dock")})
+			if is_gate:
+				gate_index += 1
 
 
 ## 场景里已经摆好舞台节点就复用（`gamemod/game_mod.tscn`），没有才现建一套
@@ -180,6 +214,8 @@ func set_camera_view(screen: Vector2, world: Rect2) -> void:
 
 
 ## 刷新镜头和两个不属于组件的绘制层；玩家自己同步自己的子节点。
+## 同一帧里还负责：离屏剔除 + 闸门/回收站的全局状态反馈（这是静态节点，
+## 没有 game 引用，只能由舞台推送）。
 func tick() -> void:
 	var tremor: Vector2 = Vector2(sin(game.shake * 7.0), cos(game.shake * 5.8)) * game.shake * 0.52
 	if camera2d != null:
@@ -194,6 +230,39 @@ func tick() -> void:
 	fx.queue_redraw()
 	if player != null:
 		player.sync()
+	_cull_off_screen()
+
+
+## 隐藏取景框（四周留 96 px 余量）之外的一切外观槽；闸门还要看碎闸板计数：
+## gate >= game.broken 才可见，所以碎掉的闸板连占位块一起消失，重开时
+## game.broken 归零自动回来。命中闪白与「下一道闸门」提示在此一并推送。
+func _cull_off_screen() -> void:
+	if cull.is_empty():
+		return
+	var view := _camera_rect
+	if view.size == Vector2.ZERO:
+		view = Rect2(game.camera, game.VIEW_SIZE)
+	view = view.grow(96.0)
+	for entry in cull:
+		var art: CanvasItem = entry.art
+		var node: Node = entry.node
+		# 碎裂后被「退役」的组件已经不在场景树里：跳过，保持隐藏。
+		if art == null or not is_instance_valid(art) or not is_instance_valid(node) \
+				or not node.is_inside_tree():
+			continue
+		var rect: Rect2 = node.body_rect() if node.has_method("body_rect") else node.grid_rect()
+		var on_screen := view.intersects(rect.grow(64.0))
+		var gate: int = entry.gate
+		if gate >= 0:
+			art.visible = on_screen and gate >= game.broken
+			if node.has_method("set_gate_feedback"):
+				var flash: bool = game.impact_gate == gate and not game.impact_broke \
+					and game.impact_time > 1.54
+				node.set_gate_feedback(flash, gate > 0 and gate == game.broken)
+		else:
+			art.visible = on_screen
+		if entry.dock and node.has_method("set_dock_lit"):
+			node.set_dock_lit(game.completed)
 
 
 ## Player/Audio 这棵节点树，交给 audio_bank 绑定。

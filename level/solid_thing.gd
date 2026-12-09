@@ -81,6 +81,10 @@ func _apply_geometry() -> void:
 		visual = get_node_or_null("Visual")
 	if visual != null:
 		visual.configure(Rect2(Vector2.ZERO, size))
+		# 注册外观回调：与 map_component.draw_on() 同构的接入点。基类默认画
+		# 平涂占位（和美术槽自己的兜底一致），子类 override 画手绘细节。
+		if visual.has_method("set_draw_fn"):
+			visual.set_draw_fn(draw_on)
 		if visual.get("color") != color:
 			visual.set_fill(color)
 	# 碰撞挂在 Visual 下面：拖表现，碰撞跟着走。
@@ -106,6 +110,19 @@ func _refresh() -> void:
 ## 祖先节点（Room、分组）的位移会被累加，所以拖 Room 时碰撞跟着走。
 func body_rect() -> Rect2:
 	return Rect2(stage_position(), Vector2(cells.x * CELL, 24.0 if thin else cells.y * CELL))
+
+
+## 自己在美术槽本地坐标里的整格矩形（原点 = 槽左上角，槽已在 (0,0) 摆好）。
+func art_rect(c: CanvasItem) -> Rect2:
+	return Rect2(Vector2.ZERO, c.size)
+
+
+## 外观钩子：与 map_component.draw_on() 同构。注册到 Visual（visual/art_slot.gd
+## 的 set_draw_fn），在**槽的本地坐标**里画。基类 = 平涂占位，保持原本的样子；
+## 平台 / 闸门 / 回收站会 override 画手绘细节。注意 draw_fn 一旦注册，
+## 槽就不再自己画底色，所以这里必须画满整个 footprint。
+func draw_on(c: CanvasItem) -> void:
+	c.draw_rect(art_rect(c), color)
 
 
 ## 自己在物理坐标空间里的位置（相对 World）。

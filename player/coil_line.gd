@@ -12,6 +12,10 @@ extends Line2D
 ## 两端留出的空隙，免得压在头/脚的形状上。
 @export var inset := 11.0
 
+## 可选的深色描边层（场景里的兄弟 Line2D「Outline」，排在 Coil 之前）：
+## 宽的暗线垫在彩色弹簧下面，让线圈从背景里浮出来。
+@onready var outline: Line2D = get_parent().get_node_or_null("Outline") if get_parent() != null else null
+
 
 func set_between(a: Vector2, b: Vector2) -> void:
 	var span := b - a
@@ -25,3 +29,5 @@ func set_between(a: Vector2, b: Vector2) -> void:
 		packed.append(start.lerp(end, float(i) / float(coils)) + ortho * across)
 	packed.append(end)
 	points = packed
+	if outline != null:
+		outline.points = packed

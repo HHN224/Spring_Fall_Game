@@ -8,6 +8,8 @@ extends Node2D
 ##
 ## 画在世界坐标；父节点 World 负责相机偏移。
 
+const Palette := preload("res://ui/palette.gd")
+
 var game: Node2D
 
 
@@ -45,3 +47,33 @@ func _draw() -> void:
 		var hue: Color = particle.hue
 		hue.a = minf(particle.life / particle.full * 1.5, 1.0)
 		draw_rect(Rect2(particle.pos, Vector2.ONE * particle.size), hue)
+	_draw_rig_feedback()
+
+
+## 弹簧的状态反馈（移植自旧 shaft_art 的 _draw_rig 里的反馈部分）：
+## 蓄力弧、被实体挡住的闪红、粘性面板的胶点与张力、下坠拖尾。
+## 弹簧本体和头脚由 player 场景自己画；这里只画不属于任何节点的临时效果。
+func _draw_rig_feedback() -> void:
+	var rig = game.rig
+	var mint: Color = Palette.MINT
+	var amber: Color = Palette.AMBER
+	if rig.charge > 0.02:
+		draw_arc(rig.head.pos, 19.0, -PI / 2, -PI / 2 + TAU * rig.charge, 36, amber, 1.6, true)
+	if game.spring_blocked > 0.0:
+		draw_circle(game.spring_block_at, 5.0 + 4.0 * game.spring_blocked,
+			Color(1.0, 0.42, 0.29, 0.45))
+		draw_arc(game.spring_block_at, 8.0 + 6.0 * game.spring_blocked, 0.0, TAU, 12,
+			Color(1.0, 0.55, 0.35, 0.8), 1.6, true)
+	var stretch: float = rig.foot.pos.distance_to(rig.head.pos)
+	for body in [rig.head, rig.foot]:
+		if not body.is_stuck():
+			continue
+		var tension := clampf(stretch / maxf(body.stick_hold, 1.0), 0.0, 1.0)
+		var glue: Color = amber.lerp(Color("ff6a4a"), tension)
+		draw_circle(body.stuck_point, 7.0 + 3.0 * tension, Color(glue, 0.22))
+		draw_arc(body.stuck_point, 9.0 + 4.0 * tension, 0.0, TAU, 20, Color(glue, 0.85), 2.0, true)
+	if rig.foot.vel.y > 350.0:
+		var trail := minf(rig.foot.vel.y / 12.0, 84.0)
+		for side: float in [-1.0, 1.0]:
+			var at: Vector2 = rig.foot.pos + Vector2(side * 26.0, -3)
+			draw_line(at, at - Vector2(rig.foot.vel.x * 0.03, trail), Color(mint, 0.32), 2.0, true)

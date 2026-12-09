@@ -219,10 +219,10 @@ func _collect_components() -> void:
 	goals = found.goals
 
 
-## Hands the rooms to the stage, which re-parents them into the scrolling world.
-## See game/stage.gd for the node layout.
+## Hands the authored level branches (rooms, walls, bridges and all) to the
+## scrolling world. See stage.gd for the node layout.
 func _build_stage() -> void:
-	_stage.build(rooms)
+	_stage.build($Level)
 
 
 # --- camera -----------------------------------------------------------------

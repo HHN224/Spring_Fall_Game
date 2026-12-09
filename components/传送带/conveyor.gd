@@ -57,6 +57,14 @@ func reset_state() -> void:
 	flipped = false
 
 
+## 箭头相位随 clock 流动，必须让外观槽跟着重绘；被剔除隐藏的（不在取景框
+## 里）跳过，离屏的传送带不产生重绘开销。
+func tick(g: Node, dt: float) -> void:
+	super.tick(g, dt)
+	if visual != null and visual.is_visible_in_tree():
+		visual.request_redraw()
+
+
 func paint_visual() -> void:
 	visual.set_draw_fn(draw_on)
 
