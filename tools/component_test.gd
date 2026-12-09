@@ -25,6 +25,7 @@ var passed := 0
 var failed := 0
 var feedback_visuals: Array[Node] = []
 var feedback_draws := [0, 0]
+var fragility_draws := [0, 0]
 
 
 func _initialize() -> void:
@@ -50,6 +51,8 @@ func _process(_delta: float) -> bool:
 		return false
 	_check("component art executes the active meter draw callback", feedback_draws[0] > 0)
 	_check("gate art executes the active meter draw callback", feedback_draws[1] > 0)
+	_check("changing platform threshold repaints its fragility", fragility_draws[0] > 0)
+	_check("changing gate threshold repaints its fragility", fragility_draws[1] > 0)
 	for node in feedback_visuals:
 		node.free()
 	feedback_visuals.clear()
@@ -91,6 +94,7 @@ func _run_all() -> void:
 	_shaft_regression()
 	_contact_regressions()
 	_impact_feedback()
+	_fragility_appearance()
 
 
 # --- helpers ----------------------------------------------------------------
@@ -1507,4 +1511,103 @@ func _impact_feedback() -> void:
 	gate_art.visual.draw.connect(func(): feedback_draws[1] += 1, CONNECT_ONE_SHOT)
 	gate_art.break_energy = 972.0
 	gate_art.show_impact(1.35, 600.0)
+	feedback_visuals.append(gate_art)
+
+
+func _fragility_appearance() -> void:
+	print("\n[appearance] linear breakable fragility")
+	var Style := preload("res://visual/breakable_style.gd")
+	var low: float = Style.FRAGILE_ENERGY
+	var high: float = Style.TOUGH_ENERGY
+	var middle := (low + high) * 0.5
+	var fragile: Dictionary = Style.appearance(low)
+	var tough: Dictionary = Style.appearance(high)
+	var mid: Dictionary = Style.appearance(middle)
+	_check("low threshold has maximum fragility", fragile.fragility == 1.0)
+	_check("high threshold has minimum fragility", tough.fragility == 0.0)
+	_check("fragility is linear at the midpoint", is_equal_approx(mid.fragility, 0.5))
+	_check("fragility is linear at the quarter point",
+		is_equal_approx(Style.fragility(lerpf(low, high, 0.25)), 0.75))
+	_check("out-of-range thresholds clamp to the endpoints",
+		Style.fragility(low - 100.0) == 1.0 and Style.fragility(high + 100.0) == 0.0)
+	_check("fragile materials have more initial cracks", fragile.cracks == Style.MAX_CRACKS
+		and tough.cracks == Style.MIN_CRACKS and fragile.cracks > tough.cracks)
+	_check("crack counts round the linear mapping", mid.cracks == roundi(
+		lerpf(float(Style.MIN_CRACKS), float(Style.MAX_CRACKS), 0.5)))
+	var dark: Color = fragile.fill
+	var light: Color = tough.fill
+	var mid_color: Color = mid.fill
+	_check("fragile materials are darker", dark.get_luminance() < light.get_luminance())
+	_check("color uses linear interpolation", mid_color.is_equal_approx(light.lerp(dark, 0.5)))
+	var ordered := true
+	var previous_cracks := Style.MAX_CRACKS
+	var previous_brightness := -1.0
+	for i in 21:
+		var style: Dictionary = Style.appearance(lerpf(low, high, float(i) / 20.0))
+		var fill: Color = style.fill
+		ordered = ordered and int(style.cracks) <= previous_cracks
+		ordered = ordered and fill.get_luminance() >= previous_brightness
+		previous_cracks = int(style.cracks)
+		previous_brightness = fill.get_luminance()
+	_check("increasing thresholds never adds cracks or darkens material", ordered)
+	var contained := true
+	for rect: Rect2 in [Rect2(0, 0, 64, 24), Rect2(0, 0, 64, 256), Rect2(0, 0, 512, 64)]:
+		var paths: Array[PackedVector2Array] = Style.crack_paths(rect, Style.MAX_CRACKS)
+		contained = contained and paths.size() == Style.MAX_CRACKS
+		for path in paths:
+			for point in path:
+				contained = contained and rect.has_point(point)
+	_check("cracks fit thin, vertical and wide platforms", contained)
+	_check("zero cracks draws no paths", Style.crack_paths(Rect2(0, 0, 64, 64), 0).is_empty())
+
+	var board = preload("res://components/可破碎平台/breakable_platform.gd").new()
+	var gate_node = preload("res://level/gate.gd").new()
+	board.threshold = low
+	gate_node.break_energy = low
+	_check("platforms and gates share one appearance scale",
+		board.fragility_style() == gate_node.fragility_style())
+	_check("cracks exist before any impact", board.cracks == Style.MAX_CRACKS)
+	board.threshold = high
+	gate_node.break_energy = high
+	_check("changing the platform threshold changes cracks immediately", board.cracks == Style.MIN_CRACKS)
+	_check("changing the gate threshold changes its material immediately",
+		gate_node.fragility_style().fill == Style.TOUGH_COLOR)
+	# A strong failed hit flashes, but cannot make a solid material look intrinsically weaker.
+	board.prepare(null)
+	var body = preload("res://rig/coil_rig.gd").Body.new(1.35, 16.0)
+	var energy := high * 0.7
+	var speed := sqrt(2.0 * energy * 1000.0 / 1.35)
+	body.vel = Vector2(0, speed)
+	board.on_impact(null, body, {"normal": Vector2.UP, "point": Vector2.ZERO,
+		"energy": energy, "speed": speed, "allow_impact": true})
+	_check("failed impacts keep the intrinsic crack count", not board.broken
+		and board.cracks == Style.MIN_CRACKS and board.hit_flash > 0.0)
+	_check("momentum feedback is preserved", board.impact_meter.alpha() > 0.0)
+	board.reset_state()
+	_check("reset restores intrinsic appearance, not zero cracks", board.cracks == Style.MIN_CRACKS
+		and board.fragility_style().fill == Style.TOUGH_COLOR)
+	board.face = 2
+	board.side_break = true
+	board.side_threshold = low
+	_check("side-only boards use their actual side threshold", board.cracks == Style.MAX_CRACKS)
+	board.side_threshold = 0.0
+	_check("automatic side threshold is reflected in appearance",
+		board.fragility_style() == Style.appearance(high * 0.5))
+	board.side_break = false
+	_check("disabling side reduction restores the main threshold", board.cracks == Style.MIN_CRACKS)
+	board.free()
+	gate_node.free()
+
+	# These real art nodes stay alive until the next frame to exercise draw callbacks.
+	var board_art = load("res://components/可破碎平台/breakable_platform.tscn").instantiate()
+	board_art.position.y = 200.0
+	root.add_child(board_art)
+	board_art.visual.draw.connect(func(): fragility_draws[0] += 1, CONNECT_ONE_SHOT)
+	board_art.threshold = low
+	feedback_visuals.append(board_art)
+	var gate_art = load("res://level/gate.tscn").instantiate()
+	gate_art.position.y = 300.0
+	root.add_child(gate_art)
+	gate_art.visual.draw.connect(func(): fragility_draws[1] += 1, CONNECT_ONE_SHOT)
+	gate_art.break_energy = high
 	feedback_visuals.append(gate_art)

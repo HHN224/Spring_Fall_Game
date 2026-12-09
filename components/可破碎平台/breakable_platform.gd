@@ -11,18 +11,28 @@ extends "res://components/map_component.gd"
 ##
 ## Impact energy uses the incoming physical velocity: ½mv² / 1000.
 const ImpactMeter := preload("res://visual/impact_meter.gd")
+const BreakableStyle := preload("res://visual/breakable_style.gd")
 
-@export_range(0.0, 5000.0, 1.0, "or_greater") var threshold := 320.0
+@export_range(0.0, 5000.0, 1.0, "or_greater") var threshold := 320.0:
+	set(value):
+		threshold = maxf(value, 0.0)
+		_redraw_fragility()
 @export_enum("Top", "Bottom", "Left", "Right", "Any") var face := 0:
 	set(value):
 		face = value
-		_redraw()
+		_redraw_fragility()
 ## 侧面（水平）撞击也能撞碎。勾上后，`face` 是 Top 时侧面撞上来同样能碎。
 ## 水平速度天然比下落慢（有上限），所以侧面撞击会套用 [member side_threshold]
 ## 这个更低的门槛，避免「满速撞上去也撞不碎」。
-@export var side_break := false
+@export var side_break := false:
+	set(value):
+		side_break = value
+		_redraw_fragility()
 ## 侧面撞击的能量门槛（0 表示自动取 threshold 的一半）。
-@export_range(0.0, 5000.0, 1.0, "or_greater") var side_threshold := 0.0
+@export_range(0.0, 5000.0, 1.0, "or_greater") var side_threshold := 0.0:
+	set(value):
+		side_threshold = maxf(value, 0.0)
+		_redraw_fragility()
 ## Seconds until it rebuilds; 0 keeps it broken for the rest of the run.
 @export_range(0.0, 30.0, 0.1) var respawn := 0.0
 ## Platforms sharing a non-empty group shatter together.
@@ -32,13 +42,29 @@ const ImpactMeter := preload("res://visual/impact_meter.gd")
 
 var broken := false
 var respawn_left := 0.0
-var cracks := 0
+## 裂纹由固有门槛决定，而不是累计撞击次数。
+var cracks: int:
+	get:
+		return int(fragility_style().cracks)
 var hit_flash := 0.0
 ## Last failed player impact, expressed as momentum / required momentum.
 var impact_meter := ImpactMeter.new()
 ## 正在播放碎裂动画（节点还在场景里，但已经不参与碰撞）。
 var shattered := false
 var shatter_left := 0.0
+
+
+## 默认按主要破坏面的门槛着色；只接受侧撞的板使用实际侧面门槛。
+func fragility_style() -> Dictionary:
+	var normal := Vector2.RIGHT if face == 2 or face == 3 else Vector2.UP
+	return BreakableStyle.appearance(_effective_threshold(normal))
+
+
+func _redraw_fragility() -> void:
+	_redraw()
+	# draw_fn 不变时 art_slot 不会重绘，修改阈值必须显式刷新外观。
+	if visual != null:
+		visual.request_redraw()
 
 
 func blocks_bodies() -> bool:
@@ -97,7 +123,7 @@ func on_impact(g: Node, body, info: Dictionary) -> void:
 			visual.request_redraw()
 	if info.energy > need * 0.55:
 		hit_flash = 1.0
-		cracks = mini(cracks + 1, 4)
+		# 撞击反馈保持瞬时：不改变用来表示固有易碎程度的裂纹数量。
 		if g != null:
 			g.burst(info.point, AMBER, 3, 130.0)
 			g.play("land", 0.6)
@@ -184,7 +210,6 @@ func reset_state() -> void:
 	super.reset_state()
 	broken = false
 	respawn_left = 0.0
-	cracks = 0
 	hit_flash = 0.0
 	impact_meter.clear()
 	if visual != null:
@@ -212,14 +237,14 @@ func tick(_g: Node, dt: float) -> void:
 		respawn_left -= dt
 		if respawn_left <= 0.0:
 			broken = false
-			cracks = 0
+			_redraw_fragility()
 
 
 func paint_visual() -> void:
 	visual.set_draw_fn(draw_on)
 
 
-## 造型：木板 + 裂纹（随破损增加）+ 阈值与分组标注。本地坐标（原点=组件左上角）。
+## 造型：木板颜色和裂纹数量线性表示易碎程度；阈值与分组标注保留。
 func draw_on(c: CanvasItem) -> void:
 	var rect := local_grid_rect()
 	if shattered:
@@ -234,25 +259,19 @@ func draw_on(c: CanvasItem) -> void:
 			c.draw_string(ThemeDB.fallback_font, rect.position + Vector2(6, 16),
 				"%.1f" % respawn_left, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.68, 0.46, 0.5))
 		return
+	var style := fragility_style()
 	var light := Color("ffe7bc") if hit_flash > 0.5 else AMBER
 	c.draw_rect(Rect2(rect.position + Vector2(0, 4), rect.size), Color("120c10"))
-	c.draw_rect(rect, Color("5c3a2e"))
+	c.draw_rect(rect, style.fill)
 	c.draw_rect(rect, Color(AMBER, 0.65 + 0.35 * hit_flash), false, 1.5)
 	top_edge(c, rect, light, 2.0)
-	# 裂纹随破损增多。
-	var seeds := [0.22, 0.48, 0.74, 0.9]
-	for i in mini(cracks, seeds.size()):
-		var x: float = rect.position.x + rect.size.x * float(seeds[i])
-		var crack := PackedVector2Array([Vector2(x, rect.position.y + 2),
-			Vector2(x - 7, rect.position.y + 12), Vector2(x + 2, rect.position.y + 19),
-			Vector2(x - 5, rect.position.y + 30)])
-		c.draw_polyline(crack, Color("2b1c1a"), 2.0, true)
+	BreakableStyle.draw_cracks(c, rect, style)
 	c.draw_string(ThemeDB.fallback_font, rect.position + Vector2(6, rect.size.y - 6),
-		"%d" % int(threshold), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.78, 0.55, 0.8))
+		"%d" % int(threshold), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(style.text_color, 0.9))
 	if group != "":
 		c.draw_string(ThemeDB.fallback_font, rect.end - Vector2(-6, 6), group,
-			HORIZONTAL_ALIGNMENT_RIGHT, -1, 10, Color(1.0, 0.78, 0.55, 0.45))
-	draw_caption(c, rect.position + Vector2(6, 15), Color(1.0, 0.84, 0.62, 0.9))
+			HORIZONTAL_ALIGNMENT_RIGHT, -1, 10, Color(style.text_color, 0.7))
+	draw_caption(c, rect.position + Vector2(6, 15), Color(style.text_color, 0.9))
 	impact_meter.draw_on(c, rect)
 
 ## 碎裂动画：木板切成 5×3 的碎块，向外飞散 + 旋转 + 淡出。
@@ -261,7 +280,8 @@ func _draw_shatter(c: CanvasItem, rect: Rect2) -> void:
 	var total := maxf(shatter_time, 0.001)
 	var t := clampf(1.0 - shatter_left / total, 0.0, 1.0)
 	var ease_out := 1.0 - pow(1.0 - t, 2.0)
-	c.draw_rect(rect, Color("5c3a2e", 0.45 * (1.0 - t)))
+	var style := fragility_style()
+	c.draw_rect(rect, Color(style.fill, 0.45 * (1.0 - t)))
 	c.draw_rect(rect, Color(AMBER, 0.5 * (1.0 - t)), false, 1.5)
 	var cols := 5
 	var rows := 3
@@ -278,10 +298,10 @@ func _draw_shatter(c: CanvasItem, rect: Rect2) -> void:
 			var alpha := clampf(1.0 - t * 1.15, 0.0, 1.0)
 			c.draw_set_transform(piece_centre + offset, spin, Vector2.ONE)
 			var half := piece_size * 0.5
-			c.draw_rect(Rect2(-half, piece_size), Color("5c3a2e", alpha))
+			c.draw_rect(Rect2(-half, piece_size), Color(style.fill, alpha))
 			c.draw_rect(Rect2(-half, piece_size), Color(AMBER, alpha * 0.85), false, 1.0)
 			c.draw_line(Vector2(-half.x, -half.y), Vector2(half.x, half.y),
-				Color("2b1c1a", alpha), 1.0)
+				Color(style.crack_color, alpha), 1.0)
 	# 收尾闪一下，避免突然消失。
 	if t > 0.75:
 		var bloom := (t - 0.75) / 0.25
