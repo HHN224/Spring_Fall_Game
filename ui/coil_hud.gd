@@ -51,6 +51,44 @@ func _draw() -> void:
 		_text(Vector2(337, 381), "已暂停  ·  按 P 继续", 22, WHITE)
 	elif game.completed:
 		_draw_finish()
+	if game.dialog_open:
+		_draw_dialog()
+	elif game.talk_target != null:
+		_draw_talk_prompt()
+
+
+## 靠近对话点时的小提示。
+func _draw_talk_prompt() -> void:
+	var point = game.talk_target
+	var speaker := String(point.get("speaker")) if point.get("speaker") != null else ""
+	var text := "E  和「%s」对话" % speaker if speaker != "" else "E  对话"
+	var width := 40 + text.length() * 14
+	var rect := Rect2(28 + (792 - width) * 0.5, 596, width, 34)
+	draw_rect(rect, Color(PANEL, 0.96))
+	draw_rect(rect, MINT, false, 1.0)
+	_text(Vector2(rect.position.x + 14, rect.position.y + 22), text, 15, MINT)
+
+
+## 底部对话框：说话人 + 当前一句 + 按键提示。
+func _draw_dialog() -> void:
+	var rect := Rect2(28, 480, 792, 176)
+	draw_rect(rect, Color(BG, 0.96))
+	draw_rect(rect, MINT, false, 1.0)
+	var speaker: String = game.dialog_speaker
+	if speaker != "":
+		draw_rect(Rect2(rect.position + Vector2(14, 12), Vector2(24 + speaker.length() * 17, 26)),
+			Color(MINT, 0.14))
+		_text(rect.position + Vector2(26, 31), speaker, 16, MINT)
+	var line := ""
+	if game.dialog_index < game.dialog_lines.size():
+		line = String(game.dialog_lines[game.dialog_index])
+	draw_multiline_string(game.font, rect.position + Vector2(20, 78), line,
+		HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 40, 17, -1, WHITE)
+	var last: bool = game.dialog_index + 1 >= game.dialog_lines.size()
+	var hint := "E  收起" if last else "E  继续"
+	_text(rect.position + Vector2(rect.size.x - 76, rect.size.y - 14), hint, 13, MUTED)
+	_text(rect.position + Vector2(20, rect.size.y - 14),
+		"%d / %d" % [game.dialog_index + 1, game.dialog_lines.size()], 12, MUTED)
 
 
 func _draw_header() -> void:
@@ -114,6 +152,12 @@ func _draw_telemetry() -> void:
 		state = "弹簧释放"
 	elif not rig.foot.grounded:
 		state = "自由落体" if game.free_fall else "腾空"
+	if rig.reeling:
+		state = "收回中 · %s固定" % ("上半身" if rig.controlling_upper() else "下半身")
+		hue = AMBER
+	elif rig.split:
+		state = "控制%s · 短按F切换 · 长按F收回" % ("上半身" if rig.controlling_upper() else "下半身")
+		hue = AMBER
 	if game.spring_blocked > 0.0:
 		state = "弹簧被实体挡住"
 		hue = Color("ff8a6a")
@@ -133,12 +177,14 @@ func _draw_telemetry() -> void:
 
 
 func _draw_controls() -> void:
-	_card(474, 182)
-	_text(Vector2(860, 500), "操作", 15, MUTED)
-	_control_row(522, "A / D", "左右移动")
-	_control_row(554, "S / ↓", "压缩蓄力 · 松开释放")
-	_control_row(586, "C", "按住回收 · 弹起后提脚")
-	_text(Vector2(860, 613), "上v %.0f / 下v %.0f / 距 %.1f px" % [game.rig.head.vel.y,
+	_card(464, 192)
+	_text(Vector2(860, 486), "操作", 15, MUTED)
+	_control_row(508, "A / D", "左右移动")
+	_control_row(534, "S / ↓", "压缩蓄力 · 松开释放")
+	_control_row(560, "C", "按住回收 · 弹起后提脚")
+	_control_row(586, "空格", "小跳 · 不用弹簧（正常跳一半）")
+	_control_row(612, "F", "短按切换控制 · 长按收回")
+	_text(Vector2(860, 632), "上v %.0f / 下v %.0f / 距 %.1f px" % [game.rig.head.vel.y,
 		game.rig.foot.vel.y, game.rig.head.pos.distance_to(game.rig.foot.pos)], 12, MINT)
 	# 角色尺寸直接读玩家场景的导出值，改尺寸后 HUD 也跟着变。
 	var stand := 84.0
@@ -147,7 +193,7 @@ func _draw_controls() -> void:
 	if player != null and player.get("stand_height") != null:
 		stand = float(player.stand_height)
 		crouch = float(player.crouch_height)
-	_text(Vector2(860, 634), "1 格 = 16 px · 直立约 %.0f / 蹲下 %.0f px" % [stand, crouch], 13, MUTED)
+	_text(Vector2(860, 647), "1 格 = 16 px · 直立约 %.0f / 蹲下 %.0f px" % [stand, crouch], 12, MUTED)
 
 
 func _draw_footer() -> void:
@@ -156,6 +202,8 @@ func _draw_footer() -> void:
 	_text(Vector2(384, 692), "1–4  选层练习", 15, MUTED)
 	_text(Vector2(537, 692), "P  暂停", 15, MUTED)
 	_text(Vector2(660, 692), "L  组件试验场", 15, MUTED)
+	_text(Vector2(780, 692), "F  切换/收回", 15, MUTED)
+	_text(Vector2(900, 692), "E  对话", 15, MUTED)
 	var t: float = game.elapsed
 	_text(Vector2(1000, 692), "%02d:%04.1f" % [int(t / 60.0), fmod(t, 60.0)], 17, MUTED, true)
 

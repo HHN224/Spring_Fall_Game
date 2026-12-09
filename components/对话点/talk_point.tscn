@@ -1,0 +1,20 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://components/对话点/talk_point.gd" id="1_script"]
+[ext_resource type="Script" path="res://visual/art_slot.gd" id="2_visual"]
+
+[sub_resource type="RectangleShape2D" id="1_shape"]
+size = Vector2(128, 64)
+
+[node name="TalkPoint" type="Node2D"]
+script = ExtResource("1_script")
+cells = Vector2i(8, 4)
+
+[node name="Visual" type="Node2D" parent="."]
+script = ExtResource("2_visual")
+
+[node name="Collision" type="StaticBody2D" parent="Visual"]
+
+[node name="Shape" type="CollisionShape2D" parent="Visual/Collision"]
+shape = SubResource("1_shape")
+shape_disabled = true

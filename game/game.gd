@@ -17,6 +17,7 @@ extends Node2D
 # The live state stays on this node (rig, terrain, broken, particles, ...) so the
 # art layer, the HUD and the map components keep reading one copy of it.
 const Rig := preload("res://rig/coil_rig.gd")
+const Geometry := preload("res://collision/geometry.gd")
 const Palette := preload("res://ui/palette.gd")
 const Hud := preload("res://ui/coil_hud.gd")
 const Room := preload("res://level/room.gd")
@@ -74,6 +75,14 @@ var broken := 0
 var completed := false
 @export var finish_on_dock_contact := false
 var paused := false
+## --- 对话 / 交互（E 键） ---------------------------------------------------
+## 离玩家最近、且在交互范围内的对话点（components/对话点）。
+var talk_target: Node = null
+## 对话框是否打开（打开时 physics 暂停，只接受 E 推进/关闭）。
+var dialog_open := false
+var dialog_speaker := ""
+var dialog_lines: Array[String] = []
+var dialog_index := 0
 var shake := 0.0
 var elapsed := 0.0
 var impact_score := 0.0
@@ -274,9 +283,183 @@ func _land(contact: Vector2, speed: float, energy: float, gate: int, cells: int)
 func _input(event: InputEvent) -> void:
 	if not level_loaded:
 		return
-	if not (event is InputEventKey and event.pressed and not event.echo):
+	if not (event is InputEventKey) or event.echo:
 		return
-	_flow.handle_key(event.physical_keycode, event.shift_pressed)
+	var key: Key = event.physical_keycode
+	if dialog_open:
+		if event.pressed and key == KEY_E:
+			_talk()
+		return
+	if event.pressed and key == KEY_E:
+		_talk()
+		return
+	# F 的短按/长按要区分：按下/松开都交给 _f_key。
+	if _f_key(event):
+		return
+	if not event.pressed:
+		return
+	if _jump_key(key):
+		return
+	_flow.handle_key(key, event.shift_pressed)
+
+
+## --- F 键：短按切换控制 / 长按收回 -----------------------------------------
+##
+## 合体状态：按 F → 分离（立刻生效）。
+## 分离状态：短按（< F_HOLD_TIME 就松开）→ 切换控制上半身/下半身；
+##           长按（≥ F_HOLD_TIME）→ 开始收回，把不受控制的一半拉回来。
+const F_HOLD_TIME := 0.35
+var _f_down := false
+var _f_hold := 0.0
+var _f_triggered := false
+
+
+func _f_key(event: InputEventKey) -> bool:
+	if event.physical_keycode != KEY_F:
+		return false
+	if event.pressed:
+		_f_press()
+	else:
+		_f_release()
+	return true
+
+
+func _f_press() -> void:
+	if rig == null or paused or rig.reeling:
+		return
+	_f_down = true
+	_f_hold = 0.0
+	if not rig.split:
+		# 合体：直接分离。这一下算「已触发」，松开时不再切换控制。
+		_f_triggered = true
+		if rig.toggle_split():
+			_split_effects()
+
+
+func _f_release() -> void:
+	var triggered := _f_triggered
+	_f_down = false
+	_f_hold = 0.0
+	_f_triggered = false
+	if triggered or rig == null or not rig.split or rig.reeling:
+		return
+	# 短按：切换控制上半身 / 下半身。
+	rig.toggle_control()
+	var at: Vector2 = rig.head.pos if rig.controlling_upper() else rig.foot.pos
+	_ring(at, MINT, 26.0)
+	_play("land", 0.4)
+	if hud != null:
+		hud.queue_redraw()
+
+
+## 长按计时：由 _advance() 每步推进（暂停/对话时本来就不推进）。
+func _tick_f_hold(dt: float) -> void:
+	if not _f_down or _f_triggered or rig == null:
+		return
+	if not rig.split or rig.reeling:
+		return
+	_f_hold += dt
+	if _f_hold >= F_HOLD_TIME:
+		_f_triggered = true
+		if rig.toggle_split():
+			_split_effects()
+
+
+func _split_effects() -> void:
+	if rig == null:
+		return
+	if rig.split and rig.reeling:
+		var mid: Vector2 = (rig.head.pos + rig.foot.pos) * 0.5
+		_burst(mid, AMBER, 6, 120.0)
+	elif rig.split:
+		_burst(rig.head.pos, MINT, 8, 160.0)
+		_ring(rig.head.pos, MINT, 34.0)
+	else:
+		var middle: Vector2 = (rig.head.pos + rig.foot.pos) * 0.5
+		_burst(middle, AMBER, 10, 170.0)
+		_ring(middle, AMBER, 40.0)
+	_play("land", 0.7)
+	if hud != null:
+		hud.queue_redraw()
+
+
+## 空格：不用弹簧的小跳。吃掉返回 true。
+func _jump_key(key: Key) -> bool:
+	if key != KEY_SPACE or rig == null:
+		return false
+	if rig.small_jump():
+		var at: Vector2 = rig.foot.pos
+		if rig.split:
+			at = rig.head.pos if rig.controlling_upper() else rig.foot.pos
+		_burst(at, MINT, 5, 90.0)
+		_play("launch", 0.35)
+		if hud != null:
+			hud.queue_redraw()
+	return true
+
+
+
+## E 键：没开对话 → 打开最近的对话点；已打开 → 推进 / 最后一句关闭。
+func _talk() -> void:
+	if not dialog_open:
+		if talk_target != null:
+			open_dialog(talk_target)
+		return
+	if dialog_index + 1 >= dialog_lines.size():
+		close_dialog()
+		return
+	dialog_index += 1
+	if hud != null:
+		hud.queue_redraw()
+
+
+## 打开一个对话点的对话（数据由组件的 dialog_data() 提供）。
+func open_dialog(point: Node) -> void:
+	if point == null or not is_instance_valid(point) or not point.has_method("dialog_data"):
+		return
+	var data: Dictionary = point.dialog_data()
+	dialog_speaker = String(data.get("speaker", ""))
+	dialog_lines.clear()
+	for line in data.get("lines", []):
+		dialog_lines.append(String(line))
+	dialog_index = 0
+	if dialog_lines.is_empty():
+		return
+	dialog_open = true
+	talk_target = null
+	if point.has_method("mark_talked"):
+		point.mark_talked()
+	if hud != null:
+		hud.queue_redraw()
+
+
+func close_dialog() -> void:
+	if not dialog_open:
+		return
+	dialog_open = false
+	dialog_lines.clear()
+	dialog_index = 0
+	dialog_speaker = ""
+	if hud != null:
+		hud.queue_redraw()
+
+
+## 每帧刷新「可以对话」的目标：最近的、玩家在范围内的对话点。
+func _refresh_talk_target() -> void:
+	talk_target = null
+	if dialog_open or rig == null:
+		return
+	var foot := rig.foot.pos
+	var best := INF
+	for component in components:
+		if not is_instance_valid(component) or not component.has_method("dialog_data"):
+			continue
+		if component.has_method("can_talk") and not component.can_talk():
+			continue
+		var distance: float = foot.distance_to(component.center())
+		if distance <= float(component.interact_radius_px()) and distance < best:
+			best = distance
+			talk_target = component
 
 
 func _notification(what: int) -> void:
@@ -285,13 +468,40 @@ func _notification(what: int) -> void:
 
 
 func _physics_process(dt: float) -> void:
-	if paused or not level_loaded:
+	if paused or not level_loaded or dialog_open:
 		return
 	_advance(dt, Input.get_axis("coil_left", "coil_right"),
 		Input.is_action_pressed("coil_charge"), Input.is_action_pressed("coil_tuck"))
 
 
+## 收回/合体的视线检测：线段被固体（地形砖/实体组件）挡住吗？
+## 用来避免「隔着墙把头和脚合到一起」。单向平台不算墙。
+func _sight_blocked(from: Vector2, to: Vector2, radius: float) -> bool:
+	if from.distance_squared_to(to) < 0.25:
+		return false
+	var grow := maxf(radius, 1.0)
+	for solid in terrain:
+		var gate: int = solid.gate
+		if gate >= 0 and gate < broken:
+			continue
+		if Geometry.segment_rect(from, to, (solid.rect as Rect2).grow(grow)):
+			return true
+	for component in components:
+		if not is_instance_valid(component) or not component.active:
+			continue
+		if component.is_dynamic() or not component.blocks_bodies():
+			continue
+		var surface_info: Dictionary = component.surface()
+		if String(surface_info.get("name", "")) == "one-way":
+			continue
+		for rect: Rect2 in component.collision_rects():
+			if Geometry.segment_rect(from, to, rect.grow(grow)):
+				return true
+	return false
+
+
 func _advance(dt: float, steer: float, hold: bool, retract: bool) -> void:
+	_tick_f_hold(dt)
 	if not completed:
 		elapsed += dt
 	_tick_world(dt)
@@ -300,6 +510,7 @@ func _advance(dt: float, steer: float, hold: bool, retract: bool) -> void:
 		free_fall = false
 	elif rig.foot.grounded and absf(rig.foot.vel.y) < 1.0:
 		free_fall = true
+	rig.sight_blocked = _sight_blocked
 	rig.step(dt, steer, hold, retract, _on_action, _collide)
 	if not rig.last_release.is_empty():
 		_report_release(rig.last_release)
@@ -323,6 +534,7 @@ func _tick_world(dt: float) -> void:
 		if block.landed_speed > 140.0:
 			_solver.block_impact(block)
 			block.landed_speed = 0.0
+	_refresh_talk_target()
 
 
 # --- 碎裂/清除的组件：退役与复原 -------------------------------------------

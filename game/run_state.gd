@@ -44,6 +44,8 @@ func clear_run() -> void:
 	game.impact_score = 0.0
 	game.impact_gate = -1
 	game.impact_broke = false
+	if game.has_method("close_dialog"):
+		game.close_dialog()
 	# 先把碎裂后被清掉的组件放回原位，再统一 reset，重开时木板才会复原。
 	game.restore_retired_components()
 	for component in game.components:
@@ -98,6 +100,8 @@ func land(contact: Vector2, speed: float, energy: float, gate: int, cells: int) 
 		game.impact_time = 1.7
 		game.impact_gate = gate
 		game.impact_broke = false
+	if game.has_method("close_dialog"):
+		game.close_dialog()
 	var hue := Color("ffad68") if gate >= 0 else Color("85a9bc")
 	game._burst(contact, hue, 5 if speed < 520.0 else 12, speed * 0.30)
 	if speed > 450.0:

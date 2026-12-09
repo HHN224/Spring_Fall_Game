@@ -39,7 +39,10 @@ const BRUSHES := {
 	"conveyor": {"scene": "res://components/传送带/conveyor.tscn", "kind": -1, "label": "传送带", "group": "组件", "color": Color(0.35, 0.70, 0.75)},
 	"damping_medium": {"vmerge": true, "scene": "res://components/缓冲介质/damping_medium.tscn", "kind": -1, "label": "缓冲介质", "group": "组件", "color": Color(0.35, 0.45, 0.70)},
 	"piston": {"scene": "res://components/活塞/piston.tscn", "kind": -1, "label": "活塞", "group": "组件", "color": Color(0.65, 0.65, 0.70)},
-	"圆弧轨道": {"scene": "res://components/圆弧轨道/arc_track.tscn", "kind": -1, "label": "圆弧轨道", "group": "组件", "color": Color(0.50, 0.62, 0.72)},
+	# fixed = 整块组件：一格一格地合并会拆坏它（圆弧会变成一排条、对话点会复制），
+	# 所以这类画笔不参与合并/重建，原地保留。
+	"圆弧轨道": {"fixed": true, "scene": "res://components/圆弧轨道/arc_track.tscn", "kind": -1, "label": "圆弧轨道", "group": "组件", "color": Color(0.50, 0.62, 0.72)},
+	"对话点": {"fixed": true, "scene": "res://components/对话点/talk_point.tscn", "kind": -1, "label": "对话点", "group": "组件", "color": Color(0.62, 0.78, 0.95)},
 	"goal_pad": {"scene": "res://components/目标台/goal_pad.tscn", "kind": -1, "label": "目标台", "group": "组件", "color": Color(0.45, 0.85, 0.55)},
 }
 
@@ -73,6 +76,21 @@ static func brush_key(raw: String) -> String:
 	return ""
 
 
+## 整块组件：不参与格子级的合并/重建。
+##
+## 规则：显式 `fixed`，或者**没有 vmerge** 的画笔。
+## 没有 vmerge 的包括薄条型（冰面/传送带/蹦床/单向平台…）、状态型（闸门/
+## 可破碎板/压力板/活塞/圆弧/对话点/终点线）——它们本来就是「一个组件」，
+## 按格子行合并会把它拆成好几条（网格从 64 px 改成 16 px 后尤其明显：
+## 原来 1 格高的组件现在 4 格高，按行合并 = 碎成 4 条）。
+static func is_fixed(key: String) -> bool:
+	if not BRUSHES.has(key):
+		return false
+	if bool(BRUSHES[key].get("fixed", false)):
+		return true
+	return not bool(BRUSHES[key].get("vmerge", false))
+
+
 ## 从容器里已有的作图节点还原出格子表：`{画笔 id: {格子: true}}`。
 ##
 ## 只认 `BRUSHES` 里登记过的画笔。放置工具会给**所有**放下的节点打
@@ -85,7 +103,8 @@ static func rasterize(container: Node) -> Dictionary:
 			continue
 		# 原样保留场景里的 id 写法（可能是中文目录名），重建时照写回去。
 		var brush := String(child.get_meta(META))
-		if brush_key(brush) == "":
+		var key := brush_key(brush)
+		if key == "" or is_fixed(key):
 			continue
 		if child.get("cells") == null:
 			continue
@@ -117,7 +136,7 @@ static func merge_room(container: Node) -> Dictionary:
 			continue
 		var brush := String(child.get_meta(META))
 		var key := brush_key(brush)
-		if key == "" or child.get("cells") == null:
+		if key == "" or is_fixed(key) or child.get("cells") == null:
 			continue
 		before += 1
 		if brush == "spawn":
@@ -137,7 +156,8 @@ static func merge_room(container: Node) -> Dictionary:
 	for child in container.get_children():
 		if not child.has_meta(META):
 			continue
-		if brush_key(String(child.get_meta(META))) == "":
+		var old_key := brush_key(String(child.get_meta(META)))
+		if old_key == "" or is_fixed(old_key):
 			continue
 		container.remove_child(child)
 		child.queue_free()
@@ -212,7 +232,8 @@ static func rebuild(container: Node, cells: Dictionary) -> int:
 	for child in container.get_children():
 		if not child.has_meta(META):
 			continue
-		if brush_key(String(child.get_meta(META))) == "":
+		var old_key := brush_key(String(child.get_meta(META)))
+		if old_key == "" or is_fixed(old_key):
 			continue
 		container.remove_child(child)
 		child.queue_free()
@@ -220,7 +241,7 @@ static func rebuild(container: Node, cells: Dictionary) -> int:
 	var created := 0
 	for brush: String in grouped.keys():
 		var key := brush_key(brush)
-		if key == "":
+		if key == "" or is_fixed(key):
 			continue
 		var set: Dictionary = grouped[brush]
 		if set.is_empty():

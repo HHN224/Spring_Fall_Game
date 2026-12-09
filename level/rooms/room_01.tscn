@@ -9,6 +9,7 @@
 [ext_resource type="Script" path="res://components/蹦床/trampoline.gd" id="7_mrcrd"]
 [ext_resource type="PackedScene" path="res://level/spawn_point.tscn" id="8_spawn"]
 [ext_resource type="Script" path="res://components/可破碎平台/breakable_platform.gd" id="9_c30i3"]
+[ext_resource type="PackedScene" path="res://components/对话点/talk_point.tscn" id="10_talk"]
 
 [node name="Room" type="Node2D" unique_id=631443180]
 script = ExtResource("1_room")
@@ -60,3 +61,7 @@ script = ExtResource("9_c30i3")
 threshold = 4014.0
 cells = Vector2i(16, 4)
 metadata/grid_brush = "breakable_platform"
+[node name="对话点" parent="." instance=ExtResource("10_talk")]
+position = Vector2(64, 448)
+speaker = "老技师"
+text = "这层是你掉的第几层？\n按住 S 蓄力，松开跳起来。\n落到最底下就能回收。"

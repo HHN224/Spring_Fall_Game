@@ -38,6 +38,11 @@ var _layout_head := Vector2.ZERO
 var _layout_foot := Vector2.ZERO
 var _layout_captured := false
 
+@export_group("分体")
+## 分离（F）时给上半身/下半身「各自方向」的冲量大小（px/s）。
+## 越大分得越开、分离越快；越小分得越近、更容易收回。
+@export_range(80.0, 1200.0, 10.0) var split_impulse := 420.0
+
 @export_group("跳跃与伸缩杆")
 ## 满蓄力跳的**脚部升高**（px）。和 [member rod_settle_length] 双向联动：
 ## 改这个数字，杆长会自动换算；改杆长，这个数字也会自动更新。
@@ -106,6 +111,8 @@ var foot_art = null
 var head_painter = null
 var foot_painter = null
 var coil = null
+## 弹簧原来的摆动幅度（分离成绳子时临时调小，合体时恢复）。
+var _coil_amplitude := 10.5
 var head_shape: CollisionShape2D = null
 var foot_shape: CollisionShape2D = null
 var animation: AnimationPlayer = null
@@ -128,6 +135,8 @@ func _bind_nodes() -> void:
 	head = find_child("Head", true, false) as Node2D
 	foot = find_child("Foot", true, false) as Node2D
 	coil = find_child("Coil", true, false)
+	if coil != null and coil.get("amplitude") != null:
+		_coil_amplitude = float(coil.get("amplitude"))
 	animation = find_child("Animation", true, false) as AnimationPlayer
 	audio_root = find_child("Audio", true, false)
 	head_shape = find_child("HeadShape", true, false) as CollisionShape2D
@@ -180,6 +189,10 @@ func _apply_rig() -> void:
 	rig.rod_settle_length = clampf(rod_settle_length, rig.min_length, ROD_MAX_PX)
 	rig.rod_retract_length = clampf(rod_retract_length, rig.min_length, rig.rod_settle_length)
 	rig.launch_impulse = BASE_LAUNCH_IMPULSE * maxf(0.2, jump_power)
+	# 小跳不用弹簧，但高度固定是当前正常跳的一半。
+	rig.small_jump_speed = rig.small_jump_speed_for(jump_height)
+	# 分离力度（策划可调）。
+	rig.split_impulse = split_impulse
 	_apply_shapes()
 
 
@@ -312,7 +325,13 @@ func sync() -> void:
 	_paint(foot_art, foot_painter, rig.foot.radius, Color("adcac7"), hue)
 	if coil != null:
 		coil.set_between(head_pos, foot_pos)
-		coil.default_color = hue
+		if rig.split:
+			# 上下半身分离：弹簧变成一根细的「绳子」；收回时变成琥珀色。
+			coil.amplitude = 1.5
+			coil.default_color = Color("d9a05b") if rig.reeling else Color("9fb3c8")
+		else:
+			coil.amplitude = _coil_amplitude
+			coil.default_color = hue
 
 
 ## 弹簧的整体颜色：被实体挡住时闪红 → 空中释放全琥珀 → 常规蓄力渐变。

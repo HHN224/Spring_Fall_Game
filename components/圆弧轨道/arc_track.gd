@@ -37,12 +37,76 @@ extends "res://components/map_component.gd"
 		mode = value
 		_redraw()
 
+## 半径模式：直接给半径（格），占格由半径自动推出来（拖网格手柄改的也是半径）。
+## 四分之一：占格 = 2r × 2r？不，是 r × r；半圆：占格 = 2r × r。
+@export_range(1, 32, 1) var radius_cells := 8:
+	set(value):
+		radius_cells = maxi(1, value)
+		_apply_cells()
+## 形状：四分之一 = 原来的 1/4 弧；半圆 = 一个整节点（U 形槽 / 圆拱，碰撞是整段半圆）。
+@export_enum("四分之一", "半圆") var shape := 0:
+	set(value):
+		shape = value
+		_apply_cells()
+		_redraw()
+
 const ARC_STEPS := 24
+const HALF_STEPS := 48
+var _ready_init := false
 
 
-## 弧半径（像素）。外接框按正方形用：取 cells 较小的一边。
+## 弧半径（像素）。半径模式：直接由 radius_cells 决定。
 func radius_px() -> float:
-	return float(mini(cells.x, cells.y)) * CELL
+	return float(maxi(radius_cells, 1)) * CELL
+
+
+## 从 cells 反推半径（拖网格手柄时用）。
+func _radius_from_cells() -> int:
+	if shape == 1:
+		return maxi(maxi(cells.y, roundi(float(cells.x) * 0.5)), 1)
+	return maxi(maxi(cells.x, cells.y), 1)
+
+
+## 把占格按「半径 + 形状」补齐：四分之一 r×r；半圆 2r×r。
+func _apply_cells() -> void:
+	var r := maxi(radius_cells, 1)
+	var want := Vector2i(r, r) if shape == 0 else Vector2i(r * 2, r)
+	if cells != want:
+		cells = want
+
+
+func _ready() -> void:
+	super._ready()
+	if not _ready_init:
+		_ready_init = true
+		# 场景里存的是 cells；先按它反推半径，再补齐（四分之一/半圆两种都兼容）。
+		radius_cells = _radius_from_cells()
+		_apply_cells()
+	_update_dims()
+
+
+## 编辑器里同步：拖手柄改了 cells → 反推半径 → 重新补齐占格。
+func _process(delta: float) -> void:
+	super._process(delta)
+	if not Engine.is_editor_hint():
+		return
+	var r := _radius_from_cells()
+	if r != radius_cells:
+		radius_cells = r
+		if shape == 1:
+			var want := Vector2i(r * 2, r)
+			if cells != want:
+				cells = want
+		else:
+			var want := Vector2i(r, r)
+			if cells != want:
+				cells = want
+	_update_dims()
+
+
+## 编辑器的参考框（半径大小）；仅当 _shape 有值时用。
+func _update_dims() -> void:
+	pass
 
 
 ## 弧心的槽内本地坐标，和从弧心指向外接框内部的两条轴向单位向量。
@@ -75,12 +139,51 @@ func tilts_bodies() -> bool:
 ## 求解器读的入口：世界坐标圆心 → 槽本地坐标 → 静态解算 → 转回世界坐标。
 ## 法线不需要旋回（轴向对齐，局部方向 = 世界方向）。
 func deepest_contact(centre: Vector2, radius: float, skin := 0.0) -> Dictionary:
+	if shape == 1:
+		return _half_contact(centre, radius, skin)
 	var origin := stage_position()
 	var local: Array = frame()
 	var hit := contact(centre - origin, radius, local[0], local[1], local[2],
 		radius_px(), is_pipe(), skin)
 	if hit.is_empty():
 		return {}
+	hit["point"] = hit["point"] + origin
+	return hit
+
+
+## 半圆（整节点）的解析接触。
+##
+## 本地原点 = 组件左上角，占格 2r × r：
+##   凹面 U 形槽（默认）：圆心在箱顶边中点 (r,0)，实体 = 下半圆外侧，
+##     槽口朝上；圆心的法线从弧面指向槽心。
+##   凸面圆拱：圆心在箱底边中点 (r,r)，实体 = 上半圆盘，圆心法线向外。
+func _half_contact(centre: Vector2, body_radius: float, skin: float) -> Dictionary:
+	var origin := stage_position()
+	var r := radius_px()
+	if r <= 0.001:
+		return {}
+	var local := centre - origin
+	var c := Vector2(r, 0.0) if is_pipe() else Vector2(r, r)
+	var q := local - c
+	var dist := q.length()
+	var dir := q / dist if dist > 0.0001 else Vector2.UP
+	var hit := {}
+	if is_pipe():
+		# 槽口上方是空气：圆心在开口平面以上就不碰。
+		if q.y < -skin:
+			return {}
+		if dist + body_radius <= r + skin:
+			return {}
+		hit = {"normal": -dir, "penetration": dist + body_radius - r,
+			"point": c + dir * r, "inside": dist >= r}
+	else:
+		# 圆拱：圆心低于底边就没有接触。
+		if q.y > skin:
+			return {}
+		if dist >= r + body_radius - skin:
+			return {}
+		hit = {"normal": dir, "penetration": r + body_radius - dist,
+			"point": c + dir * r, "inside": dist < r}
 	hit["point"] = hit["point"] + origin
 	return hit
 
@@ -216,6 +319,9 @@ static func _keep_nearer(best: Dictionary, candidate: Dictionary) -> Dictionary:
 
 ## 手绘：实体区填色 + 弧面描边 + 径向短刻线 + 直边描线，与地形同一套颜色。
 func draw_on(c: CanvasItem) -> void:
+	if shape == 1:
+		_draw_half(c)
+		return
 	var r := radius_px()
 	var local: Array = frame()
 	var corner: Vector2 = local[0]
@@ -252,3 +358,41 @@ func draw_on(c: CanvasItem) -> void:
 		c.draw_line(corner, corner + u1 * r, Palette.EDGE, 1.5)
 		c.draw_line(corner, corner + u2 * r, Palette.EDGE, 1.5)
 	draw_caption(c, corner + u1 * 8.0 + u2 * 16.0, Color(0.75, 1.0, 0.93, 0.9))
+
+## 半圆造型：U 形槽（凹面）或圆拱（凸面）。
+func _draw_half(c: CanvasItem) -> void:
+	var r := radius_px()
+	var hue: Color = Palette.EDGE
+	var fill := Color("172a37") if is_pipe() else Color("263f4d")
+	var arc := PackedVector2Array()
+	if is_pipe():
+		var cpt := Vector2(r, 0.0)
+		for i in HALF_STEPS + 1:
+			var a := PI * float(i) / float(HALF_STEPS)   # 0 → π：下半圆
+			arc.append(cpt + Vector2(cos(a), sin(a)) * r)
+		var poly := PackedVector2Array([Vector2(0, 0), Vector2(0, r), Vector2(2.0 * r, r),
+			Vector2(2.0 * r, 0)])
+		poly.append_array(arc)
+		c.draw_colored_polygon(poly, fill)
+		c.draw_polyline(arc, hue, 2.0, true)
+		c.draw_line(Vector2(0, 0), Vector2(0, r), hue, 1.5)
+		c.draw_line(Vector2(2.0 * r, 0), Vector2(2.0 * r, r), hue, 1.5)
+	else:
+		var cpt := Vector2(r, r)
+		for i in HALF_STEPS + 1:
+			var a := PI + PI * float(i) / float(HALF_STEPS)   # π → 2π：上半圆
+			arc.append(cpt + Vector2(cos(a), sin(a)) * r)
+		var poly := PackedVector2Array(arc)
+		poly.append(cpt)
+		c.draw_colored_polygon(poly, fill)
+		c.draw_polyline(arc, hue, 2.0, true)
+		c.draw_line(Vector2(0, r), Vector2(2.0 * r, r), hue, 1.5)
+	# 半径刻线，方便看出半径大小。
+	for i in range(2, HALF_STEPS - 1, 6):
+		if i < arc.size():
+			var at: Vector2 = arc[i]
+			var cpt2 := Vector2(r, 0.0) if is_pipe() else Vector2(r, r)
+			c.draw_line(cpt2, at, Color(hue, 0.14), 1.0)
+	c.draw_string(ThemeDB.fallback_font, Vector2(8, 14), "R %d 格" % radius_cells,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(hue, 0.8))
+	draw_caption(c, Vector2(8, r + 16), Color(hue, 0.9))
