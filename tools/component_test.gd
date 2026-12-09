@@ -12,15 +12,12 @@ extends SceneTree
 const DT := 1.0 / 240.0
 const CELL := 64
 const MapComponent := preload("res://components/map_component.gd")
-<<<<<<< HEAD
-=======
 const GridResize := preload("res://addons/grid_editor/grid_resize.gd")
 const GridSpace := preload("res://visual/grid_space.gd")
 const PaintModel := preload("res://addons/grid_editor/paint_model.gd")
 const PaintWindow := preload("res://addons/grid_editor/paint_window.gd")
 const RoomScript := preload("res://level/room.gd")
 const LevelScript := preload("res://level/level.gd")
->>>>>>> main
 
 var lab: Node
 var frame := 0
@@ -86,14 +83,6 @@ func _run_all() -> void:
 
 # --- helpers ----------------------------------------------------------------
 
-<<<<<<< HEAD
-func _silence_test_audio(game: Node) -> void:
-	# Fast manual physics tests must not leave WAV playback queued on the audio
-	# mixing thread at immediate exit. Audio is not part of these assertions.
-	for player: AudioStreamPlayer in game.sounds.values():
-		player.stop()
-		player.stream = null
-=======
 func _silence_test_audio(game_node: Node) -> void:
 	# Fast manual physics tests must not leave playback queued on the audio
 	# mixing thread at immediate exit. Audio is not part of these assertions.
@@ -104,7 +93,6 @@ func _silence_test_audio(game_node: Node) -> void:
 		if player is AudioStreamPlayer:
 			player.stop()
 			player.stream = null
->>>>>>> main
 
 
 func _station(index: int) -> void:
@@ -527,12 +515,7 @@ func _regressions() -> void:
 		lab.rig.place(Vector2(1172, 1264), false)
 		lab.free_fall = false
 		var x0: float = crate.position.x
-<<<<<<< HEAD
-		# Allow the Web-sized rig to close the gap at the unchanged 650 px/s²
-		# walking acceleration before measuring sustained push (0.75 s).
-=======
 		# Give the rig time to close the gap at the normal walking acceleration.
->>>>>>> main
 		_step(180, 1.0)
 		var x1: float = crate.position.x
 		_step(240, 1.0)
@@ -806,7 +789,6 @@ func _shaft_regression() -> void:
 	print("\n[+] original shaft")
 	var shaft = load("res://main.tscn").instantiate()
 	root.add_child(shaft)
-	_silence_test_audio(shaft)
 	shaft.process_mode = Node.PROCESS_MODE_DISABLED
 	_check("five rooms", shaft.rooms.size() == 5, str(shaft.rooms.size()))
 	_check("four gates", shaft.gates.size() == 4, str(shaft.gates.size()))
@@ -1096,18 +1078,6 @@ func _lab_structure() -> void:
 		if not p.is_equal_approx(p.snapped(Vector2(CELL, CELL))):
 			snapped = false
 	_check("components sit on the grid", snapped)
-<<<<<<< HEAD
-
-
-# --- Web feel regression ----------------------------------------------------
-# Reference samples are from the original physics.js World(1), dt=1/240,
-# spawn foot=(120,334), head=(120,278), a flat floor at y=350. They are measured
-# trajectories, not a second copy of the GDScript solver. Vector2 is float32,
-# hence small tolerances rather than a bitwise equality with JS doubles.
-var reference_rig = null
-var reference_rects: Array[Rect2] = [Rect2(-10000, 350, 20000, 30)]
-
-=======
 	# 编辑器里看到的占位块必须**罩住**碰撞形状，否则改尺寸时会看错。
 	# 允许视觉比碰撞大（活塞的杆要画在底座外面），但不允许碰撞跑到视觉外面。
 	var aligned := true
@@ -1174,7 +1144,6 @@ var reference_rig = null
 var reference_rects: Array[Rect2] = [Rect2(-10000, 350, 20000, 30)]
 
 
->>>>>>> main
 func _reference_collision(body, allow_impact: bool) -> void:
 	for rect in reference_rects:
 		var info := MapComponent.circle_rect(body.pos, body.radius, rect)
@@ -1189,24 +1158,15 @@ func _reference_collision(body, allow_impact: bool) -> void:
 		if normal.y < -0.65:
 			body.grounded = true
 
-<<<<<<< HEAD
-=======
 
->>>>>>> main
 func _reference_step(count: int, steer := 0.0, hold := false, retract := false) -> void:
 	for i in count:
 		reference_rig.step(DT, steer, hold, retract, func(_a, _b, _c): pass, _reference_collision)
 
-<<<<<<< HEAD
-func _web_reference() -> void:
-	print("\n[Web feel] same input / same flat geometry")
-	reference_rig = preload("res://coil_rig.gd").new()
-=======
 
 func _web_reference() -> void:
 	print("\n[Web feel] same input / same flat geometry")
 	reference_rig = preload("res://rig/coil_rig.gd").new()
->>>>>>> main
 	reference_rig.place(Vector2(120, 334), false)
 	_reference_step(480)
 	var rest_span: float = reference_rig.foot.pos.y - reference_rig.head.pos.y
@@ -1263,12 +1223,8 @@ func _web_reference() -> void:
 	_reference_step(1)
 	var momentum: float = reference_rig.head.vel.y * reference_rig.head.mass + reference_rig.foot.vel.y * reference_rig.foot.mass
 	var expected: float = (reference_rig.head.mass + reference_rig.foot.mass) * (200.0 + reference_rig.GRAVITY * DT)
-<<<<<<< HEAD
-	_check("Web aerial release fires two opposite bodies", reference_rig.head.vel.y < 0.0 and reference_rig.foot.vel.y > 900.0)
-=======
 	_check("Web aerial release fires two opposite bodies",
 		reference_rig.head.vel.y < 0.0 and reference_rig.foot.vel.y > 900.0)
->>>>>>> main
 	_check("Web aerial impulse conserves COM momentum", absf(momentum - expected) < 0.001,
 		"%.5f / %.5f" % [momentum, expected])
 
@@ -1285,11 +1241,8 @@ func _web_reference() -> void:
 	reference_rig = null
 
 
-<<<<<<< HEAD
-=======
 ## Same real velocity must mean the same impact, whether or not the bookkeeping
 ## calls it a clean drop. Component and tile plates break-and-continue in one step.
->>>>>>> main
 func _contact_regressions() -> void:
 	print("\n[Web feel] pre-contact speed / component collision parity")
 	var game = load("res://main.tscn").instantiate()
@@ -1338,11 +1291,7 @@ func _contact_regressions() -> void:
 	game._collide(game.rig.foot, true)
 	var tile_y: float = game.rig.foot.pos.y
 	var tile_speed: float = game.rig.foot.vel.y
-<<<<<<< HEAD
-	var plate = preload("res://components/breakable_platform.gd").new()
-=======
 	var plate = preload("res://components/可破碎平台/breakable_platform.gd").new()
->>>>>>> main
 	plate.position = Vector2(0, 350)
 	plate.cells = Vector2i(16, 1)
 	plate.threshold = 120.0
@@ -1354,18 +1303,12 @@ func _contact_regressions() -> void:
 	_check("component shatters on pre-resolution speed", plate.broken)
 	_check("broken plate does not stop or push out the foot",
 		absf(game.rig.foot.vel.y - tile_speed) < 0.001 and absf(game.rig.foot.pos.y - tile_y) < 0.001,
-<<<<<<< HEAD
-		"vy=%.1f / tile %.1f, y=%.1f / tile %.1f" % [game.rig.foot.vel.y, tile_speed, game.rig.foot.pos.y, tile_y])
-	_check("broken plate keeps downward momentum", game.rig.foot.vel.y > 600.0 and not game.rig.foot.grounded)
-
-=======
 		"vy=%.1f / tile %.1f, y=%.1f / tile %.1f" % [game.rig.foot.vel.y, tile_speed,
 			game.rig.foot.pos.y, tile_y])
 	_check("broken plate keeps downward momentum",
 		game.rig.foot.vel.y > 600.0 and not game.rig.foot.grounded)
 
 	plate.spawn_position = Vector2(0, 350)
->>>>>>> main
 	plate.reset_state()
 	game.rig.place(Vector2(500, 335), false)
 	game.rig.foot.vel = Vector2(0, 800)
@@ -1373,25 +1316,16 @@ func _contact_regressions() -> void:
 	_check("constraint corrections cannot shatter geometry", not plate.broken)
 
 	# Ordinary hard components use the same 0.12 restitution as tile geometry.
-<<<<<<< HEAD
-	var solid = preload("res://components/solid_block.gd").new()
-=======
 	var solid = preload("res://components/实体平台/solid_block.gd").new()
->>>>>>> main
 	solid.position = Vector2(0, 350)
 	solid.cells = Vector2i(16, 1)
 	game.components.assign([solid])
 	game.rig.place(Vector2(500, 335), false)
 	game.rig.foot.vel = Vector2(0, 800)
 	game._collide(game.rig.foot, true)
-<<<<<<< HEAD
-	_check("hard components preserve Web landing rebound", absf(game.rig.foot.vel.y + 96.0) < 0.01)
-	var pressure = preload("res://components/impact_plate.gd").new()
-=======
 	_check("hard components preserve Web landing rebound", absf(game.rig.foot.vel.y + 96.0) < 0.01,
 		"vy=%.2f" % game.rig.foot.vel.y)
 	var pressure = preload("res://components/冲击压力板/impact_plate.gd").new()
->>>>>>> main
 	pressure.position = Vector2(0, 350)
 	pressure.cells = Vector2i(16, 1)
 	pressure.threshold = 0.0
@@ -1400,11 +1334,7 @@ func _contact_regressions() -> void:
 	game.rig.foot.vel = Vector2(0, 800)
 	game._collide(game.rig.foot, false)
 	_check("constraint pass cannot fire even a zero-threshold plate", not pressure.triggered)
-<<<<<<< HEAD
-	var trampoline = preload("res://components/trampoline.gd").new()
-=======
 	var trampoline = preload("res://components/蹦床/trampoline.gd").new()
->>>>>>> main
 	trampoline.position = Vector2(0, 350)
 	trampoline.cells = Vector2i(16, 1)
 	trampoline.min_impact = 0.0
@@ -1412,12 +1342,8 @@ func _contact_regressions() -> void:
 	game.rig.place(Vector2(500, 335), false)
 	game.rig.foot.vel = Vector2(0, 800)
 	game._collide(game.rig.foot, false)
-<<<<<<< HEAD
-	_check("constraint pass cannot launch even a zero-minimum trampoline", game.rig.foot.vel.y == 0.0 and trampoline.squash == 0.0)
-=======
 	_check("constraint pass cannot launch even a zero-minimum trampoline",
 		game.rig.foot.vel.y == 0.0 and trampoline.squash == 0.0)
->>>>>>> main
 	game.components.clear()
 	plate.free()
 	solid.free()

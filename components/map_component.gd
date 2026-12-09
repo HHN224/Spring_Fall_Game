@@ -12,21 +12,12 @@ extends Node2D
 ##
 ## Runtime contract
 ## ----------------
-<<<<<<< HEAD
-## coil_demo gathers these nodes when the level starts and calls:
-##   prepare(game)                  once, before the first tick
-##   tick(game, dt)                 every physics step (240 Hz)
-##   accept_hit(body, info)         may veto a body collision (one-way platforms)
-##   on_impact(game, body, info)    before collision response; may remove geometry
-##   on_hit(game, body, info)       after the body has been pushed out of the rect
-=======
 ## shaft_builder.collect() finds these nodes by asking is_map_component(), and
 ## the level drives them:
 ##   prepare(game)                    once, before the first tick
 ##   tick(game, dt)                   every physics step (240 Hz)
 ##   accept_hit(body, info)           may veto a body collision (one-way platforms)
 ##   on_hit(game, body, info)         after the body has been pushed out of the rect
->>>>>>> main
 ##   on_block_hit(game, block, info)  same, when a pushable block lands on it
 ##   on_channel(game, on)             the pressure-plate channel switched
 ##   paint_visual()                   recolours the art slot from current state
@@ -38,10 +29,6 @@ extends Node2D
 ##   speed       float    incoming speed against the normal (>= 0)
 ##   vel_before  Vector2  body velocity before the collision was resolved
 ##   drop_cells  int      whole grid cells fallen, 0 when not a clean drop
-<<<<<<< HEAD
-##   energy      float    ½mv² / 1000 from actual contact speed; 0 on constraints
-##   allow_impact bool    true only for integration, false for positional passes
-=======
 ##   energy      float    ½msv² / 1000, the same unit the HUD calls 破板能量
 ##
 ## Drawing
@@ -52,7 +39,6 @@ extends Node2D
 ## this file works in local space (origin = the component's top-left corner),
 ## which is why a component can simply draw itself
 ## instead of being painted by an external canvas.
->>>>>>> main
 
 const CELL := 64
 const Palette := preload("res://ui/palette.gd")
