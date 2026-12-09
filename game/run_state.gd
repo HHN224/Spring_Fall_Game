@@ -44,6 +44,10 @@ func clear_run() -> void:
 	game.impact_score = 0.0
 	game.impact_gate = -1
 	game.impact_broke = false
+	for gate in game.gates:
+		var gate_node: Node = gate.get("node")
+		if is_instance_valid(gate_node) and gate_node.has_method("clear_impact"):
+			gate_node.clear_impact()
 	# 先把碎裂后被清掉的组件放回原位，再统一 reset，重开时木板才会复原。
 	game.restore_retired_components()
 	for component in game.components:
@@ -74,6 +78,9 @@ func _inside_solid(at: Vector2) -> bool:
 
 
 func break_gate(gate: int, contact: Vector2, energy: float, cells: int) -> void:
+	var gate_node: Node = game.gates[gate].get("node")
+	if is_instance_valid(gate_node) and gate_node.has_method("clear_impact"):
+		gate_node.clear_impact()
 	game.broken = gate + 1
 	game.impact_score = energy
 	game.impact_cells = cells

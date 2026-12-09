@@ -23,6 +23,8 @@ var lab: Node
 var frame := 0
 var passed := 0
 var failed := 0
+var feedback_visuals: Array[Node] = []
+var feedback_draws := [0, 0]
 
 
 func _initialize() -> void:
@@ -41,7 +43,16 @@ func _process(_delta: float) -> bool:
 	frame += 1
 	if frame < 3:
 		return false
-	_run_all()
+	if frame == 3:
+		_run_all()
+		# Leave real art slots alive for a frame so Godot invokes their draw
+		# callbacks with active meters (not just pure feedback state assertions).
+		return false
+	_check("component art executes the active meter draw callback", feedback_draws[0] > 0)
+	_check("gate art executes the active meter draw callback", feedback_draws[1] > 0)
+	for node in feedback_visuals:
+		node.free()
+	feedback_visuals.clear()
 	print("\n%d passed, %d failed" % [passed, failed])
 	quit(1 if failed > 0 else 0)
 	return true
@@ -79,6 +90,7 @@ func _run_all() -> void:
 	_asset_paths()
 	_shaft_regression()
 	_contact_regressions()
+	_impact_feedback()
 
 
 # --- helpers ----------------------------------------------------------------
@@ -1350,3 +1362,149 @@ func _contact_regressions() -> void:
 	pressure.free()
 	trampoline.free()
 	game.free()
+
+
+func _impact_feedback() -> void:
+	print("\n[feedback] single-hit momentum meters")
+	var Meter := preload("res://visual/impact_meter.gd")
+	var meter = Meter.new()
+	_check("meter starts invisible", meter.alpha() == 0.0)
+	# m=1.35, v=600, E_required=972: p=810, p_required=1620 => 50%,
+	# although the ENERGY ratio would only be 25%.
+	meter.show_hit(1.35, 600.0, 972.0)
+	_check("meter divides momentum, not energy", absf(meter.ratio - 0.5) < 0.00001,
+		"ratio=%.3f" % meter.ratio)
+	_check("meter uses physical mass and speed", absf(meter.momentum - 810.0) < 0.001
+		and absf(meter.required_momentum - 1620.0) < 0.001)
+	meter.tick(0.08)
+	_check("first 80ms flash is fully visible", is_equal_approx(meter.alpha(), 1.0))
+	meter.tick(0.21)
+	_check("meter fades instead of changing the ratio", absf(meter.alpha() - 0.5) < 0.00001
+		and absf(meter.ratio - 0.5) < 0.00001)
+	meter.tick(0.22)
+	_check("meter fully disappears after half a second", meter.alpha() == 0.0)
+	_check("idle meter stops requesting redraws", not meter.tick(DT))
+	meter.show_hit(1.35, 300.0, 972.0)
+	_check("new impacts replace rather than accumulate", absf(meter.ratio - 0.25) < 0.00001
+		and meter.alpha() == 1.0)
+	var time_before: float = meter.remaining
+	_check("standing gravity does not restart the flash", not meter.show_hit(1.35, 4.375, 972.0)
+		and is_equal_approx(meter.remaining, time_before))
+	meter.show_hit(1.0, 60.0, 0.0)
+	_check("zero energy threshold respects the existing minimum speed",
+		absf(meter.ratio - 2.0 / 3.0) < 0.00001 and is_finite(meter.ratio))
+	var box := Rect2(0, 0, 192, 64)
+	var inset: Rect2 = Meter.inset_rect(box)
+	_check("meter fits strictly inside the component", box.encloses(inset)
+		and inset.size.x < box.size.x and inset.size.y < box.size.y)
+	var thin := Rect2(0, 0, 192, 24)
+	_check("thin gates retain room for readable percentages", Meter.inset_rect(thin).size.y >= 13.0)
+
+	var board = preload("res://components/可破碎平台/breakable_platform.gd").new()
+	board.threshold = 972.0
+	board.prepare(null)
+	var body = preload("res://rig/coil_rig.gd").Body.new(1.35, 16.0)
+	body.vel = Vector2(0, 600)
+	var info := {"normal": Vector2.UP, "point": Vector2.ZERO, "energy": 243.0,
+		"speed": 600.0, "allow_impact": true}
+	board.on_impact(null, body, info)
+	_check("failed player hits show a component meter", not board.broken
+		and absf(board.impact_meter.ratio - 0.5) < 0.00001 and board.impact_meter.alpha() > 0.0)
+	board.tick(null, 0.29)
+	_check("component ticks drive the fade", absf(board.impact_meter.alpha() - 0.5) < 0.00001)
+	board.reset_state()
+	_check("component reset clears the meter", board.impact_meter.alpha() == 0.0)
+	info.allow_impact = false
+	board.on_impact(null, body, info)
+	_check("constraint passes never show feedback", board.impact_meter.alpha() == 0.0)
+	info.allow_impact = true
+	info.normal = Vector2.DOWN
+	board.on_impact(null, body, info)
+	_check("non-breakable faces never show feedback", board.impact_meter.alpha() == 0.0)
+	info.normal = Vector2.UP
+	board.threshold = 120.0
+	board.on_impact(null, body, info)
+	_check("directly destroyed components never show a meter", board.broken
+		and board.impact_meter.alpha() == 0.0)
+	board.reset_state()
+	board.threshold = 972.0
+	board.on_impact(null, body, info)
+	board.on_channel(null, true)
+	_check("channel destruction clears an earlier meter", board.broken
+		and board.impact_meter.alpha() == 0.0)
+	board.reset_state()
+	board.on_impact(null, body, info)
+	board.shatter_from_group(null)
+	_check("group destruction clears an earlier meter", board.impact_meter.alpha() == 0.0)
+	board.reset_state()
+	board.side_break = true
+	board.side_threshold = 486.0
+	info.normal = Vector2.LEFT
+	board.on_impact(null, body, info)
+	_check("side hits use the side break threshold", absf(board.impact_meter.ratio - sqrt(0.5)) < 0.00001)
+	board.reset_state()
+	board.side_break = false
+	board.respawn = 1.0
+	info.normal = Vector2.UP
+	board.on_impact(null, body, info)
+	board.on_channel(null, true)
+	_check("respawning boards also clear feedback when destroyed", board.broken
+		and board.impact_meter.alpha() == 0.0)
+	board.tick(null, 1.1)
+	_check("respawn does not resurrect the old meter", not board.broken
+		and board.impact_meter.alpha() == 0.0)
+	board.free()
+
+	# Integration through the actual solver and gate registry, not a direct UI call.
+	var game = load("res://main.tscn").instantiate()
+	root.add_child(game)
+	_silence_test_audio(game)
+	game.process_mode = Node.PROCESS_MODE_DISABLED
+	var gate_node = game.gates[0].node
+	_check("scanner retains the gate feedback node", is_instance_valid(gate_node)
+		and gate_node.has_method("show_impact"))
+	game.components.clear()
+	game.blocks.clear()
+	game.gates[0].need = 972.0
+	gate_node.break_energy = 972.0
+	game.terrain.assign([{"rect": Rect2(0, 350, 1000, 24), "gate": 0,
+		"shelf": false, "dock": false, "wall": false}])
+	game.rig.place(Vector2(500, 335), false)
+	game.rig.foot.vel = Vector2(0, 600)
+	game._collide(game.rig.foot, true)
+	_check("surviving terrain gates display the same momentum ratio", game.broken == 0
+		and absf(gate_node.impact_meter.ratio - 0.5) < 0.00001)
+	game._tick_world(0.29)
+	_check("terrain gate meters fade on world ticks", absf(gate_node.impact_meter.alpha() - 0.5) < 0.00001)
+	game._clear_run()
+	_check("run reset clears terrain feedback", gate_node.impact_meter.alpha() == 0.0)
+	game.rig.place(Vector2(500, 335), false)
+	game.rig.foot.vel = Vector2(0, 600)
+	game._collide(game.rig.foot, false)
+	_check("terrain constraint passes do not show meters", gate_node.impact_meter.alpha() == 0.0)
+	game._collide(game.rig.foot, true) # body is tangent after the constraint pass
+	game.rig.place(Vector2(500, 335), false)
+	game.rig.foot.vel = Vector2(0, 600)
+	game._collide(game.rig.foot, true)
+	game.gates[0].need = 120.0
+	gate_node.break_energy = 120.0
+	game.rig.place(Vector2(500, 335), false)
+	game.rig.foot.vel = Vector2(0, 600)
+	game._collide(game.rig.foot, true)
+	_check("destroying a gate clears its previous feedback", game.broken == 1
+		and gate_node.impact_meter.alpha() == 0.0)
+	game.free()
+
+	var board_art = load("res://components/可破碎平台/breakable_platform.tscn").instantiate()
+	root.add_child(board_art)
+	board_art.visual.draw.connect(func(): feedback_draws[0] += 1, CONNECT_ONE_SHOT)
+	board_art.impact_meter.show_hit(1.35, 600.0, 972.0)
+	board_art.visual.request_redraw()
+	feedback_visuals.append(board_art)
+	var gate_art = load("res://level/gate.tscn").instantiate()
+	gate_art.position.y = 100.0
+	root.add_child(gate_art)
+	gate_art.visual.draw.connect(func(): feedback_draws[1] += 1, CONNECT_ONE_SHOT)
+	gate_art.break_energy = 972.0
+	gate_art.show_impact(1.35, 600.0)
+	feedback_visuals.append(gate_art)

@@ -313,6 +313,11 @@ func _advance(dt: float, steer: float, hold: bool, retract: bool) -> void:
 ## One pass over everything that moves before the rig integrates: components
 ## (pistons, plates, belts) and then the dynamic blocks they may be shoving.
 func _tick_world(dt: float) -> void:
+	# Gates are terrain, not map components; fade their one-hit readouts here too.
+	for gate in gates:
+		var gate_node: Node = gate.get("node")
+		if is_instance_valid(gate_node) and gate_node.has_method("tick_impact"):
+			gate_node.tick_impact(dt)
 	# 快照遍历：组件在自己的 tick 里可能请求移除自己（可破碎平台碎裂后清除实例），
 	# 直接遍历原数组会踩坏 for 循环。
 	for component in components.duplicate():

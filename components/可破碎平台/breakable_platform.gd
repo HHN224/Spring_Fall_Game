@@ -10,6 +10,7 @@ extends "res://components/map_component.gd"
 ##   - it can respawn, and breaking can fire an activation channel.
 ##
 ## Impact energy uses the incoming physical velocity: ½mv² / 1000.
+const ImpactMeter := preload("res://visual/impact_meter.gd")
 
 @export_range(0.0, 5000.0, 1.0, "or_greater") var threshold := 320.0
 @export_enum("Top", "Bottom", "Left", "Right", "Any") var face := 0:
@@ -33,6 +34,8 @@ var broken := false
 var respawn_left := 0.0
 var cracks := 0
 var hit_flash := 0.0
+## Last failed player impact, expressed as momentum / required momentum.
+var impact_meter := ImpactMeter.new()
 ## 正在播放碎裂动画（节点还在场景里，但已经不参与碰撞）。
 var shattered := false
 var shatter_left := 0.0
@@ -78,7 +81,7 @@ func _effective_threshold(normal: Vector2) -> float:
 
 
 func on_impact(g: Node, body, info: Dictionary) -> void:
-	if broken:
+	if broken or not active or not info.get("allow_impact", true):
 		return
 	if not _face_matches(info.normal):
 		return
@@ -86,7 +89,13 @@ func on_impact(g: Node, body, info: Dictionary) -> void:
 	if info.energy >= need and info.speed > 90.0:
 		_break(g, info.point, info.normal)
 		body.vel += info.normal * float(info.speed) * 0.17
-	elif info.energy > need * 0.55:
+		return
+	# Only surviving player hits get a meter; use the actual normal speed, not
+	# energy/need (which would incorrectly show 25% for a 50%-momentum hit).
+	if impact_meter.show_hit(body.mass, info.speed, need):
+		if visual != null:
+			visual.request_redraw()
+	if info.energy > need * 0.55:
 		hit_flash = 1.0
 		cracks = mini(cracks + 1, 4)
 		if g != null:
@@ -139,6 +148,11 @@ func shatter_from_group(g: Node) -> void:
 ## 进入碎裂状态：先播动画，播完再把实例清掉。
 ## `respawn > 0` 的平台以「重生」为准，不清理节点。
 func _begin_shatter() -> void:
+	# Also covers channels, shared groups and respawning platforms. Never leave
+	# an old failed-hit meter on a board that was subsequently destroyed.
+	impact_meter.clear()
+	if visual != null:
+		visual.request_redraw()
 	if respawn > 0.0:
 		return
 	shattered = true
@@ -172,13 +186,20 @@ func reset_state() -> void:
 	respawn_left = 0.0
 	cracks = 0
 	hit_flash = 0.0
+	impact_meter.clear()
+	if visual != null:
+		visual.request_redraw()
 	shattered = false
 	shatter_left = 0.0
 
 
 func tick(_g: Node, dt: float) -> void:
 	super.tick(_g, dt)
+	var was_flashing := hit_flash > 0.0
 	hit_flash = move_toward(hit_flash, 0.0, dt * 4.0)
+	var meter_changed := impact_meter.tick(dt)
+	if visual != null and (meter_changed or was_flashing):
+		visual.request_redraw()
 	# 碎裂动画：播完才清节点。
 	if shattered:
 		shatter_left -= dt
@@ -232,6 +253,7 @@ func draw_on(c: CanvasItem) -> void:
 		c.draw_string(ThemeDB.fallback_font, rect.end - Vector2(-6, 6), group,
 			HORIZONTAL_ALIGNMENT_RIGHT, -1, 10, Color(1.0, 0.78, 0.55, 0.45))
 	draw_caption(c, rect.position + Vector2(6, 15), Color(1.0, 0.84, 0.62, 0.9))
+	impact_meter.draw_on(c, rect)
 
 ## 碎裂动画：木板切成 5×3 的碎块，向外飞散 + 旋转 + 淡出。
 ## 进度 0→1 对应 shatter_time；播完由 _finish_shatter() 清掉实例。

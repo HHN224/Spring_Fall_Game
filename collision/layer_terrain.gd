@@ -56,6 +56,11 @@ func resolve(body: Rig.Body, allow_impact: bool) -> void:
 				game._land(closest, body.vel.y, energy, gate, drop)
 			if body == game.rig.foot and normal.y < -0.65:
 				game.support_row = row
+		# Break success continued above; only a surviving gate receives feedback.
+		if allow_impact and normal.y < -0.55 and gate >= 0 and gate < game.gates.size():
+			var gate_node: Node = game.gates[gate].get("node")
+			if is_instance_valid(gate_node) and gate_node.has_method("show_impact"):
+				gate_node.show_impact(body.mass, maxf(-body.vel.dot(normal), 0.0))
 		if allow_impact and body == game.rig.foot and normal.y < -0.65 and solid.dock \
 				and (body.vel.y > 90.0 or game.finish_on_dock_contact) \
 				and game.broken == game.gates.size() and not game.completed:

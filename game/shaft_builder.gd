@@ -36,7 +36,7 @@ static func build(root: Node, foot_radius: float) -> Dictionary:
 			var index := gates.size()
 			gates.append({"need": node.break_energy, "name": node.title,
 				"tip": String(node.hint).split("\n", false),
-				"y": node.body_rect().position.y, "room": _room_of(rooms, node)})
+				"y": node.body_rect().position.y, "room": _room_of(rooms, node), "node": node})
 			terrain.append(_entry(node, index))
 		elif node.has_method("is_dock"):
 			var rect: Rect2 = node.body_rect()

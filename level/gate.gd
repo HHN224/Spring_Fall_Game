@@ -1,6 +1,25 @@
 @tool
 extends "res://level/solid_thing.gd"
 
+const ImpactMeter := preload("res://visual/impact_meter.gd")
+var impact_meter := ImpactMeter.new()
+
+
+func show_impact(mass: float, speed: float) -> void:
+	if impact_meter.show_hit(mass, speed, break_energy) and visual != null:
+		visual.request_redraw()
+
+
+func tick_impact(dt: float) -> void:
+	if impact_meter.tick(dt) and visual != null:
+		visual.request_redraw()
+
+
+func clear_impact() -> void:
+	impact_meter.clear()
+	if visual != null:
+		visual.request_redraw()
+
 ## 裂纹闸板：只有落到它上面的冲击能量够大才会碎。
 ##
 ## 能量数值和提示文字都写在**这个节点**上，所以调整关卡就是调检查器，
@@ -71,3 +90,4 @@ func draw_on(c: CanvasItem) -> void:
 	var center := Vector2(rect.get_center().x, rect.end.y + 10)
 	c.draw_polyline(PackedVector2Array([center + Vector2(-9, -6), center, center + Vector2(9, -6)]),
 		light.darkened(0.2), 1.5, true)
+	impact_meter.draw_on(c, rect)
