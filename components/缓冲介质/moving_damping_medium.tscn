@@ -1,0 +1,11 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://components/缓冲介质/moving_damping_medium.gd" id="1_script"]
+[ext_resource type="Script" path="res://visual/art_slot.gd" id="2_visual"]
+
+[node name="MovingDampingMedium" type="Node2D"]
+script = ExtResource("1_script")
+cells = Vector2i(4, 3)
+
+[node name="Visual" type="Node2D" parent="."]
+script = ExtResource("2_visual")

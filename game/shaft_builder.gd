@@ -34,7 +34,7 @@ static func build(root: Node, foot_radius: float) -> Dictionary:
 	for node in flatten(root):
 		if node.has_method("is_gate"):
 			var index := gates.size()
-			gates.append({"need": node.break_energy, "name": node.title,
+			gates.append({"need": node.break_energy, "max": node.max_break_energy, "name": node.title,
 				"tip": String(node.hint).split("\n", false),
 				"y": node.body_rect().position.y, "room": _room_of(rooms, node)})
 			terrain.append(_entry(node, index))
