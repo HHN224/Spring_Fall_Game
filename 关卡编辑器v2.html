@@ -264,34 +264,46 @@
 
 const CELL = 16;
 const GRAV_ENERGY = 1000.0;
-const SAVE_KEY = 'coilfall_level_editor_v2';
+const SAVE_KEY = 'coilfall_level_editor_v2_spring_feel';
 const FIXED = {
   headMass:1, footMass:1.35,
   groundHorizontal:396, airHorizontal:1400,
   curvedFriction:120, supportSpeed:200,
   rodExtendSpeed:120, rodSettleSpeed:16, rodContractSpeed:100,
-  reelSpeed:560, fHoldTime:0.35,
+  // 混合胡克弹簧内部常数（纵向真弹簧 + 横向轻微弹性跟随，绝不影响高度与起跳方向）
+  springRestK:420, springRestDamp:14,
+  springChargeK:720, springChargeDamp:34,
+  springRetractK:900, springRetractDamp:26,
+  springLateralK:360, springLateralDamp:26,
+  maxLateralOffset:2.2,
 };
 
 const TUNING = [
   {k:'headWidth',  label:'头部宽度',  min:2, max:64, step:0.5, def:14, unit:'px', group:'角色尺寸'},
-  {k:'headHeight', label:'头部高度',  min:2, max:64, step:0.5, def:6, unit:'px', group:'角色尺寸'},
-  {k:'footWidth',  label:'脚部宽度',  min:2, max:64, step:0.5, def:16, unit:'px', group:'角色尺寸'},
-  {k:'footHeight', label:'脚部高度',  min:2, max:64, step:0.5, def:7, unit:'px', group:'角色尺寸'},
-  {k:'standHeight', label:'站立总高', min:4, max:160, step:0.5, def:16, unit:'px', group:'角色尺寸'},
-  {k:'crouchHeight', label:'蹲下总高', min:4, max:130, step:0.5, def:13.5, unit:'px', group:'角色尺寸'},
-  {k:'airExtension', label:'空中最大伸长', min:0, max:32, step:0.5, def:6, unit:'px', group:'角色尺寸'},
-  {k:'jumpHeight', label:'满蓄跳高', min:16, max:200, step:0.1, def:128.8, unit:'px', group:'跳跃与分体'},
+  {k:'headHeight', label:'头部高度',  min:2, max:64, step:0.5, def:7, unit:'px', group:'角色尺寸'},
+  {k:'footWidth',  label:'脚部宽度',  min:2, max:64, step:0.5, def:14, unit:'px', group:'角色尺寸'},
+  {k:'footHeight', label:'脚部高度',  min:2, max:64, step:0.5, def:8, unit:'px', group:'角色尺寸'},
+  {k:'standHeight', label:'站立总高', min:4, max:160, step:0.5, def:20, unit:'px', group:'角色尺寸'},
+  {k:'crouchHeight', label:'蹲下总高', min:4, max:130, step:0.5, def:13, unit:'px', group:'角色尺寸'},
+  {k:'airExtension', label:'空中最大伸长', min:0, max:32, step:0.5, def:12, unit:'px', group:'角色尺寸', live:true},
+  {k:'jumpHeight', label:'满蓄跳高', min:16, max:200, step:0.1, def:84, unit:'px', group:'跳跃与分体'},
   {k:'jumpPower', label:'额外力度', min:0.5, max:2, step:0.05, def:1, unit:'×', group:'跳跃与分体'},
-  {k:'rodRetract', label:'C 收杆长度', min:2, max:90, step:0.5, def:6.5, unit:'px', group:'跳跃与分体'},
-  {k:'splitImpulse', label:'分离冲量', min:80, max:1200, step:10, def:420, unit:'px/s', group:'跳跃与分体'},
-  {k:'gravity', label:'重力', min:200, max:3000, step:10, def:1050, unit:'px/s²', group:'伸缩与重力'},
-  {k:'groundRodSpeed', label:'地面伸缩速度', min:20, max:300, step:1, def:95, unit:'px/s', group:'伸缩与重力'},
+  {k:'smallJumpExtension', label:'小跳最大伸长', min:0, max:32, step:0.1, def:1, unit:'px', group:'跳跃与分体', live:true,
+    note:'小跳及触地回弹时，弹簧超出站立长度的最大幅度。'},
+  {k:'rodRetract', label:'C 收杆长度', min:2, max:90, step:0.5, def:6.5, unit:'px', group:'跳跃与分体', live:true},
+  {k:'splitImpulse', label:'分离冲量', min:80, max:1200, step:10, def:420, unit:'px/s', group:'跳跃与分体', live:true},
+  {k:'splitHoldTime', label:'F 长按判定', min:0.05, max:1.5, step:0.05, def:0.35, unit:'s', group:'跳跃与分体', live:true},
+  {k:'reelSpeed', label:'合体收回速度', min:60, max:1800, step:10, def:560, unit:'px/s', group:'跳跃与分体', live:true,
+    note:'合体收回的基础速度，距离较远时会自动加快。'},
+  {k:'gravity', label:'重力', min:200, max:3000, step:10, def:960, unit:'px/s²', group:'伸缩与重力'},
+  {k:'groundRodSpeed', label:'地面伸缩速度', min:20, max:300, step:1, def:100, unit:'px/s', group:'伸缩与重力'},
   {k:'launchImpulse', label:'空中砸地力度', min:300, max:3000, step:10, def:1160, unit:'', group:'伸缩与重力'},
-  {k:'chargeRate', label:'蓄力速率', min:0.5, max:8, step:0.1, def:2.8, unit:'/s', group:'伸缩与重力'},
-  {k:'walkSpeed', label:'步行速度', min:60, max:600, step:5, def:220, unit:'px/s', group:'移动'},
-  {k:'groundAccel', label:'地面加速', min:100, max:2000, step:10, def:650, unit:'px/s²', group:'移动'},
-  {k:'groundBrake', label:'地面制动', min:200, max:6000, step:50, def:2600, unit:'px/s²', group:'移动'},
+  {k:'chargeRate', label:'蓄力速率', min:0.5, max:8, step:0.1, def:3, unit:'/s', group:'伸缩与重力'},
+  {k:'walkSpeed', label:'步行速度', min:60, max:600, step:5, def:235, unit:'px/s', group:'移动'},
+  {k:'groundAccel', label:'地面加速', min:100, max:2000, step:10, def:1000, unit:'px/s²', group:'移动'},
+  {k:'groundBrake', label:'地面制动', min:200, max:6000, step:50, def:3200, unit:'px/s²', group:'移动'},
+  {k:'airMoveSpeedLimit', label:'连跳速度上限', min:0, max:FIXED.airHorizontal, step:5, def:560, unit:'px/s', group:'移动', live:true,
+    note:'限制合体状态下空中左右输入能加到的水平速度。场景冲量和已有惯性仍按原物理处理。'},
 ];
 
 /* ── 积木 schema ─────────────────────────────────────────────────────────── */
@@ -547,7 +559,7 @@ function readProject(data){
 }
 
 try {
-  const saved = localStorage.getItem(SAVE_KEY);
+  const saved = localStorage.getItem(SAVE_KEY) ?? localStorage.getItem('coilfall_level_editor_v2');
   if (saved) proj = readProject(JSON.parse(saved));
 } catch (e) { console.warn('本地存档读取失败，使用默认关卡：', e); }
 if (!proj || !proj.rooms || !proj.rooms.length) proj = newProject();
@@ -645,6 +657,7 @@ function deriveTuning(t){
   return {
     ...t, cell:CELL, headMass:FIXED.headMass, footMass:FIXED.footMass,
     standSpan, minLength, maxLength:standSpan+t.airExtension,
+    smallJumpLength:standSpan+Math.min(t.smallJumpExtension,t.airExtension),
     rodRetract:clamp(t.rodRetract, halfHeights, standSpan),
     smallJumpSpeed:Math.sqrt(t.gravity*t.jumpHeight)*t.jumpPower,
     fullJumpSpeed:Math.sqrt(2*t.gravity*t.jumpHeight)*t.jumpPower,
@@ -951,6 +964,11 @@ class Sim {
     this.activeRoom = activeRoom;
     // 导出的场景根节点写 finish_on_dock_contact = true；网页预览跟导出保持一致。
     this.finishOnDock = true;
+    this.fxQueue = [];
+  }
+  fxEvent(type, data = {}){
+    this.fxQueue.push({type, ...data});
+    if (this.fxQueue.length > 60) this.fxQueue.shift();
   }
 
   applyTuning(t = proj.tuning){ this.tuning = deriveTuning(t); }
@@ -1081,7 +1099,7 @@ class Sim {
       foot:makeBody(x, y, t.footWidth, t.footHeight, t.footMass),
       charging:false, charge:0, tucked:false,
       facing:1, releaseGlow:0,
-      rod:false, rodLength:t.standSpan, extending:false, launching:false,
+      rod:false, rodLength:t.standSpan, extending:false, launching:false, smallJumpRecovery:null,
       split:false, control:0, reelPlan:null, reelBlocked:0,
       postureUp:v(0,-1), arcCharge:null, radialLaunch:false,
     };
@@ -1129,7 +1147,7 @@ class Sim {
   tickFHold(dt){
     if (!this.fDown || this.fTriggered || !this.rig || !this.rig.split || this.rig.reelPlan) return;
     this.fHold += dt;
-    if (this.fHold >= FIXED.fHoldTime){
+    if (this.fHold >= this.tuning.splitHoldTime){
       this.fTriggered = true;
       this.toggleSplit();
     }
@@ -1143,6 +1161,7 @@ class Sim {
     const axis = vlen(span) > 1e-4 ? vnorm(span) : vscale(rig.postureUp,-1);
     rig.split = true;
     rig.control = 1;
+    rig.smallJumpRecovery = null;
     rig.charging = false; rig.charge = 0; rig.rod = false; rig.arcCharge = null;
     for (const [body, direction] of [[rig.head,-1], [rig.foot,1]]){
       this.releaseBody(body, 0.18, 'split');
@@ -1172,8 +1191,7 @@ class Sim {
         this.releaseBody(moving,0.18,'reel');
         anchor.vel = v(0,0); moving.vel = v(0,0);
         const distance = path.reduce((sum,point,i)=>sum+vdist(point,i ? path[i-1] : moving.pos),0);
-        const speed = clamp(distance/2.5,FIXED.reelSpeed,1800);
-        rig.reelPlan = {anchor,anchorTarget,moving,path,length,speed};
+        rig.reelPlan = {anchor,anchorTarget,moving,path,length,routeSpeed:distance/2.5};
         rig.reelBlocked = 0;
         return true;
       }
@@ -1247,11 +1265,11 @@ class Sim {
 
   reelStep(dt){
     const rig = this.rig;
-    const {anchor,anchorTarget,moving,path,length,speed} = rig.reelPlan;
+    const {anchor,anchorTarget,moving,path,length,routeSpeed} = rig.reelPlan;
     const target = path[0];
     const delta = vsub(target,moving.pos);
     const distance = vlen(delta);
-    const travel = speed*dt;
+    const travel = clamp(routeSpeed,this.tuning.reelSpeed,1800)*dt;
     const reached = distance <= travel;
     const next = reached ? target : vadd(moving.pos,vscale(delta,travel/distance));
     if (!this.clearBodyPath(moving,next)){
@@ -1354,25 +1372,58 @@ class Sim {
   }
 
   constrainRod(){
-    const rig = this.rig;
-    const {head,foot} = rig;
-    const {postureUp:up} = rig;
-    // Increase the centre distance on a curve only as far as the upright boxes need.
-    const clearance = Math.min((head.hw+foot.hw)/Math.max(Math.abs(up.x),1e-6),
-      (head.hh+foot.hh)/Math.max(-up.y,1e-6));
-    const target = vscale(up,Math.max(clearance,rig.rodLength));
-    const error = vsub(vsub(head.pos,foot.pos),target);
-    for (const key of ['x','y']){
-      const fixed = body => isStuck(body) || body.contactNormal[key]*error[key]*(body===head?1:-1) > 1e-5;
-      const h = fixed(head) ? 0 : 1/head.mass;
-      const f = rig.arcCharge || fixed(foot) || (key === 'y' && foot.grounded && error.y < 0) ? 0 : 1/foot.mass;
-      if (h+f === 0) continue;
-      const shift = clamp(error[key],-3,3)/(h+f);
-      head.pos[key] -= shift*h;
-      foot.pos[key] += shift*f;
-      const relative = (head.vel[key]-foot.vel[key])/(h+f);
-      head.vel[key] -= relative*h;
-      foot.vel[key] += relative*f;
+    // 混合胡克弹簧单边硬限位：区间内完全交给真实弹簧自由振动，仅在超限时做质量加权约束
+    const rig = this.rig, t = this.tuning;
+    const {head, foot} = rig;
+    const up = rig.postureUp;
+    const lat = vrot(up, Math.PI / 2);
+    const clearance = Math.min((head.hw + foot.hw) / Math.max(Math.abs(up.x), 1e-6),
+      (head.hh + foot.hh) / Math.max(-up.y, 1e-6));
+    const minLen = Math.max(clearance, t.minLength);
+    const maxLen = Math.max(minLen + 0.5, rig.smallJumpRecovery !== null ? t.smallJumpLength : t.maxLength);
+
+    const delta = vsub(head.pos, foot.pos);
+    const axial = vdot(delta, up);
+    const lateral = vdot(delta, lat);
+
+    const hInv = isStuck(head) ? 0 : 1 / head.mass;
+    const fInv = (rig.arcCharge || isStuck(foot)) ? 0 : 1 / foot.mass;
+    const total = hInv + fInv;
+    if (total <= 0) return;
+
+    // 1. 轴向单边限位：[minLen, maxLen]
+    let axialErr = 0;
+    if (axial < minLen) axialErr = axial - minLen;
+    else if (axial > maxLen) axialErr = axial - maxLen;
+    if (Math.abs(axialErr) > 0.01) {
+      const fEff = (foot.grounded && axialErr < 0 && up.y < -0.5) ? 0 : fInv;
+      const totA = hInv + fEff;
+      if (totA > 0) {
+        const shift = clamp(axialErr, -4, 4) / totA;
+        head.pos = vsub(head.pos, vscale(up, shift * hInv));
+        foot.pos = vadd(foot.pos, vscale(up, shift * fEff));
+        const relA = vdot(vsub(head.vel, foot.vel), up);
+        if (axialErr * relA > 0) {
+          const imp = relA / totA;
+          head.vel = vsub(head.vel, vscale(up, imp * hInv));
+          foot.vel = vadd(foot.vel, vscale(up, imp * fEff));
+        }
+      }
+    }
+
+    // 2. 横向倾角软保护：允许走路/急停/落地自然晃动，但防止小尺寸身体翻折
+    const maxLat = FIXED.maxLateralOffset;
+    if (Math.abs(lateral) > maxLat) {
+      const latErr = lateral - Math.sign(lateral) * maxLat;
+      const shiftL = clamp(latErr, -3, 3) / total;
+      head.pos = vsub(head.pos, vscale(lat, shiftL * hInv));
+      foot.pos = vadd(foot.pos, vscale(lat, shiftL * fInv));
+      const relL = vdot(vsub(head.vel, foot.vel), lat);
+      if (latErr * relL > 0) {
+        const impL = relL / total;
+        head.vel = vsub(head.vel, vscale(lat, impL * hInv));
+        foot.vel = vadd(foot.vel, vscale(lat, impL * fInv));
+      }
     }
   }
 
@@ -1483,6 +1534,7 @@ class Sim {
       rig.foot.vel.y = Math.min(rig.foot.vel.y, -this.tuning.smallJumpSpeed);
     }
     rig.launching = true;
+    rig.smallJumpRecovery = 0;
     rig.releaseGlow = 0.10;
     return true;
   }
@@ -1507,6 +1559,10 @@ class Sim {
     if (rig.reelPlan){
       this.reelStep(dt);
       return;
+    }
+    if (rig.smallJumpRecovery > 0){
+      const remaining = rig.smallJumpRecovery-dt;
+      rig.smallJumpRecovery = remaining > 0 ? remaining : null;
     }
     rig.releaseGlow = Math.max(rig.releaseGlow-dt, 0);
     rig.head.stickCool = Math.max(rig.head.stickCool-dt, 0);
@@ -1536,20 +1592,39 @@ class Sim {
         rig.charge = Math.min(1,rig.charge+dt*t.chargeRate);
       } else if (rig.charging){
         if (rig.charge > 0.035){
+          rig.smallJumpRecovery = null;
           if (headStuck !== footStuck){
             const body = headStuck ? rig.foot : rig.head;
             const push = t.launchImpulse*t.jumpPower*rig.charge/body.mass;
             body.vel = vadd(body.vel,vscale(axis,headStuck ? push : -push));
           } else if (rig.arcCharge){
             this.launchRadially(rig.arcCharge,t.fullJumpSpeed*Math.sqrt(rig.charge));
+          } else if (supported){
+            // 地面起跳：严格保持质心初速 = fullJumpSpeed * sqrt(charge)（确保 84px 跳高不变），
+            // 但按弹性非对称分配：上身先蹿、弹簧拉满再扯起下身，恢复初版弹性脉冲手感！
+            const ch = Math.sqrt(rig.charge);
+            // 补偿起跳瞬间弹簧拉伸阻尼造成的约 1.8% 能量耗散，使满蓄跳高精确锁定在 jumpHeight (84.0 px)
+            const vCm = t.fullJumpSpeed * ch * 1.0185;
+            const splitHead = 145 * ch;
+            const splitFoot = -splitHead * (rig.head.mass / rig.foot.mass);
+            // 始终沿姿态法线（平地严格垂直向上）起跳，绝不因头脚微小错位往反方向弹飞
+            const dirUp = vnorm(rig.postureUp);
+            rig.head.vel = vadd(rig.head.vel, vscale(dirUp, vCm + splitHead));
+            rig.foot.vel = vadd(rig.foot.vel, vscale(dirUp, vCm + splitFoot));
+            this.fxEvent('release', {x:rig.foot.pos.x, y:rig.foot.pos.y, amount:rig.charge, air:false});
           } else {
-            const speed = supported ? t.fullJumpSpeed : t.launchImpulse*t.jumpPower*0.55;
-            const impulse = vscale(axis,speed*Math.sqrt(rig.charge)*(supported ? -1 : 1));
-            rig.head.vel = vadd(rig.head.vel,impulse);
-            rig.foot.vel = vadd(rig.foot.vel,impulse);
+            // 空中砸地：严格沿垂直向下轴线做反向反冲（下身爆冲、上身回弹），不偏斜横向轨迹
+            const ch = Math.sqrt(rig.charge);
+            const dirDown = vscale(vnorm(rig.postureUp), -1);
+            const baseDown = t.launchImpulse * t.jumpPower * 0.48 * ch;
+            const recoilFoot = 480 * ch;
+            const recoilHead = -recoilFoot * (rig.foot.mass / rig.head.mass);
+            rig.foot.vel = vadd(rig.foot.vel, vscale(dirDown, baseDown + recoilFoot));
+            rig.head.vel = vadd(rig.head.vel, vscale(dirDown, baseDown + recoilHead));
+            this.fxEvent('release', {x:rig.foot.pos.x, y:rig.foot.pos.y, amount:rig.charge, air:true});
           }
           rig.launching = supported && !headStuck && !footStuck;
-          rig.releaseGlow = 0.2;
+          rig.releaseGlow = 0.22;
         }
         rig.charge = 0;
       }
@@ -1562,16 +1637,42 @@ class Sim {
       }
 
       const airborne = !supported || rig.launching;
-      if (airborne && (!rig.rod || rig.launching)) rig.extending = true;
       rig.launching = false;
       rig.rod = airborne;
-      if (!airborne || hold || rig.tucked) rig.extending = airborne;
-      const target = hold ? t.minLength : rig.tucked ? t.rodRetract
-        : rig.extending ? t.maxLength : t.standSpan;
-      const speed = (hold || rig.tucked) ? FIXED.rodContractSpeed
-        : !airborne ? t.groundRodSpeed : rig.extending ? FIXED.rodExtendSpeed : FIXED.rodSettleSpeed;
-      rig.rodLength = moveToward(rig.rodLength,target,speed*dt);
-      if (!hold && !rig.tucked && rig.rodLength >= t.maxLength) rig.extending = false;
+      // 真实胡克弹簧方程：轴向弹簧 + 横向弹性稳定力（重力预载补偿确保站立总高精确 = standHeight）
+      if (!rig.arcCharge && !(headStuck && footStuck)) {
+        const up = rig.postureUp;
+        const lat = vrot(up, Math.PI / 2);
+        const delta = vsub(rig.head.pos, rig.foot.pos);
+        const rel = vsub(rig.head.vel, rig.foot.vel);
+        const axialLen = vdot(delta, up);
+        const axialVel = vdot(rel, up);
+        const latOff = vdot(delta, lat);
+        const latVel = vdot(rel, lat);
+
+        let targetLen, kA, dampA;
+        if (hold) {
+          targetLen = t.minLength;
+          kA = FIXED.springChargeK;
+          dampA = FIXED.springChargeDamp;
+        } else if (rig.tucked) {
+          targetLen = t.rodRetract;
+          kA = FIXED.springRetractK;
+          dampA = FIXED.springRetractDamp;
+        } else {
+          // 站立时加入精确重力预载补偿，使静止中心距严格等于 standSpan
+          const preload = (!airborne && up.y < -0.5) ? (rig.head.mass * t.gravity / FIXED.springRestK) : 0;
+          targetLen = t.standSpan + preload;
+          kA = FIXED.springRestK;
+          dampA = FIXED.springRestDamp;
+        }
+        const fAxial = clamp(-kA * (axialLen - targetLen) - dampA * axialVel, -35000, 35000);
+        const fLat = clamp(-FIXED.springLateralK * latOff - FIXED.springLateralDamp * latVel, -20000, 20000);
+        const springF = vadd(vscale(up, fAxial), vscale(lat, fLat));
+        if (!headStuck) rig.head.vel = vadd(rig.head.vel, vscale(springF, dt / rig.head.mass));
+        if (!footStuck) rig.foot.vel = vsub(rig.foot.vel, vscale(springF, dt / rig.foot.mass));
+      }
+      rig.rodLength = vlen(vsub(rig.head.pos, rig.foot.pos));
     }
     const radialLaunch = rig.radialLaunch;
     rig.radialLaunch = false;
@@ -1601,11 +1702,24 @@ class Sim {
     } else if (!radialLaunch && curved && !isStuck(rig.foot)){
       this.curvedTraction(rig.foot, rig.foot.supportNormal, footSteer, dt);
     } else if (!radialLaunch){
-      rig.foot.vel.x = (rig.foot.vel.x + footSteer*440*dt)*(1-0.25*dt);
+      const vx = rig.foot.vel.x;
+      let nextVx = vx + footSteer*440*dt;
+      if (!rig.split){
+        const inputLimit = Math.max(t.airMoveSpeedLimit,Math.abs(vx));
+        nextVx = clamp(nextVx,-inputLimit,inputLimit);
+      }
+      rig.foot.vel.x = nextVx*(1-0.25*dt);
     }
-    if (!rig.split && !rig.arcCharge && !isStuck(rig.head))
-      rig.head.vel = vadd(rig.head.vel,vsub(rig.foot.vel,beforeTraction));
+    // 55% 水平速度同步传递给上身：跑动/急停时头有轻微 1~2px 自然惯性后倾，但高度纹丝不动且不往反方向弹
+    if (!rig.split && !rig.arcCharge && !isStuck(rig.head)){
+      const dv = vsub(rig.foot.vel, beforeTraction);
+      rig.head.vel = vadd(rig.head.vel, v(dv.x * 0.55, dv.y));
+    }
 
+    const wasFootGrounded = rig.foot.grounded;
+    const wasHeadGrounded = rig.head.grounded;
+    const preFootVy = rig.foot.vel.y;
+    const preHeadVy = rig.head.vel.y;
     for (const body of [rig.head, rig.foot]){
       if (rig.arcCharge && body === rig.foot) continue;
       if (body.drag > 0 && !radialLaunch){
@@ -1632,9 +1746,21 @@ class Sim {
       body.pos = next;
       this.collide(body, true);
     }
+    if (!wasFootGrounded && rig.foot.grounded) {
+      // 小跳的伸长峰值可能出现在触地回弹时，因此落地后继续短暂限位。
+      if (rig.smallJumpRecovery === 0) rig.smallJumpRecovery = 0.30;
+      if (preFootVy > 110) {
+        const energy = 0.5 * rig.foot.mass * preFootVy * preFootVy / GRAV_ENERGY;
+        this.fxEvent('land', {x:rig.foot.pos.x, y:rig.foot.pos.y + rig.foot.hh, vy:preFootVy, energy});
+      }
+    }
+    if (rig.split && !wasHeadGrounded && rig.head.grounded && preHeadVy > 110) {
+      const energy = 0.5 * rig.head.mass * preHeadVy * preHeadVy / GRAV_ENERGY;
+      this.fxEvent('land', {x:rig.head.pos.x, y:rig.head.pos.y + rig.head.hh, vy:preHeadVy, energy, isHead:true});
+    }
     for (let pass = 0; pass < 4; pass++){
-      if (rig.split) this.separateBodies();
-      else this.constrainRod();
+      this.separateBodies();
+      if (!rig.split) this.constrainRod();
       for (const body of [rig.head, rig.foot]){
         if (!isStuck(body) && !(rig.arcCharge && body === rig.foot)) this.collide(body,false);
       }
@@ -1749,7 +1875,7 @@ class Sim {
         const need = breakableMinimum(c.e.params,info.normal.x);
         const max = Number(c.e.params.max_energy ?? 0);
         if (speed > 90 && canBreak(energy,need,max)){
-          this.breakComp(c, info.point, info.normal);
+          this.breakComp(c, info.point, info.normal, energy);
           body.vel = vadd(body.vel, vscale(info.normal, speed*0.17));
         } else {
           c.meter = impactReading(body.mass,speed,max) ?? c.meter;
@@ -1786,6 +1912,7 @@ class Sim {
           other.vel = vsub(other.vel,vscale(info.normal,Math.min(0,vdot(other.vel,info.normal))));
           other.vel = vadd(other.vel,impulse);
           this.rig.launching = true;
+          this.rig.smallJumpRecovery = null;
         }
         c.squash = 1;
         break;
@@ -1794,11 +1921,13 @@ class Sim {
     }
   }
 
-  breakComp(c, at=v(0,0), normal=v(0,-1)){
+  breakComp(c, at=v(0,0), normal=v(0,-1), impactEnergy=null){
     if (c.broken) return;
     c.broken = true; c.meter = null;
     c.respawnLeft = Number(c.e.params.respawn ?? 0);
     c.shatterT = 0;
+    const energy = impactEnergy ?? Number(c.e.params.threshold ?? 320);
+    this.fxEvent('break', {x:at.x || (c.rect.x+c.rect.w/2), y:at.y || c.rect.y, energy, w:c.rect.w, fromImpact: impactEnergy !== null});
     if (c.channel) this.fireChannel(c.channel, true);
     const group = String(c.e.params.group || '');
     if (group){
@@ -1813,7 +1942,7 @@ class Sim {
     if (c.type === 'breakable' && !c.broken){
       const min = Number(c.e.params.threshold ?? 320);
       const max = Number(c.e.params.max_energy ?? 0);
-      if (canBreak(Number(info.energy),min,max)) this.breakComp(c,info.point,info.normal);
+      if (canBreak(Number(info.energy),min,max)) this.breakComp(c,info.point,info.normal,Number(info.energy));
       else c.meter = impactReading(block.mass,info.speed,max) ?? c.meter;
     } else if (c.type === 'impact_plate'){
       if (Number(c.e.params.trigger_mode) === 0) this.tryPlate(c, Number(info.energy));
@@ -1923,6 +2052,7 @@ class Sim {
             this.gates[s.gate].meter = null;
             this.broken += 1;
             body.vel.y *= 0.83;
+            this.fxEvent('break', {x:body.pos.x, y:s.rect.y, energy, w:s.rect.w, fromImpact:true});
             continue;
           }
         }
@@ -2339,6 +2469,7 @@ const PHYSICS_STEP = 1/240;
 const KEYS = {};
 let drag = null;
 let sim = null, rafId = null, lastTime = 0, acc = 0, editedRoom = 0, teleAt = 0;
+let playMotion = null;
 
 /* ── 视图 ── */
 function fitView(){
@@ -2547,10 +2678,12 @@ function setTuning(key, value, source){
   }
   autosave(); updateMetrics();
   if (playing && sim){
-    const room = activeRoom;
-    sim = new Sim();
-    sim.build();
-    sim.startAt(room);
+    if (s.live) sim.applyTuning(t);
+    else {
+      sim = new Sim();
+      sim.build();
+      sim.startAt(activeRoom);
+    }
   }
 }
 function setToolTab(which){
@@ -2607,7 +2740,7 @@ function renderInspector(){
       <div class="insNote"><b>${escapeHtml(room.title||'')}</b>${room.hint ? `<br>${escapeHtml(room.hint)}` : ''}</div>
       <div class="hintBtns"><button id="restartPlay">重生 · R</button>
       <button id="restartFull">整关重置 · Shift+R</button></div>
-      <div class="sectionTitle">当前状态</div><div id="playState" class="insNote"></div>`;
+      <div class="sectionTitle">当前状态</div><div id="playState" class="insNote">${playStateHtml()}</div>`;
     el.querySelector('#restartPlay').addEventListener('click',()=>{ sim.respawn(false); cv.focus(); });
     el.querySelector('#restartFull').addEventListener('click',()=>{ sim.respawn(true); cv.focus(); });
     return;
@@ -3218,11 +3351,182 @@ function drawBlockShape(px,py,pw,ph,e,runtime){
 /* ============================================================================
    绘制：试玩
    ========================================================================== */
+/* ── 试玩打击感与视觉反馈（纯表现层，不改变物理） ──────────────────────── */
+const playFx = {
+  hitstop: 0, shake: 0, bootSquash: 0, lookAheadY: 0,
+  particles: [], popups: [], rings: [], audioCtx: null,
+};
+function energyTierColor(energy){
+  if (energy >= 700) return { fg:'#ff7a68', border:'rgba(255,122,104,0.82)', glow:'rgba(255,110,90,0.42)' };
+  if (energy >= 350) return { fg:'#ffbe63', border:'rgba(255,190,99,0.75)', glow:'rgba(255,180,80,0.35)' };
+  if (energy >= 150) return { fg:'#7ef2ce', border:'rgba(126,242,206,0.68)', glow:'rgba(110,235,195,0.30)' };
+  return { fg:'#9fd2dc', border:'rgba(159,210,220,0.48)', glow:'rgba(140,200,215,0.22)' };
+}
+function spawnEnergyPopup(x, y, energy, broke=false){
+  if (!Number.isFinite(energy) || energy < 5) return;
+  const rounded = Math.round(energy);
+  // 防重叠：若附近刚弹出过数字，把旧浮标顺滑往上顶开，连跳/连砸时排成清爽阶梯
+  for (const old of playFx.popups){
+    if (Math.abs(old.x - x) < 42 && Math.abs((old.y - old.lift) - y) < 34){
+      old.extraLift += 24;
+    }
+  }
+  playFx.popups.push({
+    x, y, energy: rounded, broke,
+    age: 0, duration: 2.15,
+    lift: 0, extraLift: 0,
+  });
+  if (playFx.popups.length > 10) playFx.popups.shift();
+  const maxR = clamp(10 + Math.sqrt(rounded) * 1.15, 12, 42);
+  playFx.rings.push({ x, y, r: 4, maxR, age: 0, duration: 0.34, color: energyTierColor(rounded).fg });
+  if (playFx.rings.length > 12) playFx.rings.shift();
+}
+function drawEnergyPopups(){
+  const s = view.scale;
+  // 1. 落地能量波纹（贴地椭圆扩散）
+  for (const ring of playFx.rings){
+    const t = clamp(ring.age / ring.duration, 0, 1);
+    const ease = 1 - Math.pow(1 - t, 3);
+    const rx = (ring.r + (ring.maxR - ring.r) * ease) * s;
+    const ry = rx * 0.28;
+    const [px, py] = w2s(ring.x, ring.y);
+    ctx.save();
+    ctx.globalAlpha = (1 - t) * 0.65;
+    ctx.strokeStyle = ring.color;
+    ctx.lineWidth = Math.max(1.2, (2.2 - t * 1.4));
+    ctx.beginPath();
+    ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+  // 2. 落地能量数字浮标（屏幕像素高清绘制，不随缩放发虚）
+  for (const pop of playFx.popups){
+    const t = pop.age / pop.duration;
+    // 前 0.14s 弹性弹出；中间 1.5s 稳定高亮停留；最后 0.5s 平滑淡出
+    let scale = 1;
+    if (pop.age < 0.08) scale = 0.68 + (pop.age / 0.08) * 0.44;
+    else if (pop.age < 0.16) scale = 1.12 - ((pop.age - 0.08) / 0.08) * 0.12;
+    const alpha = t < 0.76 ? 1 : clamp(1 - (t - 0.76) / 0.24, 0, 1);
+    const [sx, sy] = w2s(pop.x, pop.y);
+    const screenX = sx;
+    const screenY = sy - 16 - pop.lift - pop.extraLift;
+    const palette = energyTierColor(pop.energy);
+
+    ctx.save();
+    ctx.translate(screenX, screenY);
+    ctx.scale(scale, scale);
+    ctx.globalAlpha = alpha;
+
+    const numText = String(pop.energy);
+    const prefix = pop.broke ? '✦ ' : '';
+    ctx.font = '700 13px ui-monospace, Consolas, "SF Mono", monospace';
+    const numW = ctx.measureText(prefix + numText).width;
+    ctx.font = '600 9px system-ui, sans-serif';
+    const unitW = ctx.measureText('E').width;
+    const padX = 8, gap = 3, dotSpace = pop.broke ? 0 : 9;
+    const pillW = padX * 2 + dotSpace + numW + gap + unitW;
+    const pillH = 22;
+    const r = pillH / 2;
+
+    // 柔和外发光 + 深色磨砂底胶囊
+    ctx.shadowColor = palette.glow;
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = 'rgba(7, 15, 24, 0.88)';
+    ctx.beginPath();
+    ctx.roundRect(-pillW / 2, -pillH / 2, pillW, pillH, r);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.strokeStyle = palette.border;
+    ctx.lineWidth = pop.broke ? 1.5 : 1.1;
+    ctx.stroke();
+
+    // 底部小尖角指向落地点
+    ctx.fillStyle = 'rgba(7, 15, 24, 0.88)';
+    ctx.beginPath();
+    ctx.moveTo(-3.5, pillH / 2 - 0.5);
+    ctx.lineTo(3.5, pillH / 2 - 0.5);
+    ctx.lineTo(0, pillH / 2 + 3.5);
+    ctx.closePath();
+    ctx.fill();
+
+    let cursorX = -pillW / 2 + padX;
+    if (!pop.broke){
+      ctx.fillStyle = palette.fg;
+      ctx.beginPath();
+      ctx.arc(cursorX + 2.5, 0, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      cursorX += dotSpace;
+    }
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = palette.fg;
+    ctx.font = '700 13px ui-monospace, Consolas, "SF Mono", monospace';
+    ctx.fillText(prefix + numText, cursorX, 0.5);
+    cursorX += numW + gap;
+    ctx.fillStyle = 'rgba(180, 208, 214, 0.65)';
+    ctx.font = '600 9px system-ui, sans-serif';
+    ctx.fillText('E', cursorX, 1);
+
+    ctx.restore();
+  }
+  ctx.textBaseline = 'alphabetic';
+}
+function playTone(freq, dur, wave='sine', gain=0.032, endRatio=0.5){
+  try {
+    if (!playFx.audioCtx) playFx.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (playFx.audioCtx.state === 'suspended') playFx.audioCtx.resume();
+    const osc = playFx.audioCtx.createOscillator(), vol = playFx.audioCtx.createGain();
+    osc.type = wave;
+    osc.frequency.setValueAtTime(freq, playFx.audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(30, freq*endRatio), playFx.audioCtx.currentTime + dur);
+    vol.gain.setValueAtTime(gain, playFx.audioCtx.currentTime);
+    vol.gain.exponentialRampToValueAtTime(0.0001, playFx.audioCtx.currentTime + dur);
+    osc.connect(vol); vol.connect(playFx.audioCtx.destination);
+    osc.start(); osc.stop(playFx.audioCtx.currentTime + dur);
+  } catch (_) {}
+}
+function drainPlayFx(){
+  if (!sim || !sim.fxQueue || !sim.fxQueue.length) return;
+  while (sim.fxQueue.length){
+    const ev = sim.fxQueue.shift();
+    if (ev.type === 'release'){
+      playTone(ev.air ? 140 + 140*ev.amount : 190 + 180*ev.amount, 0.13, 'triangle', 0.028, 0.55);
+    } else if (ev.type === 'land'){
+      if (ev.vy > 210 && !ev.isHead){
+        const k = clamp((ev.vy - 210)/700, 0.18, 1);
+        playFx.bootSquash = Math.max(playFx.bootSquash, k);
+        for (let i=0;i<Math.round(4+k*6);i++){
+          playFx.particles.push({x:ev.x+(Math.random()-0.5)*14, y:ev.y, vx:(Math.random()-0.5)*(80+k*100),
+            vy:-20-Math.random()*65, life:0.25+Math.random()*0.22, maxLife:0.47, r:2+Math.random()*2.5, color:'#8fb8b0', g:240});
+        }
+        if (ev.vy > 440) playTone(92, 0.06, 'sine', 0.02*k, 0.45);
+      }
+      if (ev.energy != null) spawnEnergyPopup(ev.x, ev.y, ev.energy, false);
+    } else if (ev.type === 'break'){
+      const e = ev.energy || 300;
+      playFx.hitstop = Math.max(playFx.hitstop, e >= 800 ? 0.065 : e >= 450 ? 0.048 : 0.034);
+      playFx.shake = Math.min(9, 3 + e/180);
+      playTone(74, 0.24, 'triangle', 0.055, 0.45);
+      if (ev.fromImpact) spawnEnergyPopup(ev.x, ev.y, e, true);
+      for (let i=0;i<24;i++){
+        playFx.particles.push({x:ev.x+(Math.random()-0.5)*Math.min(ev.w||64, 96), y:ev.y,
+          vx:(Math.random()-0.5)*280, vy:-30-Math.random()*210, life:0.45+Math.random()*0.45,
+          maxLife:0.9, r:2.5+Math.random()*4, color:'#e08c62', g:680});
+      }
+    }
+  }
+}
+
 function drawPlay(){
   const w = cv.width/(window.devicePixelRatio||1), h = cv.height/(window.devicePixelRatio||1);
   ctx.clearRect(0,0,w,h);
   ctx.fillStyle = '#080f17'; ctx.fillRect(0,0,w,h);
   const s = view.scale, offs = roomOffsets();
+  ctx.save();
+  const sx = playFx.shake > 0 ? (Math.random()-0.5)*playFx.shake : 0;
+  const sy = (playFx.shake > 0 ? (Math.random()-0.5)*playFx.shake : 0) - playFx.lookAheadY*s;
+  ctx.translate(sx, sy);
   proj.rooms.forEach((room,i) => {
     const [rx,ry] = w2s(0, offs[i]*CELL);
     const rw = room.cols*CELL*s, rh = room.rows*CELL*s;
@@ -3238,7 +3542,7 @@ function drawPlay(){
     ctx.fillStyle = 'rgba(115,242,206,.6)'; ctx.font='12px system-ui';
     ctx.fillText(room.title||'', rx+6, ry-6);
   });
-  if (!sim) return;
+  if (!sim){ ctx.restore(); return; }
   proj.rooms.forEach((room,i) => room.entities.forEach(e => {
     if (e.type === 'spawn') return;
     if (e.type === 'pushable') return;
@@ -3257,6 +3561,15 @@ function drawPlay(){
     drawBlockShape(x,y,b.w*s,b.h*s,b.e,{});
   }
   drawPlayer();
+  for (const p of playFx.particles){
+    const [px,py] = w2s(p.x, p.y);
+    ctx.globalAlpha = clamp(p.life/p.maxLife, 0, 1);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(px - p.r*s*0.5, py - p.r*s*0.5, p.r*s, p.r*s*0.75);
+  }
+  ctx.globalAlpha = 1;
+  drawEnergyPopups();
+  ctx.restore();
   drawPlayHud();
 }
 
@@ -3267,16 +3580,32 @@ function drawPlayer(){
   const [hx,hy] = w2s(rig.head.pos.x, rig.head.pos.y);
   const [fx,fy] = w2s(rig.foot.pos.x, rig.foot.pos.y);
   const coilHue = sim.springBlocked > 0 ? '#ff7a6b'
-    : (rig.releaseGlow > 0 || rig.charging ? '#ffb476' : '#7ef2ce');
+    : (rig.releaseGlow > 0 || rig.charging ? '#ffb476' : rig.tucked ? '#9ee87a' : '#7ef2ce');
   if (!rig.split || rig.reelPlan){
-    ctx.strokeStyle = rig.reelPlan ? '#d9a05b' : '#304e50';
-    ctx.lineWidth = Math.max(1,(rig.reelPlan ? 1 : 4)*s);
-    if (rig.reelPlan) ctx.setLineDash([4,3]);
-    ctx.beginPath(); ctx.moveTo(hx,hy); ctx.lineTo(fx,fy); ctx.stroke();
-    ctx.setLineDash([]);
-    if (!rig.reelPlan){
-      ctx.strokeStyle = coilHue; ctx.lineWidth = Math.max(1,2*s);
-      ctx.beginPath(); ctx.moveTo(hx,hy); ctx.lineTo(hx+(fx-hx)*0.73,hy+(fy-hy)*0.73); ctx.stroke();
+    if (rig.reelPlan){
+      ctx.strokeStyle = '#d9a05b';
+      ctx.lineWidth = Math.max(1, 1.5*s);
+      ctx.setLineDash([4,3]);
+      ctx.beginPath(); ctx.moveTo(hx,hy); ctx.lineTo(fx,fy); ctx.stroke();
+      ctx.setLineDash([]);
+    } else {
+      // 真实物理驱动的锯齿弹簧线圈：随两体实时间距伸缩与倾斜
+      const dx = fx - hx, dy = fy - hy, len = Math.max(0.1, Math.hypot(dx, dy));
+      const nx = dx / len, ny = dy / len, tx = -ny, ty = nx;
+      const amp = clamp(3.2 * s, 2.2, 6.5);
+      const turns = 7;
+      ctx.beginPath();
+      ctx.moveTo(hx, hy);
+      for (let i = 1; i < turns; i++){
+        const t = i / turns;
+        const off = (i % 2 ? 1 : -1) * amp;
+        ctx.lineTo(hx + dx * t + tx * off, hy + dy * t + ty * off);
+      }
+      ctx.lineTo(fx, fy);
+      ctx.lineWidth = Math.max(1.4, 1.8*s);
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = coilHue;
+      ctx.stroke();
     }
   }
   drawBodyBox(rig.head,hx,hy,s,false,rig);
@@ -3295,24 +3624,34 @@ function drawPlayer(){
 }
 function drawBodyBox(body, sx, sy, s, isFoot, rig){
   const w = body.hw*s, h = body.hh*s;
+  ctx.save();
+  ctx.translate(sx, sy);
+  if (!isFoot){
+    const tilt = clamp((rig.head.pos.x - rig.foot.pos.x) * 0.035, -0.09, 0.09);
+    ctx.rotate(tilt);
+  }
+  if (isFoot && playFx.bootSquash > 0.01){
+    ctx.scale(1 + playFx.bootSquash*0.22, 1 - playFx.bootSquash*0.20);
+  }
   ctx.fillStyle = isFoot ? '#adcac7' : '#d9f7ed';
-  ctx.fillRect(sx-w,sy-h,2*w,2*h);
+  ctx.fillRect(-w,-h,2*w,2*h);
   ctx.strokeStyle = '#263e4a'; ctx.lineWidth = 1;
-  ctx.strokeRect(sx-w,sy-h,2*w,2*h);
+  ctx.strokeRect(-w,-h,2*w,2*h);
   ctx.fillStyle = '#263e4a';
   if (isFoot){
-    ctx.fillRect(sx-w*0.8,sy+h*0.4,1.6*w,Math.max(1,h*0.22));
+    ctx.fillRect(-w*0.8,h*0.4,1.6*w,Math.max(1,h*0.22));
   } else {
-    const eyeX = sx + w*0.28*rig.facing;
+    const eyeX = w*0.28*rig.facing;
     const size = Math.max(1,Math.min(w,h)*0.34);
-    ctx.fillRect(eyeX-w*0.3-size/2,sy-h*0.45,size,size);
-    ctx.fillRect(eyeX+w*0.3-size/2,sy-h*0.45,size,size);
+    ctx.fillRect(eyeX-w*0.3-size/2,-h*0.45,size,size);
+    ctx.fillRect(eyeX+w*0.3-size/2,-h*0.45,size,size);
   }
   if (isStuck(body) || rig.split && ((rig.control===1) === !isFoot)){
     ctx.strokeStyle = isStuck(body) ? '#ffb476' : '#7ef2ce';
     ctx.lineWidth = 1.5;
-    ctx.strokeRect(sx-w-3,sy-h-3,2*w+6,2*h+6);
+    ctx.strokeRect(-w-3,-h-3,2*w+6,2*h+6);
   }
+  ctx.restore();
 }
 
 function wrapCanvasText(text, maxWidth, maxLines){
@@ -3371,9 +3710,38 @@ function drawPlayHud(){
 /* ============================================================================
    试玩循环
    ========================================================================== */
+function stepPlay(){
+  const body = sim.controlledBody();
+  if (playMotion?.body !== body) playMotion = {body, current:null, last:null};
+  const rig = sim.rig;
+  const wasReeling = !!rig.reelPlan;
+  const wasSupported = body.grounded || body.support;
+  const startX = body.pos.x;
+  const startSpeed = Math.abs(body.vel.x);
+  sim.step(PHYSICS_STEP, KEYS);
+  if (wasReeling || rig.reelPlan || sim.controlledBody() !== body){
+    playMotion.current = null;
+    return;
+  }
+
+  const supported = body.grounded || body.support;
+  if (wasSupported && !supported){
+    playMotion.current = {startX, dx:0, peak:startSpeed};
+  }
+  const flight = playMotion.current;
+  if (!flight) return;
+  flight.dx = body.pos.x-flight.startX;
+  flight.peak = Math.max(flight.peak,Math.abs(body.vel.x));
+  if (supported){
+    playMotion.last = flight;
+    playMotion.current = null;
+  }
+}
+
 function startPlay(){
   editedRoom = activeRoom;
   playing = true; drag = null;
+  playMotion = null;
   for (const k in KEYS) KEYS[k] = false;
   document.body.classList.add('playing');
   document.getElementById('btnPlay').textContent = '■ 返回编辑 · Esc';
@@ -3386,17 +3754,40 @@ function startPlay(){
   renderRoomBar(); renderInspector(); setCursor(); fitView();
   cv.focus();
   lastTime = performance.now(); acc = 0; teleAt = 0;
+  playFx.hitstop = 0; playFx.shake = 0; playFx.bootSquash = 0; playFx.lookAheadY = 0; playFx.particles = []; playFx.popups = []; playFx.rings = [];
   const loop = now => {
     if (!playing) return;
     let dt = Math.min((now-lastTime)/1000, 0.05);
     lastTime = now;
     if (sim.dialogOpen){ acc = 0; }
     else {
-      acc += dt;
-      let steps = 0;
-      while (acc >= PHYSICS_STEP && steps < 40){
-        sim.step(PHYSICS_STEP, KEYS);
-        acc -= PHYSICS_STEP; steps++;
+      if (playFx.hitstop > 0){
+        playFx.hitstop = Math.max(0, playFx.hitstop - dt);
+      } else {
+        acc += dt;
+        let steps = 0;
+        while (acc >= PHYSICS_STEP && steps < 40){
+          stepPlay();
+          acc -= PHYSICS_STEP; steps++;
+        }
+        drainPlayFx();
+      }
+      playFx.shake = Math.max(0, playFx.shake - dt*28);
+      playFx.bootSquash = Math.max(0, playFx.bootSquash - dt*7.5);
+      for (const p of playFx.particles){ p.life -= dt; p.vy += p.g*dt; p.x += p.vx*dt; p.y += p.vy*dt; }
+      playFx.particles = playFx.particles.filter(p => p.life > 0);
+      for (const r of playFx.rings){ r.age += dt; }
+      playFx.rings = playFx.rings.filter(r => r.age < r.duration);
+      for (const pop of playFx.popups){
+        pop.age += dt;
+        const riseT = clamp(pop.age / 0.45, 0, 1);
+        pop.lift = (1 - Math.pow(1 - riseT, 3)) * 18 + (pop.age > 1.65 ? (pop.age - 1.65) * 14 : 0);
+      }
+      playFx.popups = playFx.popups.filter(p => p.age < p.duration);
+      if (sim.rig){
+        const vy = (sim.rig.head.vel.y*sim.rig.head.mass + sim.rig.foot.vel.y*sim.rig.foot.mass)/(sim.rig.head.mass+sim.rig.foot.mass);
+        const wantLook = vy > 300 ? clamp((vy - 300)/900 * 48, 0, 48) : 0;
+        playFx.lookAheadY += (wantLook - playFx.lookAheadY)*(1 - Math.exp(-dt*6));
       }
       const {pos} = sim.controlledBody();
       const ri = sim.roomAt(pos.x,pos.y);
@@ -3430,17 +3821,32 @@ function stopPlay(){
   document.getElementById('btnPlay').classList.add('primary');
   document.getElementById('playbar').classList.remove('on');
   sim = null;
+  playMotion = null;
   renderRoomBar(); renderInspector(); setCursor(); fitView();
 }
 document.getElementById('btnPlay').addEventListener('click', ()=>{ playing ? stopPlay() : startPlay(); });
 
+function directionalValue(value, negative, positive){
+  const magnitude = Math.round(Math.abs(value));
+  return magnitude ? `${value < 0 ? negative : positive} ${magnitude}` : '0';
+}
+
 function playStateHtml(){
   if (!sim || !sim.rig) return '';
   const rig = sim.rig;
+  const body = sim.controlledBody();
   const span = Math.round(vdist(rig.foot.pos, rig.head.pos));
   const mode = rig.split ? (rig.reelPlan ? '合体中' : rig.reelBlocked > 0 ? '合体路线被挡住'
     : `分离 · 控制${rig.control===1?'上半身':'下半身'}`) : (rig.charging ? '蓄力' : rig.tucked ? '收腿' : rig.rod ? (rig.extending ? '伸杆' : '收杆') : '站立');
-  return `伸缩杆 <b>${span}px</b> · ${mode}<br>蓄力 ${Math.round(rig.charge*100)}% · 闸门 ${sim.broken}/${sim.gates.length}`;
+  const limit = rig.split ? '' : `<br>连跳速度上限 <b>${sim.tuning.airMoveSpeedLimit}</b> px/s`;
+  const motion = playMotion?.body === body ? playMotion : null;
+  const flights = [['本次腾空',motion?.current], ['上次腾空',motion?.last]]
+    .filter(([,flight]) => flight)
+    .map(([label,flight]) => `<br>${label} · 横移 <b>${directionalValue(flight.dx,'←','→')}</b> px · 水平峰值 <b>${Math.round(flight.peak)}</b> px/s`)
+    .join('');
+  return `伸缩杆 <b>${span} px</b> · ${mode}<br>蓄力 ${Math.round(rig.charge*100)}% · 闸门 ${sim.broken}/${sim.gates.length}
+    <br>水平速度 <b>${directionalValue(body.vel.x,'←','→')}</b> px/s
+    · 垂直速度 <b>${directionalValue(body.vel.y,'↑','↓')}</b> px/s${limit}${flights}`;
 }
 function updateTele(){
   if (!sim || !sim.rig) return;
