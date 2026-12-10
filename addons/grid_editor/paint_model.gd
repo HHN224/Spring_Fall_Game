@@ -24,26 +24,26 @@ const BRUSHES := {
 	"solid": {"vmerge": true, "scene": "res://level/platform.tscn", "kind": 0, "label": "实心地板", "group": "地形", "color": Color(0.23, 0.40, 0.50)},
 	"shelf": {"vmerge": true, "scene": "res://level/platform.tscn", "kind": 1, "label": "棚架", "group": "地形", "color": Color(0.30, 0.50, 0.58)},
 	"wall": {"vmerge": true, "scene": "res://level/platform.tscn", "kind": 2, "label": "井壁", "group": "地形", "color": Color(0.13, 0.22, 0.28)},
-	"gate": {"scene": "res://level/gate.tscn", "kind": -1, "label": "闸门", "group": "地形", "color": Color(0.85, 0.62, 0.30)},
-	"dock": {"scene": "res://level/dock.tscn", "kind": -1, "label": "回收站", "group": "地形", "color": Color(0.30, 0.72, 0.62)},
+	"gate": {"fixed": true, "scene": "res://level/gate.tscn", "kind": -1, "label": "闸门", "group": "地形", "color": Color(0.85, 0.62, 0.30)},
+	"dock": {"fixed": true, "scene": "res://level/dock.tscn", "kind": -1, "label": "回收站", "group": "地形", "color": Color(0.30, 0.72, 0.62)},
 	# --- 组件 ---
 	"sticky_platform": {"vmerge": true, "scene": "res://components/粘性平台/sticky_platform.tscn", "kind": -1, "label": "粘性平台", "group": "组件", "color": Color(0.55, 0.72, 0.40)},
 	"trampoline": {"scene": "res://components/蹦床/trampoline.tscn", "kind": -1, "label": "蹦床", "group": "组件", "color": Color(0.90, 0.45, 0.55)},
 	"one_way_platform": {"scene": "res://components/单向平台/one_way_platform.tscn", "kind": -1, "label": "单向平台", "group": "组件", "color": Color(0.45, 0.65, 0.85)},
 	"membrane": {"vmerge": true, "scene": "res://components/半透膜/membrane.tscn", "kind": -1, "label": "半透膜", "group": "组件", "color": Color(0.60, 0.50, 0.85)},
 	"solid_block": {"vmerge": true, "scene": "res://components/实体平台/solid_block.tscn", "kind": -1, "label": "实体方块", "group": "组件", "color": Color(0.45, 0.50, 0.55)},
-	"breakable_platform": {"scene": "res://components/可破碎平台/breakable_platform.tscn", "kind": -1, "label": "可破碎板", "group": "组件", "color": Color(0.80, 0.55, 0.35)},
-	"impact_plate": {"scene": "res://components/冲击压力板/impact_plate.tscn", "kind": -1, "label": "冲击压力板", "group": "组件", "color": Color(0.85, 0.35, 0.35)},
-	"pushable_block": {"scene": "res://components/可移动物块/pushable_block.tscn", "kind": -1, "label": "可移动物块", "group": "组件", "color": Color(0.70, 0.60, 0.35)},
+	"breakable_platform": {"vmerge": true, "scene": "res://components/可破碎平台/breakable_platform.tscn", "kind": -1, "label": "可破碎板", "group": "组件", "color": Color(0.80, 0.55, 0.35)},
+	"impact_plate": {"fixed": true, "scene": "res://components/冲击压力板/impact_plate.tscn", "kind": -1, "label": "冲击压力板", "group": "组件", "color": Color(0.85, 0.35, 0.35)},
+	"pushable_block": {"vmerge": true, "scene": "res://components/可移动物块/pushable_block.tscn", "kind": -1, "label": "可移动物块", "group": "组件", "color": Color(0.70, 0.60, 0.35)},
 	"ice_floor": {"scene": "res://components/冰面/ice_floor.tscn", "kind": -1, "label": "冰面", "group": "组件", "color": Color(0.60, 0.85, 0.95)},
 	"conveyor": {"scene": "res://components/传送带/conveyor.tscn", "kind": -1, "label": "传送带", "group": "组件", "color": Color(0.35, 0.70, 0.75)},
 	"damping_medium": {"vmerge": true, "scene": "res://components/缓冲介质/damping_medium.tscn", "kind": -1, "label": "缓冲介质", "group": "组件", "color": Color(0.35, 0.45, 0.70)},
-	"piston": {"scene": "res://components/活塞/piston.tscn", "kind": -1, "label": "活塞", "group": "组件", "color": Color(0.65, 0.65, 0.70)},
+	"piston": {"fixed": true, "scene": "res://components/活塞/piston.tscn", "kind": -1, "label": "活塞", "group": "组件", "color": Color(0.65, 0.65, 0.70)},
 	# fixed = 整块组件：一格一格地合并会拆坏它（圆弧会变成一排条、对话点会复制），
 	# 所以这类画笔不参与合并/重建，原地保留。
 	"圆弧轨道": {"fixed": true, "scene": "res://components/圆弧轨道/arc_track.tscn", "kind": -1, "label": "圆弧轨道", "group": "组件", "color": Color(0.50, 0.62, 0.72)},
 	"对话点": {"fixed": true, "scene": "res://components/对话点/talk_point.tscn", "kind": -1, "label": "对话点", "group": "组件", "color": Color(0.62, 0.78, 0.95)},
-	"goal_pad": {"scene": "res://components/目标台/goal_pad.tscn", "kind": -1, "label": "目标台", "group": "组件", "color": Color(0.45, 0.85, 0.55)},
+	"goal_pad": {"fixed": true, "scene": "res://components/目标台/goal_pad.tscn", "kind": -1, "label": "目标台", "group": "组件", "color": Color(0.45, 0.85, 0.55)},
 }
 
 const META := "grid_brush"
@@ -84,11 +84,16 @@ static func brush_key(raw: String) -> String:
 ## 按格子行合并会把它拆成好几条（网格从 64 px 改成 16 px 后尤其明显：
 ## 原来 1 格高的组件现在 4 格高，按行合并 = 碎成 4 条）。
 static func is_fixed(key: String) -> bool:
-	if not BRUSHES.has(key):
-		return false
-	if bool(BRUSHES[key].get("fixed", false)):
-		return true
-	return not bool(BRUSHES[key].get("vmerge", false))
+	return BRUSHES.has(key) and bool(BRUSHES[key].get("fixed", false))
+
+
+## 薄条/组件型画笔（没有 vmerge）的合并行高 = 组件场景默认高度（格）。
+## 例如可破碎板/冰面/传送带默认都是 4 格高：合并时按 4 行一条合并，
+## 既能压缩节点数，又不会把一个组件拆成 1 格高的碎条。
+static func _band_height(key: String) -> int:
+	if not BRUSHES.has(key) or bool(BRUSHES[key].get("vmerge", false)):
+		return 1
+	return maxi(1, _scene_default_cells(key).y)
 
 
 ## 从容器里已有的作图节点还原出格子表：`{画笔 id: {格子: true}}`。
@@ -174,8 +179,9 @@ static func merge_room(container: Node) -> Dictionary:
 			continue
 		total_cells += set.size()
 		var vertical := bool(BRUSHES[key].get("vmerge", false))
+		var band := _band_height(key)
 		var scene_default := _scene_default_cells(key)
-		for run: Rect2i in runs(set, vertical):
+		for run: Rect2i in runs(set, vertical, band):
 			for piece in _split_script_default(run, scene_default):
 				var node := _spawn(container, brush, key, piece)
 				if node == null:
@@ -251,8 +257,9 @@ static func rebuild(container: Node, cells: Dictionary) -> int:
 		#   薄条型的（冰面、传送带、蹦床、闸门…）纵向合并会把造型拉变形；
 		#   状态型的（可破碎板、可移动物块、活塞）合并会改变玩法。
 		var vertical := bool(BRUSHES[key].get("vmerge", false))
+		var band := _band_height(key)
 		var scene_default := _scene_default_cells(key)
-		for run: Rect2i in runs(set, vertical):
+		for run: Rect2i in runs(set, vertical, band):
 			for piece in _split_script_default(run, scene_default):
 				var node := _spawn(container, brush, key, piece)
 				if node != null:
@@ -356,7 +363,41 @@ static func _spawn(container: Node, brush: String, key: String, run: Rect2i) -> 
 ## 扫到的是最下面那格，它下面没格子就各自成条——同样的格子集合因为节点在
 ## 文件里的先后顺序不同，会得到 25 个节点而不是 4 个（不幂等）。
 ## 排序之后结果只取决于格子集合本身。
-static func runs(cells: Dictionary, merge_vertical := true) -> Array[Rect2i]:
+static func runs(cells: Dictionary, merge_vertical := true, band := 1) -> Array[Rect2i]:
+	# 非 vmerge 的组件型画笔：按「组件默认高度」分行合并，避免拆成 1 格碎条。
+	if not merge_vertical and band > 1:
+		var by_band: Dictionary = {}
+		for cell: Vector2i in cells.keys():
+			var y0 := floori(float(cell.y) / float(band)) * band
+			if not by_band.has(y0):
+				by_band[y0] = {}
+			(by_band[y0] as Dictionary)[cell] = true
+		var band_out: Array[Rect2i] = []
+		var band_keys: Array = by_band.keys()
+		band_keys.sort()
+		for y0 in band_keys:
+			var rows := runs(by_band[y0], false, 1)
+			rows.sort_custom(func(a: Rect2i, b: Rect2i) -> bool:
+				if a.position.y != b.position.y:
+					return a.position.y < b.position.y
+				return a.position.x < b.position.x)
+			var open: Dictionary = {}
+			var prev_y := -1000000
+			for row in rows:
+				# 同一行可能有多个横向 run（中间有洞）：它们不算「换行」。
+				if row.position.y > prev_y + 1:
+					open.clear()
+				prev_y = row.position.y
+				var key := "%d:%d" % [row.position.x, row.size.x]
+				if open.has(key):
+					var idx: int = open[key]
+					var rect: Rect2i = band_out[idx]
+					rect.size.y += 1
+					band_out[idx] = rect
+				else:
+					band_out.append(row)
+					open[key] = band_out.size() - 1
+		return band_out
 	var pending := cells.duplicate()
 	var keys: Array = pending.keys()
 	keys.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:

@@ -24,6 +24,7 @@ const RoomScript := preload("res://level/room.gd")
 const LevelScript := preload("res://level/level.gd")
 const ArcTrack := preload("res://components/圆弧轨道/arc_track.gd")
 const RigScript := preload("res://rig/coil_rig.gd")
+const Geometry := preload("res://collision/geometry.gd")
 const PlayerView := preload("res://player/player_view.gd")
 const GridCatalog := preload("res://addons/grid_editor/grid_catalog.gd")
 
@@ -56,6 +57,7 @@ func _process(_delta: float) -> bool:
 
 
 func _run_all() -> void:
+	_normalize_test_player()
 	_web_reference()
 	_sticky()
 	_trampoline()
@@ -78,7 +80,9 @@ func _run_all() -> void:
 	_jump_tuning()
 	_talk_point()
 	_split_body()
+	_long_reel()
 	_player_size()
+	_tiny_stability()
 	_arc_track()
 	_arc_posture()
 	_arc_editor()
@@ -89,6 +93,8 @@ func _run_all() -> void:
 	_grid_paint()
 	_paint_merge_ids()
 	_paint_vertical()
+	_breakable_merge()
+	_box_merge()
 	_merge_keeps_props()
 	_runs_order()
 	_level_stitching()
@@ -1208,10 +1214,10 @@ func _paint_vertical() -> void:
 		brick.cells = Vector2i(1, 1) * UNIT
 		brick.set_meta(PaintModel.META, "solid")
 		room.add_child(brick)
-	# 竖直 1×3 冰面（薄条：不该并）
-	for y in 3:
+	# 横向相邻 3 块冰面（组件型画笔：应按 4 行高并成一条，而不是 1 格碎条）
+	for x in 3:
 		var ice: Node2D = load("res://components/冰面/ice_floor.tscn").instantiate()
-		ice.position = Vector2(5 * CELL, y * CELL)
+		ice.position = Vector2(5 * CELL + x * 4 * GRID, 0)
 		ice.cells = Vector2i(1, 1) * UNIT
 		ice.set_meta(PaintModel.META, "ice_floor")
 		room.add_child(ice)
@@ -1245,8 +1251,13 @@ func _paint_vertical() -> void:
 			sticky_nodes += 1
 	_check("a vertical solid column merges into one node",
 		wall == 1 and wall_cells == 5 * UNIT * UNIT, "wall=%d cells=%d" % [wall, wall_cells])
-	# 冰面这类薄组件是 fixed：合并不会拆它，3 个节点原样保留。
-	_check("thin components are left untouched by merging", ice == 3, str(ice))
+	# 冰面这类组件型画笔：按「组件默认高度」（4 行）分行合并，不会被拆成碎条。
+	var ice_cells := 0
+	for child in room.get_children():
+		if child.has_meta(PaintModel.META) and String(child.get_meta(PaintModel.META)) == "ice_floor":
+			ice_cells += int(child.cells.x * child.cells.y)
+	_check("thin components merge in component-height bands",
+		ice == 1 and ice_cells == 48, "ice=%d cells=%d" % [ice, ice_cells])
 	_check("overlapping nodes survive the rebuild", sticky_nodes == 1, str(sticky_nodes))
 
 	# 合并结果如果正好等于脚本初值（8×4），属性会被 pack 省略：保存后重新加载
@@ -1554,6 +1565,7 @@ func _contact_regressions() -> void:
 	root.add_child(game)
 	_silence_test_audio(game)
 	game.process_mode = Node.PROCESS_MODE_DISABLED
+	_normalize_player_of(game)
 	game.terrain.assign([{"rect": Rect2(0, 350, 1000, 24), "gate": 0,
 		"shelf": false, "dock": false, "wall": false}])
 	game.gates.assign([{"need": 120.0, "room": 0, "name": "test", "tip": [], "y": 350.0}])
@@ -1796,10 +1808,19 @@ func _player_size() -> void:
 		and is_equal_approx(float(big["min_length"]), 44.0), str(big))
 	var player = load("res://player/player.tscn").instantiate()
 	var layout: Dictionary = player.standing_layout()
+	var authored_span: float = player.layout_span()
+	var target_span: float = player.stand_height - player.head_height * 0.5 - player.foot_height * 0.5
 	_check("the editor layout stands the head above the foot",
-		layout["head"].y < layout["foot"].y - 40.0, str(layout))
+		layout["head"].y < layout["foot"].y - 10.0, str(layout))
 	_check("the editor layout uses the derived standing span",
-		is_equal_approx(layout["head"].y, -55.0), str(layout["head"]))
+		is_equal_approx(authored_span, target_span) and is_equal_approx(layout["head"].y, -authored_span),
+		"%s / target %.1f" % [str(layout["head"]), target_span])
+	_check("the player scene uses the tuned 20 px standing height",
+		is_equal_approx(player.stand_height, 20.0)
+		and is_equal_approx(player.head_width, 14.0) and is_equal_approx(player.head_height, 7.0)
+		and is_equal_approx(player.foot_width, 14.0) and is_equal_approx(player.foot_height, 8.0),
+		"%.1f px (head %.0fx%.0f / foot %.0fx%.0f)" % [player.stand_height,
+			player.head_width, player.head_height, player.foot_width, player.foot_height])
 	player.free()
 	# 运行时：lab 的 rig 应该已经按玩家场景配置过
 	_check("the runtime rig takes the player scene's radii",
@@ -1825,10 +1846,10 @@ func _jump_tuning() -> void:
 	print("\n[+] jump / rod tuning")
 	var fresh = load("res://player/player.tscn").instantiate()
 	fresh._bind_nodes()
-	_check("default jump height is the calibrated 128.8 px",
-		is_equal_approx(fresh.jump_height, 128.8), str(fresh.jump_height))
-	_check("default rod settle length is 76 px",
-		is_equal_approx(fresh.rod_settle_length, 76.0), str(fresh.rod_settle_length))
+	_check("default jump height follows the tuning (84 px)",
+		is_equal_approx(fresh.jump_height, 84.0), str(fresh.jump_height))
+	_check("the rod settle length is clamped for the 84 px target",
+		is_equal_approx(fresh.rod_settle_length, 120.0), str(fresh.rod_settle_length))
 	fresh.jump_height = 140.0
 	_check("raising the jump height shortens the rod",
 		absf(fresh.rod_settle_length - 48.0) < 0.6, str(fresh.rod_settle_length))
@@ -2001,6 +2022,7 @@ func _split_body() -> void:
 	while lab.rig.split and steps < 400:
 		_step(1)
 		steps += 1
+	_step(90)   # 0.22 s 平滑合体过渡 + 稳定
 	var joined_angle := rad_to_deg((lab.rig.foot.pos - lab.rig.head.pos).angle_to(Vector2.DOWN))
 	_check("the body rejoins after the reel", not lab.rig.split, "")
 	_check("the body stands up after the reel", absf(joined_angle) < 5.0,
@@ -2036,27 +2058,46 @@ func _split_body() -> void:
 	player.split_impulse = saved_force
 	player.setup(lab)
 
-	# 隔墙收回：两半距离已经小于 rest_length（旧逻辑会立刻合体/传送），
-	# 但中间有墙时不能穿墙合体。
+	# 穿墙合体：允许隔着墙合体（会整副传送回受控半身那一侧），但绝不能
+	# 合出「头在墙上面、脚在墙下面」的跨墙姿态。
 	lab.rig.place(Vector2(400.0, 368.0), true)
 	_step(30)
 	lab.rig.toggle_split()
 	lab.rig.head.pos = Vector2(400.0, 330.0)
 	lab.rig.head.vel = Vector2.ZERO
 	lab.rig.foot.vel = Vector2.ZERO
-	var wall := {"rect": Rect2(340.0, 343.0, 120.0, 9.0), "gate": -1}
+	var wall_rect := Rect2(340.0, 343.0, 120.0, 9.0)
+	var wall := {"rect": wall_rect, "gate": -1}
 	lab.terrain.append(wall)
 	var close_distance: float = lab.rig.head.pos.distance_to(lab.rig.foot.pos)
 	_check("the halves are already closer than the join distance",
 		close_distance <= lab.rig.rest_length, "%.1f <= %.1f" % [close_distance, lab.rig.rest_length])
 	lab.rig.toggle_split()
-	_step(700)
-	_check("a wall blocks the reel (no merge through it)",
-		lab.rig.split and not lab.rig.reeling,
+	var merge_wait := 0
+	while lab.rig.split and merge_wait < 900:
+		_step(1)
+		merge_wait += 1
+	# 合体过渡应该是连续滑过去，而不是一帧瞬移（像换了个玩家）
+	var prev_head: Vector2 = lab.rig.head.pos
+	var prev_foot: Vector2 = lab.rig.foot.pos
+	var max_step := 0.0
+	for i in 120:
+		_step(1)
+		max_step = maxf(max_step, lab.rig.head.pos.distance_to(prev_head))
+		max_step = maxf(max_step, lab.rig.foot.pos.distance_to(prev_foot))
+		prev_head = lab.rig.head.pos
+		prev_foot = lab.rig.foot.pos
+	_check("the merge transition is continuous (no teleport pop)", max_step < 12.0,
+		"max %.1f px/frame" % max_step)
+	_check("merging through a wall is allowed", not lab.rig.split,
 		"split=%s reeling=%s" % [str(lab.rig.split), str(lab.rig.reeling)])
-	_check("the halves stay on their own sides of the wall",
-		lab.rig.head.pos.y < 343.0 and lab.rig.foot.pos.y > 352.0,
-		"head y=%.0f foot y=%.0f" % [lab.rig.head.pos.y, lab.rig.foot.pos.y])
+	_check("the merged body is never left straddling the wall",
+		not Geometry.segment_rect(lab.rig.head.pos, lab.rig.foot.pos, wall_rect),
+		"head=%s foot=%s" % [str(lab.rig.head.pos.snapped(Vector2(1,1))),
+			str(lab.rig.foot.pos.snapped(Vector2(1,1)))])
+	var merged_angle := rad_to_deg((lab.rig.foot.pos - lab.rig.head.pos).angle_to(Vector2.DOWN))
+	_check("the merged body stands on one side of the wall",
+		absf(merged_angle) < 30.0, "angle %.0f°" % merged_angle)
 	lab.terrain.erase(wall)
 	lab.rig.place(lab.checkpoints[lab.active_room], false)
 
@@ -2075,6 +2116,7 @@ func _split_body() -> void:
 	while lab.rig.split and lie_steps < 400:
 		_step(1)
 		lie_steps += 1
+	_step(90)   # 平滑合体过渡
 	var joined: Vector2 = lab.rig.foot.pos - lab.rig.head.pos
 	_check("rejoining from a lying pose stands the body up",
 		joined.angle_to(Vector2.DOWN) < 0.25,
@@ -2177,3 +2219,192 @@ func _small_jump() -> void:
 	lab.rig.toggle_split()
 	_check("reeling blocks the split small jump", not lab.rig.small_jump(), "")
 	lab.rig.place(lab.checkpoints[lab.active_room], false)
+
+## 可破碎平台是组件型画笔（不是 fixed）：相邻的板要能合并成整块，
+## 合并后 threshold 等参数必须保留。
+func _breakable_merge() -> void:
+	print("\n[+] breakable platform merge")
+	_check("breakable platforms are not fixed brushes",
+		not PaintModel.is_fixed("breakable_platform"), "fixed")
+	var room: Node2D = load("res://level/room.tscn").instantiate()
+	for x in 3:
+		var board: Node2D = load("res://components/可破碎平台/breakable_platform.tscn").instantiate()
+		board.cells = Vector2i(4, 4)
+		board.position = Vector2(x * 4 * GRID, 0)
+		board.set("threshold", 4014.0)
+		board.set_meta(PaintModel.META, "breakable_platform")
+		room.add_child(board)
+	var stats := PaintModel.merge_room(room)
+	var boards := 0
+	var width := 0
+	var threshold := 0.0
+	for child in room.get_children():
+		if not child.has_meta(PaintModel.META):
+			continue
+		if String(child.get_meta(PaintModel.META)) != "breakable_platform":
+			continue
+		boards += 1
+		width = int(child.cells.x)
+		threshold = float(child.get("threshold"))
+	_check("adjacent breakable platforms merge into one board",
+		boards == 1 and width == 12, "boards=%d width=%d" % [boards, width])
+	_check("the merged breakable keeps its threshold",
+		is_equal_approx(threshold, 4014.0), str(threshold))
+	room.free()
+
+	# 纵向堆叠的同参数板也要合并成一整块（以前按 4 行分开，看起来像「没合并」）
+	var stack: Node2D = load("res://level/room.tscn").instantiate()
+	for y in 3:
+		var board: Node2D = load("res://components/可破碎平台/breakable_platform.tscn").instantiate()
+		board.cells = Vector2i(4, 4)
+		board.position = Vector2(0, y * 4 * GRID)
+		board.set_meta(PaintModel.META, "breakable_platform")
+		stack.add_child(board)
+	PaintModel.merge_room(stack)
+	var stacked := 0
+	var height := 0
+	for child in stack.get_children():
+		if child.has_meta(PaintModel.META) \
+				and String(child.get_meta(PaintModel.META)) == "breakable_platform":
+			stacked += 1
+			height = int(child.cells.y)
+	_check("vertically stacked breakable platforms merge into one board",
+		stacked == 1 and height == 12, "boards=%d height=%d" % [stacked, height])
+	stack.free()
+
+## 可移动物块是组件型画笔：相邻的箱子也要能合并成一个大箱子。
+func _box_merge() -> void:
+	print("\n[+] movable box merge")
+	_check("movable boxes are not fixed brushes",
+		not PaintModel.is_fixed("pushable_block"), "fixed")
+	var room: Node2D = load("res://level/room.tscn").instantiate()
+	for x in 3:
+		var box: Node2D = load("res://components/可移动物块/pushable_block.tscn").instantiate()
+		box.cells = Vector2i(4, 4)
+		box.position = Vector2(x * 4 * GRID, 0)
+		box.set_meta(PaintModel.META, "pushable_block")
+		room.add_child(box)
+	var stats := PaintModel.merge_room(room)
+	var boxes := 0
+	var width := 0
+	for child in room.get_children():
+		if not child.has_meta(PaintModel.META):
+			continue
+		if String(child.get_meta(PaintModel.META)) != "pushable_block":
+			continue
+		boxes += 1
+		width = int(child.cells.x)
+	_check("adjacent movable boxes merge into one box",
+		boxes == 1 and width == 12, "boxes=%d width=%d" % [boxes, width])
+	room.free()
+
+## 物理标定测试固定用默认体型：策划在编辑器里调整玩家场景（拖 Head/Foot、
+## 改半径/高度）后，测试仍然从已知的 84 px / 站立 55 px 标定出发。
+func _normalize_test_player() -> void:
+	_normalize_player_of(lab)
+
+
+## 把某个游戏场景里的玩家恢复成标定用默认体型（1/1 缩放，84 px 站立高）。
+func _normalize_player_of(game: Node) -> void:
+	var p = game._stage.player
+	if p == null:
+		return
+	# 归一化到旧标定体型（84 px 站立高、半径 13/16）+ 旧物理常数。
+	p.head_width = 26.0
+	p.head_height = 26.0
+	p.foot_width = 32.0
+	p.foot_height = 32.0
+	p.stand_height = 84.0
+	p.crouch_height = 59.0
+	p.air_max_extension = 175.0
+	p.jump_height = 128.8
+	p.jump_power = 1.0
+	p.jump_calibration = 1.0
+	p.rod_retract_length = 32.0
+	p.split_impulse = 420.0
+	p.gravity = 1050.0
+	p.ground_extend_speed = 640.0
+	p.slam_force = 1160.0
+	p.charge_rate = 2.8
+	p.walk_speed = 220.0
+	p.ground_accel = 650.0
+	p.ground_brake = 2600.0
+	p.head.position = Vector2(0.0, -55.0)
+	p.foot.position = Vector2.ZERO
+	p.head.scale = Vector2.ONE
+	p.foot.scale = Vector2.ONE
+	p._layout_head = Vector2(0.0, -55.0)
+	p._layout_foot = Vector2.ZERO
+	p._layout_captured = true
+	p.setup(game)
+
+## 小体型（2 格高）下蹲蓄力走路不能「摔倒」：站姿弹簧增益按体型归一。
+func _tiny_stability() -> void:
+	print("\n[+] tiny body charge-walk stability")
+	var p = lab._stage.player
+	p.head_width = 10.0
+	p.head_height = 10.0
+	p.foot_width = 12.0
+	p.foot_height = 12.0
+	p.stand_height = 32.0
+	p.crouch_height = 22.0
+	p.jump_power = 1.04
+	p.head.position = Vector2(0.0, -21.0)
+	p.foot.position = Vector2.ZERO
+	p.head.scale = Vector2.ONE
+	p.foot.scale = Vector2.ONE
+	p._layout_head = Vector2(0.0, -21.0)
+	p._layout_foot = Vector2.ZERO
+	p._layout_captured = true
+	p.setup(lab)
+	_station(0)
+	lab.rig.place(lab.checkpoints[lab.active_room], false)
+	_step(90)
+	var worst := 0.0
+	for i in 480:
+		_step(1, 1.0, true)
+		var axis: Vector2 = lab.rig.foot.pos - lab.rig.head.pos
+		worst = maxf(worst, absf(rad_to_deg(axis.angle_to(Vector2.DOWN))))
+	_check("the 2-cell body does not tip over while charge-walking",
+		worst < 25.0, "worst tilt %.0f°" % worst)
+	_normalize_player_of(lab)
+
+## 远距离收回：不能再被固定 2.6 s 上限截断（以前只能收 560*2.6≈1456 px，
+## 距离更远时就「只收回一半」）；只有 0.8 s 完全没有靠近才判定被卡住。
+func _long_reel() -> void:
+	print("\n[+] long-distance reel")
+	_station(0)
+	var rig = lab.rig
+	rig.place(lab.checkpoints[lab.active_room], false)
+	rig.sight_blocked = Callable()
+	rig.space_blocked = Callable()
+	rig.split = true
+	rig.control = 0
+	rig.head.pos = Vector2(2000.0, 200.0)
+	rig.foot.pos = Vector2(0.0, 200.0)
+	rig.head.vel = Vector2.ZERO
+	rig.foot.vel = Vector2.ZERO
+	rig._start_reel()
+	var start_distance: float = rig.head.pos.distance_to(rig.foot.pos)
+	var frames := 0
+	while rig.split and frames < 240 * 12:
+		# 模拟被拉回的一半以 540 px/s 靠近（绳子在拉）
+		rig.head.pos = rig.head.pos.move_toward(rig.foot.pos, 540.0 * DT)
+		rig._reel_step(DT)
+		frames += 1
+	_check("a far reel is not cut off at 2.6 s",
+		frames * DT > 2.7, "reeled %.1f s (%.0f px)" % [frames * DT, start_distance])
+	_check("the far half still comes back", not rig.split, "split=%s" % str(rig.split))
+
+	# 被地形卡住（距离不再变小）时 0.8 s 后放弃，而不是永远收。
+	rig.place(lab.checkpoints[lab.active_room], false)
+	rig.split = true
+	rig.control = 0
+	rig.head.pos = Vector2(2000.0, 200.0)
+	rig.foot.pos = Vector2(0.0, 200.0)
+	rig._start_reel()
+	for i in 240 * 2:
+		rig._reel_step(DT)
+	_check("a blocked reel gives up instead of hanging",
+		not rig.reeling and rig.split, "reeling=%s split=%s" % [str(rig.reeling), str(rig.split)])
+	rig.place(lab.checkpoints[lab.active_room], false)

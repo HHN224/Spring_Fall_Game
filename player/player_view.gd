@@ -38,15 +38,51 @@ var _layout_head := Vector2.ZERO
 var _layout_foot := Vector2.ZERO
 var _layout_captured := false
 
-@export_group("分体")
-## 分离（F）时给上半身/下半身「各自方向」的冲量大小（px/s）。
-## 越大分得越开、分离越快；越小分得越近、更容易收回。
-@export_range(80.0, 1200.0, 10.0) var split_impulse := 420.0
+@export_group("角色尺寸")
+## 头部宽度（px，外观宽）。碰撞圆半径 = 头部高度 / 2。
+@export var head_width := 14.0:
+	set(value):
+		head_width = maxf(2.0, value)
+		_apply_layout()
+## 头部高度（px）。碰撞圆半径 = 高度 / 2。
+@export var head_height := 7.0:
+	set(value):
+		head_height = maxf(2.0, value)
+		_refresh_radii()
+		_apply_layout()
+## 脚部宽度（px，外观宽）。碰撞圆半径 = 脚部高度 / 2。
+@export var foot_width := 14.0:
+	set(value):
+		foot_width = maxf(2.0, value)
+		_apply_layout()
+## 脚部高度（px）。碰撞圆半径 = 高度 / 2。
+@export var foot_height := 8.0:
+	set(value):
+		foot_height = maxf(2.0, value)
+		_refresh_radii()
+		_apply_layout()
+## 站立总高（头脚外沿）。**实际生效的是场景里 Head 与 Foot 节点的距离**：
+## 直接拖 Head 就能改；这个值只用于兜底和 [member snap_layout]。
+@export var stand_height := 20.0:
+	set(value):
+		stand_height = maxf(8.0, value)
+## 勾一下：把 Head/Foot 按 stand_height 重置成站立姿势（执行完自动弹回）。
+@export var snap_layout := false:
+	set(value):
+		snap_layout = false
+		if value:
+			_reset_to_exported_height()
+## 蹲下总高（蓄满收缩时的头脚外沿）。
+@export var crouch_height := 13.0:
+	set(value):
+		crouch_height = maxf(6.0, value)
+		_apply_layout()
+## 空中最大伸长（px）：空中弹簧允许比站立中心距再长这么多。
+@export var air_max_extension := 12.0
 
-@export_group("跳跃与伸缩杆")
-## 满蓄力跳的**脚部升高**（px）。和 [member rod_settle_length] 双向联动：
-## 改这个数字，杆长会自动换算；改杆长，这个数字也会自动更新。
-@export_range(100.0, 175.0, 0.1) var jump_height := 128.8:
+@export_group("跳跃与分体")
+## 满蓄力跳的**脚部升高**（px）。和 [member rod_settle_length] 双向联动。
+@export_range(20.0, 300.0, 0.1) var jump_height := 128.8:
 	set(value):
 		jump_height = value
 		if _syncing_rod:
@@ -55,7 +91,7 @@ var _layout_captured := false
 		rod_settle_length = clampf(JUMP_ANCHOR_ROD
 			- (jump_height - JUMP_ANCHOR_HEIGHT) / JUMP_PER_ROD, ROD_MIN_PX, ROD_MAX_PX)
 		_syncing_rod = false
-## 起跳后自动收缩到的**杆长**（px）。默认 76 = 128.8 px 跳跃高度。
+## 起跳后自动收缩到的**杆长**（px）。
 @export_range(44.0, 120.0, 0.5) var rod_settle_length := 76.0:
 	set(value):
 		rod_settle_length = value
@@ -65,43 +101,37 @@ var _layout_captured := false
 		jump_height = JUMP_ANCHOR_HEIGHT + (JUMP_ANCHOR_ROD - rod_settle_length) * JUMP_PER_ROD
 		_syncing_rod = false
 ## 空中按 C 收杆时收到底的杆长（px）。
-@export_range(30.0, 120.0, 1.0) var rod_retract_length := 32.0
-## 额外力度倍率：1.0 = 标定手感；想要超出杆长范围的更高跳时加大
-## （注意：蓄力释放的冲量同时用于砸地，会一起变强）。
+@export_range(2.0, 120.0, 0.5) var rod_retract_length := 6.5
+## 额外力度倍率。
 @export_range(0.5, 2.0, 0.05) var jump_power := 1.0
+## 分离（F）时给上半身/下半身「各自方向」的冲量大小（px/s）。
+@export_range(80.0, 1200.0, 10.0) var split_impulse := 420.0
+## 起跳冲量的体型标定修正；1 = 标准体型的原始冲量（空中砸地力度不受它影响）。
+@export var jump_calibration := 1.0
 
+@export_group("伸缩与重力")
+## 重力（px/s²）。
+@export var gravity := 960.0
+## 地面伸缩速度（px/s）：伸缩杆收缩速度。
+@export var ground_extend_speed := 100.0
+## 空中砸地力度（蓄力释放冲量基准）。
+@export var slam_force := 1160.0
+## 蓄力速率（每秒增加的蓄力值倍率）。
+@export var charge_rate := 3.0
 
-@export_group("角色尺寸")
-## 头部半径：宽 = 高 = 2 × 半径（默认 13 → 26 px）。
-@export var head_radius := 13.0:
-	set(value):
-		head_radius = maxf(1.0, value)
-		_apply_layout()
-## 脚部半径：宽 = 高 = 2 × 半径（默认 16 → 32 px）。
-@export var foot_radius := 16.0:
-	set(value):
-		foot_radius = maxf(1.0, value)
-		_apply_layout()
-## 站立总高（头脚外沿），默认 84 = 13 + 16 + 55（中心距）。
-## **实际生效的是场景里 Head 与 Foot 两个节点的距离**：直接拖 Head 就能改；
-## 这个值只用于兜底和 [member snap_layout]。
-@export var stand_height := 84.0:
-	set(value):
-		stand_height = maxf(8.0, value)
-## 勾一下：把 Head/Foot 按 stand_height 重置成站立姿势（执行完自动弹回）。
-@export var snap_layout := false:
-	set(value):
-		snap_layout = false
-		if value:
-			_reset_to_exported_height()
-## 蓄满收缩时的总高：默认 59（测试场 HUD 里写的也是这个数）。
-@export var crouch_height := 59.0:
-	set(value):
-		crouch_height = maxf(8.0, value)
-		_apply_layout()
+@export_group("移动")
+## 步行速度（px/s）。
+@export var walk_speed := 235.0
+## 地面加速（px/s²）。
+@export var ground_accel := 1000.0
+## 地面制动（px/s²）。
+@export var ground_brake := 3200.0
 
 var game: Node2D = null
 var rig = null
+## 碰撞圆半径：由「头/脚高度」推出来（宽度只影响外观）。
+var head_radius := 3.5
+var foot_radius := 4.0
 
 var head: Node2D = null
 var foot: Node2D = null
@@ -130,6 +160,12 @@ func _ready() -> void:
 		_layout_captured = true
 
 
+## 重新由「头/脚高度」推出碰撞圆半径（宽度只做外观）。
+func _refresh_radii() -> void:
+	head_radius = maxf(1.0, head_height * 0.5)
+	foot_radius = maxf(1.0, foot_height * 0.5)
+
+
 ## 按名字递归找节点：改层级不会坏，只有改名字才会。
 func _bind_nodes() -> void:
 	head = find_child("Head", true, false) as Node2D
@@ -139,6 +175,7 @@ func _bind_nodes() -> void:
 		_coil_amplitude = float(coil.get("amplitude"))
 	animation = find_child("Animation", true, false) as AnimationPlayer
 	audio_root = find_child("Audio", true, false)
+	_refresh_radii()
 	head_shape = find_child("HeadShape", true, false) as CollisionShape2D
 	foot_shape = find_child("FootShape", true, false) as CollisionShape2D
 	head_art = _art_of(head)
@@ -182,18 +219,34 @@ func setup(game_ref: Node2D) -> void:
 func _apply_rig() -> void:
 	if rig == null:
 		return
+	_refresh_radii()
 	var dims := layout_dimensions()
+	var max_length: float = float(dims["stand_span"]) + maxf(1.0, air_max_extension)
 	rig.configure(head_radius, foot_radius, float(dims["stand_span"]),
-		float(dims["rest_length"]), float(dims["min_length"]), rig.max_length)
-	# 跳跃 / 伸缩杆接口：杆长、收杆长度、额外力度。
-	rig.rod_settle_length = clampf(rod_settle_length, rig.min_length, ROD_MAX_PX)
+		float(dims["rest_length"]), float(dims["min_length"]), max_length)
+	# 锁杆范围按弹簧静止长度等比缩放（默认 66 → 44~120，小体型自动缩短）。
+	rig.rod_min = float(dims["rest_length"]) * (44.0 / 66.0)
+	rig.rod_max = float(dims["rest_length"]) * (120.0 / 66.0)
+	# 伸缩与重力 / 移动：策划数值全部推给物理。
+	rig.gravity = gravity
+	rig.rod_settle_speed = ground_extend_speed
+	rig.charge_rate = charge_rate
+	rig.walk_speed = walk_speed
+	rig.ground_accel = ground_accel
+	rig.ground_brake = ground_brake
+	# 跳跃 / 伸缩杆接口：杆长、收杆长度、砸地力度。
+	rig.rod_settle_length = clampf(rod_settle_length, rig.min_length, rig.rod_max)
 	rig.rod_retract_length = clampf(rod_retract_length, rig.min_length, rig.rod_settle_length)
-	rig.launch_impulse = BASE_LAUNCH_IMPULSE * maxf(0.2, jump_power)
+	# 起跳冲量 = 空中砸地力度 × 额外力度 × 体型修正；
+	# 「满蓄跳高」仍然通过杆长标定控制（jump_height ↔ rod_settle_length）。
+	rig.launch_impulse = slam_force * maxf(0.2, jump_power) * jump_calibration
+	rig.slam_impulse = slam_force
 	# 小跳不用弹簧，但高度固定是当前正常跳的一半。
 	rig.small_jump_speed = rig.small_jump_speed_for(jump_height)
 	# 分离力度（策划可调）。
 	rig.split_impulse = split_impulse
 	_apply_shapes()
+	_scale_stroke_look()
 
 
 ## 碰撞形状跟随导出的半径（形状资源复制一份，避免和其它玩家实例共享）。
@@ -221,11 +274,13 @@ func _apply_layout() -> void:
 	if not is_instance_valid(head) or not is_instance_valid(foot):
 		return
 	_apply_shapes()
+	_scale_stroke_look()
 	var layout := standing_layout()
-	for entry in [[head_art, head_radius], [foot_art, foot_radius]]:
+	for entry in [[head_art, Vector2(head_width, head_height)],
+			[foot_art, Vector2(foot_width, foot_height)]]:
 		var art = entry[0]
 		if art != null:
-			art.size = Vector2.ONE * float(entry[1]) * 2.0
+			art.size = entry[1]
 			var axis: Vector2 = layout["foot"] - layout["head"]
 			if axis.length_squared() > 0.001:
 				art.rotation = axis.angle() + PI * 0.5
@@ -263,7 +318,8 @@ func _reset_to_exported_height() -> void:
 		_bind_nodes()
 	if head == null or foot == null:
 		return
-	var span: float = maxf(4.0, stand_height - head_radius - foot_radius)
+	_refresh_radii()
+	var span: float = maxf(2.0, stand_height - head_radius - foot_radius)
 	head.position = Vector2(0.0, -span)
 	foot.position = Vector2.ZERO
 	_layout_head = head.position
@@ -286,7 +342,7 @@ func standing_layout() -> Dictionary:
 		return {"head": _layout_head, "foot": _layout_foot}
 	if head != null and foot != null:
 		return {"head": head.position, "foot": foot.position}
-	var span: float = maxf(4.0, stand_height - head_radius - foot_radius)
+	var span: float = maxf(2.0, stand_height - head_radius - foot_radius)
 	return {"head": Vector2(0.0, -span), "foot": Vector2.ZERO}
 
 
@@ -321,8 +377,8 @@ func sync() -> void:
 	_tilt(head_art, rig.head)
 	_tilt(foot_art, rig.foot)
 	var hue := _spring_color()
-	_paint(head_art, head_painter, rig.head.radius, Palette.PALE, hue)
-	_paint(foot_art, foot_painter, rig.foot.radius, Color("adcac7"), hue)
+	_paint(head_art, head_painter, Vector2(head_width, head_height), Palette.PALE, hue)
+	_paint(foot_art, foot_painter, Vector2(foot_width, foot_height), Color("adcac7"), hue)
 	if coil != null:
 		coil.set_between(head_pos, foot_pos)
 		if rig.split:
@@ -354,10 +410,10 @@ func _move(body: Node2D, at: Vector2, shape_node: CollisionShape2D) -> void:
 
 ## 占位块跟着碰撞半径走，所以改 CollisionShape2D 时外观也会跟着变。
 ## 有画家时由画家接管外观（平涂色仅作兜底，比如画家缺失的老场景）。
-func _paint(art, painter, radius: float, base: Color, hue: Color) -> void:
+func _paint(art, painter, art_size: Vector2, base: Color, hue: Color) -> void:
 	if art == null:
 		return
-	art.size = Vector2.ONE * radius * 2.0
+	art.size = art_size
 	if painter != null:
 		painter.sync(rig.facing, hue)
 		return
@@ -384,3 +440,19 @@ func _tilt(art: Node2D, _body) -> void:
 func play_anim(clip: String) -> void:
 	if animation != null and animation.has_animation(clip):
 		animation.play(clip)
+
+## 线圈摆动幅度、线圈/描边粗细按身体高度等比缩放：
+## 默认身体站立距离 55 px 时对应 amplitude 10.5 / coil 4 / outline 6.99，
+## 缩到 2 格（21 px）时自动变成约 4 / 1.5 / 2.7，不会显得像根粗绳子。
+func _scale_stroke_look() -> void:
+	var span := layout_span()
+	var factor := clampf(span / 55.0, 0.2, 1.6)
+	if coil != null:
+		_coil_amplitude = 10.5 * factor
+		if rig == null or not rig.split:
+			coil.amplitude = _coil_amplitude
+		if coil.get("width") != null:
+			coil.width = maxf(1.2, 4.0 * factor)
+	var outline = get_node_or_null("Visual/Outline")
+	if outline != null and outline.get("width") != null:
+		outline.width = maxf(1.8, 7.0 * factor)

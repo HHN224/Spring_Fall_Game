@@ -136,6 +136,18 @@ var rest_length := REST_LENGTH
 var min_length := MIN_LENGTH
 ## 拉伸上限。
 var max_length := MAX_LENGTH
+## --- 策划可调数值（player_view 在 setup() 时按场景导出推送）---------------
+## 重力（px/s²）。
+var gravity := GRAVITY
+## 步行速度（px/s）。
+var walk_speed := WALK_SPEED
+## 地面加速 / 地面制动（px/s²）。
+var ground_accel := 650.0
+var ground_brake := 2600.0
+## 蓄力速率（每秒蓄力倍率）。
+var charge_rate := 2.8
+## 伸缩杆收缩速度（px/s）。
+var rod_settle_speed := ROD_SETTLE_SPEED
 var head := Body.new(1.0, HEAD_RADIUS)
 var foot := Body.new(FOOT_MASS, FOOT_RADIUS)
 ## 身体「上方」的参考方向。支撑时 = 支撑法线，离地后默认保持（不拉直），
@@ -160,9 +172,11 @@ var _prev_span := Vector2.ZERO
 ## 长度只允许**收缩**、不允许再拉长（像一根只能往里推的伸缩杆）；落地或再次
 ## 蓄力时恢复成弹簧。这样空中不会一直晃，但还能按 C 收杆钻缝。
 const ROD_AFTER_LAUNCH := true
-## 起跳瞬间锁定的杆长范围，避免锁成一根特别长的杆。
+## 起跳瞬间锁定的杆长范围（默认 = 原常量；小体型会按弹簧静止长度等比例缩放）。
 const ROD_MIN := 44.0
 const ROD_MAX := 120.0
+var rod_min := ROD_MIN
+var rod_max := ROD_MAX
 ## 空中收杆速度（px/s，按 C 时杆长缩短的速度）。
 const ROD_CONTRACT_SPEED := 900.0
 ## 起跳锁杆后自动收缩到的长度（px）。这是跳跃高度的标定值：
@@ -173,6 +187,8 @@ var rod_settle_length := 76.0
 var rod_retract_length := 32.0
 ## 蓄力释放的冲量基准（px/s）。跳跃高度接口通过它做额外倍率。
 var launch_impulse := 1160.0
+## 空中释放（砸地）的冲量基准（px/s）。由玩家场景的「空中砸地力度」推送。
+var slam_impulse := 1160.0
 ## 自动收杆速度（px/s）。
 const ROD_SETTLE_SPEED := 640.0
 var rod := false
@@ -198,17 +214,32 @@ var control := CONTROL_LOWER
 ## 弹簧预压/两端结构会让实际升高略低于纯抛物线，这个系数是实测修正。
 const SMALL_JUMP_LIFT := 0.919
 var small_jump_speed := 384.0
+## 合体过渡时长（秒）：收回完成后两半平滑滑到站立/同侧姿态，而不是瞬间传送。
+const MERGE_BLEND_TIME := 0.22
+var merge_blend := 0.0
+var _merge_from_head := Vector2.ZERO
+var _merge_from_foot := Vector2.ZERO
+var _merge_to_head := Vector2.ZERO
+var _merge_to_foot := Vector2.ZERO
 ## 收回过程：绳子一边缩短一边把两半拉近，拉到站立长度才合体。
 const REEL_SPEED := 560.0
-const REEL_TIMEOUT := 2.6
+## 收回卡住判定：0.8 s 内距离没有变小（被地形挡住）才放弃；
+## 远距离收回不再受固定时长限制（以前 2.6 s 一到就停，看起来只收了一半）。
+const REEL_STUCK_TIME := 0.8
 var reeling := false
 var rope_length := 0.0
 var reel_time := 0.0
+var reel_best := 0.0
+var reel_stuck := 0.0
 ## 收回时下半身固定在开始收回的位置（上半身可以继续移动）。
 var reel_anchor := Vector2.ZERO
 ## 由 game 每帧注入：`(from, to, radius) -> bool`，两点之间的线段是否被固体挡住。
 ## 收回/合体都靠它避免「隔墙合体」。
 var sight_blocked := Callable()
+## 由 game 注入：`(pos, radius) -> bool`，该点是否和固体（地形/实体组件）重叠。
+var space_blocked := Callable()
+## 站姿弹簧的手动倍率（调试/小体型手感用）。
+var stance_scale := 1.0
 
 
 ## 按玩家场景导出的尺寸重新配置体型。head/foot 半径、站立中心距、静止长度、
@@ -246,19 +277,24 @@ func place(at: Vector2, supported: bool) -> void:
 	reeling = false
 	rope_length = 0.0
 	reel_time = 0.0
+	reel_best = 0.0
+	reel_stuck = 0.0
 	reel_anchor = Vector2.ZERO
+	merge_blend = 0.0
 
 
 ## 由「期望的正常跳高度」换算小跳初速度：小跳高度固定为正常跳的一半。
 ## 这样玩家场景里改 jump_height（或 jump_power 联动后的高度）时小跳也会跟着变。
 func small_jump_speed_for(normal_height: float) -> float:
 	var target := maxf(8.0, normal_height * 0.5)
-	return sqrt(2.0 * GRAVITY * target / SMALL_JUMP_LIFT)
+	return sqrt(2.0 * gravity * target / SMALL_JUMP_LIFT)
 
 
 ## 小跳：站在地面/支撑面上按空格，直接给上下两半一个向上速度，不经过弹簧蓄力。
 ## 返回 true 表示真的起跳了（空中、蓄力/收腿中、分离中都不行）。
 func small_jump() -> bool:
+	if merge_blend > 0.0:
+		return false
 	if charging or tucked or rod:
 		return false
 	if split:
@@ -298,6 +334,8 @@ func toggle_control() -> int:
 ## 头往「上」、脚往「下」弹开；弹簧变成绳子（没有弹性/站姿力，也不再限长）。
 ## 合体：恢复弹簧，弹簧会把两半自然拉回站立长度。
 func toggle_split() -> bool:
+	if merge_blend > 0.0:
+		return true
 	if split:
 		if reeling:
 			_finish_reel()
@@ -322,6 +360,8 @@ func _start_reel() -> void:
 	reeling = true
 	reel_time = 0.0
 	rope_length = foot.pos.distance_to(head.pos)
+	reel_best = rope_length
+	reel_stuck = 0.0
 	# 受控制的那一半固定在原地，只有另一半会被绳子拉回来。
 	reel_anchor = (foot if control == CONTROL_LOWER else head).pos
 	charging = false
@@ -338,13 +378,25 @@ func _reel_step(dt: float) -> void:
 		return
 	reel_time += dt
 	rope_length = maxf(rope_length - REEL_SPEED * dt, 0.0)
-	if reel_time >= REEL_TIMEOUT:
-		# 收不动（被墙/地形挡住）：放弃收回，保持分离，绝不穿墙合体。
-		reeling = false
-		rope_length = 0.0
-		reel_time = 0.0
+	var distance := foot.pos.distance_to(head.pos)
+	if distance < reel_best - 1.0:
+		reel_best = distance
+		reel_stuck = 0.0
+	else:
+		reel_stuck += dt
+	# 0.8 s 都没有靠近：
+	#  - 中间隔着墙/地形 → 允许「穿墙合体」（_finish_reel 会把整副身体收到同侧）；
+	#  - 其它原因卡住 → 放弃收回，保持分离。
+	if reel_stuck >= REEL_STUCK_TIME:
+		if not _sight_clear():
+			_finish_reel()
+		else:
+			reeling = false
+			rope_length = 0.0
+			reel_time = 0.0
+			reel_stuck = 0.0
 		return
-	if foot.pos.distance_to(head.pos) <= rest_length and _sight_clear():
+	if distance <= rest_length:
 		_finish_reel()
 
 
@@ -355,27 +407,38 @@ func _sight_clear() -> bool:
 	return not bool(sight_blocked.call(head.pos, foot.pos, 2.0))
 
 
-## 收回完成：合体 + 校正姿态（躺平的情况由 _assemble_upright 立起来）。
+## 收回完成：进入 0.22 s 的平滑合体过渡（两半滑到合体姿态），而不是瞬间传送。
 func _finish_reel() -> void:
 	reeling = false
-	split = false
 	rope_length = 0.0
 	reel_time = 0.0
+	reel_stuck = 0.0
+	reel_best = 0.0
 	charging = false
 	charge = 0.0
 	rod = false
 	_rod_pending = false
 	release_glow = 0.0
-	_assemble_upright()
+	split = false
+	var pose := _merge_pose()
+	_merge_from_head = head.pos
+	_merge_from_foot = foot.pos
+	_merge_to_head = pose["head"]
+	_merge_to_foot = pose["foot"]
+	head.vel = Vector2.ZERO
+	foot.vel = Vector2.ZERO
+	posture_up = Vector2.UP
+	if _merge_from_head.distance_to(_merge_to_head) < 0.5 \
+			and _merge_from_foot.distance_to(_merge_to_foot) < 0.5:
+		merge_blend = 0.0
+	else:
+		merge_blend = MERGE_BLEND_TIME
 
 
 ## 收绳约束：绳子比两半距离短时把绳子收紧。
 ## 收回过程中下半身固定，所以只把上半身拉向下半身。
 func _rope_constraint() -> void:
 	if reeling:
-		# 隔墙时不要隔着墙拉，等玩家绕过去或者超时放弃。
-		if not _sight_clear():
-			return
 		var anchored: Body = foot if control == CONTROL_LOWER else head
 		var reeled: Body = head if control == CONTROL_LOWER else foot
 		var vec := anchored.pos - reeled.pos
@@ -419,32 +482,58 @@ func _hold_anchored_body() -> void:
 ##
 ## 双体弹簧没有力矩：两端都着地、轴线水平时，轴向弹簧只会沿水平方向顶，
 ## 站姿的横向弹簧也只能横向压缩，身体永远站不起来。所以「收回」= 把上半身
-## 收到下半身的正上方，再交给弹簧/碰撞处理。
-func _assemble_upright() -> void:
-	var dir := head.pos - foot.pos
-	# 只在脚踩在「地面类」表面上时沿用支撑法线，否则一律按世界向上收。
+## 合体目标姿态（不直接改位置，由 _finish_reel 启动平滑过渡慢慢滑过去）：
+##  1. 已经基本竖直且不跨墙 → 原地合体（长度交给弹簧自己收）；
+##  2. 锚点（受控制那一半）不动，把另一半收到正上方/正下方；
+##  3. 原地被墙挡住（穿墙合体）→ 在锚点附近按距离由近到远找同侧空位，
+##     保证两块身体和头脚连线都不压固体；
+##  4. 实在找不到就原地合体（交给碰撞处理）。
+func _merge_pose() -> Dictionary:
 	var upright := Vector2.UP
 	if foot.support and foot.support_normal.length_squared() > 0.25 and foot.support_normal.y < -0.6:
 		upright = foot.support_normal.normalized()
-	# 已经基本竖直就不用动。
-	if dir.length_squared() > 0.000001 and dir.normalized().dot(upright) >= 0.55:
-		return
-	# 以受控制的那一半为锚点，把另一半收到正上方/正下方。
-	# 目标位置如果被固体挡住（低天花板/墙），宁可不扶正也不穿墙传送。
-	var anchor_pos: Vector2 = foot.pos if control == CONTROL_LOWER else head.pos
-	var moving: Body = head if control == CONTROL_LOWER else foot
-	var target: Vector2 = anchor_pos + (upright * rest_length if control == CONTROL_LOWER
-		else -upright * rest_length)
-	if sight_blocked.is_valid() and bool(sight_blocked.call(anchor_pos, target, moving.radius)):
-		return
-	if control == CONTROL_LOWER:
-		head.pos = target
-	else:
-		foot.pos = target
-	head.vel = Vector2.ZERO
-	foot.vel = Vector2.ZERO
-	posture_up = upright
+	var anchor: Body = foot if control == CONTROL_LOWER else head
+	var other: Body = head if control == CONTROL_LOWER else foot
+	var dir_to_other: Vector2 = upright if control == CONTROL_LOWER else -upright
+	# 1) 原地可用
+	var axis := head.pos - foot.pos
+	var standing := axis.length_squared() > 0.000001 and axis.normalized().dot(upright) >= 0.55
+	if standing and not _pose_blocked(foot.pos, foot.radius, head.pos, head.radius):
+		return {"head": head.pos, "foot": foot.pos}
+	# 2) 锚点不动，另一半收到锚点上前/下
+	var target := anchor.pos + dir_to_other * rest_length
+	var anchor_radius: float = anchor.radius
+	if not _pose_blocked(anchor.pos, anchor_radius, target, other.radius):
+		if control == CONTROL_LOWER:
+			return {"head": target, "foot": foot.pos}
+		return {"head": head.pos, "foot": target}
+	# 3) 锚点附近找同侧空位
+	var offsets: Array[Vector2] = [Vector2.ZERO]
+	for ring in range(1, 17):
+		var radius := float(ring) * 8.0
+		for i in 16:
+			var angle := TAU * float(i) / 16.0
+			offsets.append(Vector2(cos(angle), sin(angle)) * radius)
+	for offset in offsets:
+		var a := anchor.pos + offset
+		var b := a + dir_to_other * rest_length
+		if _pose_blocked(a, anchor_radius, b, other.radius):
+			continue
+		if control == CONTROL_LOWER:
+			return {"head": b, "foot": a}
+		return {"head": a, "foot": b}
+	# 4) 兜底
+	return {"head": head.pos, "foot": foot.pos}
 
+## 姿态检测：两半的位置/连线是否压到固体（会形成「头在墙上面、脚在墙下面」）。
+func _pose_blocked(a: Vector2, ra: float, b: Vector2, rb: float) -> bool:
+	if space_blocked.is_valid():
+		if bool(space_blocked.call(a, ra)) or bool(space_blocked.call(b, rb)):
+			return true
+	if sight_blocked.is_valid():
+		if bool(sight_blocked.call(a, b, 1.0)):
+			return true
+	return false
 
 ## 曲面上的切向控制。规则：
 ##  - **蓄力（按住 S）时钉住**：沿切向刹停，所以能在斜坡/弧面上蹲住蓄力；
@@ -458,12 +547,12 @@ func _curved_traction(foot: Body, normal: Vector2, steer: float, brace: bool, dt
 	var vt := foot.vel.dot(tangent)
 	var vn := foot.vel.dot(normal)
 	if brace:
-		vt = move_toward(vt, 0.0, 2600.0 * foot.brake * dt)
+		vt = move_toward(vt, 0.0, ground_brake * foot.brake * dt)
 	elif steer != 0.0:
-		var target := steer * WALK_SPEED * foot.speed_scale
+		var target := steer * walk_speed * foot.speed_scale
 		var same_way := vt * steer > 0.0
 		if not (same_way and absf(vt) > absf(target)):
-			vt = move_toward(vt, target, 650.0 * foot.traction * dt)
+			vt = move_toward(vt, target, ground_accel * foot.traction * dt)
 	else:
 		vt = move_toward(vt, 0.0, CURVED_FRICTION * foot.brake * dt)
 	foot.vel = tangent * vt + normal * vn
@@ -498,6 +587,18 @@ static func rotate_vector_toward(from: Vector2, to: Vector2, max_angle: float) -
 
 func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, collide: Callable) -> void:
 	release_glow = maxf(release_glow - dt, 0.0)
+	# 合体过渡：0.22 s 内把两半平滑滑到合体姿态（不直接传送、不重建角色）。
+	if merge_blend > 0.0:
+		merge_blend = maxf(merge_blend - dt, 0.0)
+		var progress := 1.0 - merge_blend / MERGE_BLEND_TIME
+		var eased := progress * progress * (3.0 - 2.0 * progress)
+		head.pos = _merge_from_head.lerp(_merge_to_head, eased)
+		foot.pos = _merge_from_foot.lerp(_merge_to_foot, eased)
+		head.vel = Vector2.ZERO
+		foot.vel = Vector2.ZERO
+		if merge_blend <= 0.0:
+			posture_up = Vector2.UP
+		return
 	foot.stick_cool = maxf(foot.stick_cool - dt, 0.0)
 	head.stick_cool = maxf(head.stick_cool - dt, 0.0)
 	var span := foot.pos - head.pos
@@ -535,11 +636,14 @@ func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, 
 		# charge ramp borrows a floor value: gluing is a deliberate "load the
 		# spring" action, not a dead end.
 		var load := maxf(compression, 0.55) if (head_stuck or foot_stuck) else compression
-		charge = minf(charge + dt * 2.8 * minf(load * 1.5, 1.0), 1.0)
+		charge = minf(charge + dt * charge_rate * minf(load * 1.5, 1.0), 1.0)
 	elif charging:
 		var amount := charge * (0.4 + 0.6 * compression)
 		if amount > 0.035:
-			var impulse := axis * (launch_impulse * amount)
+			# 地面蓄力释放 = 起跳冲量；空中释放 = 砸地冲量（面板里是两套数值）。
+			var will_be_air := not (foot.support or head.support)
+			var base_impulse := slam_impulse if will_be_air else launch_impulse
+			var impulse := axis * (base_impulse * amount)
 			# A pinned end cannot recoil, so its half of the reaction is added to
 			# the free body: gluing the head to a ceiling turns a charge into a
 			# much harder downward slam, and gluing the foot to the floor turns
@@ -597,7 +701,7 @@ func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, 
 	# 按 C 收得更短更快，松手也不会弹回去。
 	if rod:
 		var settle: float = rod_retract_length if tucked else rod_settle_length
-		var speed := ROD_CONTRACT_SPEED if tucked else ROD_SETTLE_SPEED
+		var speed := ROD_CONTRACT_SPEED if tucked else rod_settle_speed
 		if rod_length > settle:
 			rod_length = maxf(settle, rod_length - speed * dt)
 	if retract and (head_stuck or foot_stuck) and not hold:
@@ -641,9 +745,15 @@ func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, 
 			lateral = head.support_normal.rotated(PI / 2.0)
 		elif not foot.support and not head.support:
 			lateral = posture_up.rotated(PI / 2.0)
-		force = axis * axial + lateral * (span.dot(lateral) * 180.0 + relative.dot(lateral) * 9.0)
-	head.vel += (Vector2.DOWN * GRAVITY * head.gravity_scale + force / head.mass) * dt
-	foot.vel += (Vector2.DOWN * GRAVITY * foot.gravity_scale - force / foot.mass) * dt
+		# 站姿弹簧增益按身体尺寸归一：把 k 放大到 55/stand_span 倍，使
+		# k × 站立距离 恒定——小体型下蹲蓄力走路才不会像倒立摆一样倒下去。
+		var size_ratio := clampf(55.0 / maxf(stand_span, 1.0), 0.35, 4.0) * stance_scale
+		var stance_gain := 180.0 * size_ratio
+		var stance_damp := 9.0 * sqrt(size_ratio)
+		force = axis * axial + lateral * (span.dot(lateral) * stance_gain
+			+ relative.dot(lateral) * stance_damp)
+	head.vel += (Vector2.DOWN * gravity * head.gravity_scale + force / head.mass) * dt
+	foot.vel += (Vector2.DOWN * gravity * foot.gravity_scale - force / foot.mass) * dt
 
 
 
@@ -661,8 +771,8 @@ func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, 
 			_curved_traction(foot, normal, steer, charging, dt)
 		else:
 			# 普通地面：维持原世界水平操控（数值与手感完全不变）。
-			var traction := (650.0 * foot.traction) if steer != 0.0 else (2600.0 * foot.brake)
-			var top_speed := steer * WALK_SPEED * foot.speed_scale + foot.carried.x
+			var traction := (ground_accel * foot.traction) if steer != 0.0 else (ground_brake * foot.brake)
+			var top_speed := steer * walk_speed * foot.speed_scale + foot.carried.x
 			foot.vel.x = move_toward(foot.vel.x, top_speed, traction * dt)
 			if absf(foot.carried.y) > 0.5:
 				foot.vel.y = move_toward(foot.vel.y, foot.carried.y, traction * dt)
