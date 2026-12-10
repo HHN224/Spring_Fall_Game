@@ -2459,6 +2459,7 @@ const PHYSICS_STEP = 1/240;
 const KEYS = {};
 let drag = null;
 let sim = null, rafId = null, lastTime = 0, acc = 0, editedRoom = 0, teleAt = 0;
+let playMotion = null;
 
 /* ── 视图 ── */
 function fitView(){
@@ -2729,7 +2730,7 @@ function renderInspector(){
       <div class="insNote"><b>${escapeHtml(room.title||'')}</b>${room.hint ? `<br>${escapeHtml(room.hint)}` : ''}</div>
       <div class="hintBtns"><button id="restartPlay">重生 · R</button>
       <button id="restartFull">整关重置 · Shift+R</button></div>
-      <div class="sectionTitle">当前状态</div><div id="playState" class="insNote"></div>`;
+      <div class="sectionTitle">当前状态</div><div id="playState" class="insNote">${playStateHtml()}</div>`;
     el.querySelector('#restartPlay').addEventListener('click',()=>{ sim.respawn(false); cv.focus(); });
     el.querySelector('#restartFull').addEventListener('click',()=>{ sim.respawn(true); cv.focus(); });
     return;
@@ -3578,9 +3579,38 @@ function drawPlayHud(){
 /* ============================================================================
    试玩循环
    ========================================================================== */
+function stepPlay(){
+  const body = sim.controlledBody();
+  if (playMotion?.body !== body) playMotion = {body, current:null, last:null};
+  const rig = sim.rig;
+  const wasReeling = !!rig.reelPlan;
+  const wasSupported = body.grounded || body.support;
+  const startX = body.pos.x;
+  const startSpeed = Math.abs(body.vel.x);
+  sim.step(PHYSICS_STEP, KEYS);
+  if (wasReeling || rig.reelPlan || sim.controlledBody() !== body){
+    playMotion.current = null;
+    return;
+  }
+
+  const supported = body.grounded || body.support;
+  if (wasSupported && !supported){
+    playMotion.current = {startX, dx:0, peak:startSpeed};
+  }
+  const flight = playMotion.current;
+  if (!flight) return;
+  flight.dx = body.pos.x-flight.startX;
+  flight.peak = Math.max(flight.peak,Math.abs(body.vel.x));
+  if (supported){
+    playMotion.last = flight;
+    playMotion.current = null;
+  }
+}
+
 function startPlay(){
   editedRoom = activeRoom;
   playing = true; drag = null;
+  playMotion = null;
   for (const k in KEYS) KEYS[k] = false;
   document.body.classList.add('playing');
   document.getElementById('btnPlay').textContent = '■ 返回编辑 · Esc';
@@ -3606,7 +3636,7 @@ function startPlay(){
         acc += dt;
         let steps = 0;
         while (acc >= PHYSICS_STEP && steps < 40){
-          sim.step(PHYSICS_STEP, KEYS);
+          stepPlay();
           acc -= PHYSICS_STEP; steps++;
         }
         drainPlayFx();
@@ -3652,17 +3682,32 @@ function stopPlay(){
   document.getElementById('btnPlay').classList.add('primary');
   document.getElementById('playbar').classList.remove('on');
   sim = null;
+  playMotion = null;
   renderRoomBar(); renderInspector(); setCursor(); fitView();
 }
 document.getElementById('btnPlay').addEventListener('click', ()=>{ playing ? stopPlay() : startPlay(); });
 
+function directionalValue(value, negative, positive){
+  const magnitude = Math.round(Math.abs(value));
+  return magnitude ? `${value < 0 ? negative : positive} ${magnitude}` : '0';
+}
+
 function playStateHtml(){
   if (!sim || !sim.rig) return '';
   const rig = sim.rig;
+  const body = sim.controlledBody();
   const span = Math.round(vdist(rig.foot.pos, rig.head.pos));
   const mode = rig.split ? (rig.reelPlan ? '合体中' : rig.reelBlocked > 0 ? '合体路线被挡住'
     : `分离 · 控制${rig.control===1?'上半身':'下半身'}`) : (rig.charging ? '蓄力' : rig.tucked ? '收腿' : rig.rod ? (rig.extending ? '伸杆' : '收杆') : '站立');
-  return `伸缩杆 <b>${span}px</b> · ${mode}<br>蓄力 ${Math.round(rig.charge*100)}% · 闸门 ${sim.broken}/${sim.gates.length}`;
+  const limit = rig.split ? '' : `<br>连跳速度上限 <b>${sim.tuning.airMoveSpeedLimit}</b> px/s`;
+  const motion = playMotion?.body === body ? playMotion : null;
+  const flights = [['本次腾空',motion?.current], ['上次腾空',motion?.last]]
+    .filter(([,flight]) => flight)
+    .map(([label,flight]) => `<br>${label} · 横移 <b>${directionalValue(flight.dx,'←','→')}</b> px · 水平峰值 <b>${Math.round(flight.peak)}</b> px/s`)
+    .join('');
+  return `伸缩杆 <b>${span} px</b> · ${mode}<br>蓄力 ${Math.round(rig.charge*100)}% · 闸门 ${sim.broken}/${sim.gates.length}
+    <br>水平速度 <b>${directionalValue(body.vel.x,'←','→')}</b> px/s
+    · 垂直速度 <b>${directionalValue(body.vel.y,'↑','↓')}</b> px/s${limit}${flights}`;
 }
 function updateTele(){
   if (!sim || !sim.rig) return;
