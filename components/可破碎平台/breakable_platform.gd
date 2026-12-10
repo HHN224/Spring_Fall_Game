@@ -1,6 +1,8 @@
 @tool
 extends "res://components/map_component.gd"
 
+const BreakGauge := preload("res://visual/break_gauge.gd")
+
 ## 可破碎平台 / Breakable platform
 ##
 ## A finished version of the gate tiles in the original shaft. Differences:
@@ -11,17 +13,31 @@ extends "res://components/map_component.gd"
 ##
 ## Impact energy uses the incoming physical velocity: ½mv² / 1000.
 
-@export_range(0.0, 5000.0, 1.0, "or_greater") var threshold := 320.0
+@export_range(0.0, 5000.0, 1.0, "or_greater") var threshold := 320.0:
+	set(value):
+		threshold = value
+		_redraw_gauge()
+## 正面、侧面及箱子撞击共用的能量上限，0 表示不限。
+@export_range(0.0, 20000.0, 1.0, "or_greater") var max_energy := 0.0:
+	set(value):
+		max_energy = value
+		_redraw_gauge()
 @export_enum("Top", "Bottom", "Left", "Right", "Any") var face := 0:
 	set(value):
 		face = value
-		_redraw()
+		_redraw_gauge()
 ## 侧面（水平）撞击也能撞碎。勾上后，`face` 是 Top 时侧面撞上来同样能碎。
 ## 水平速度天然比下落慢（有上限），所以侧面撞击会套用 [member side_threshold]
 ## 这个更低的门槛，避免「满速撞上去也撞不碎」。
-@export var side_break := false
+@export var side_break := false:
+	set(value):
+		side_break = value
+		_redraw_gauge()
 ## 侧面撞击的能量门槛（0 表示自动取 threshold 的一半）。
-@export_range(0.0, 5000.0, 1.0, "or_greater") var side_threshold := 0.0
+@export_range(0.0, 5000.0, 1.0, "or_greater") var side_threshold := 0.0:
+	set(value):
+		side_threshold = value
+		_redraw_gauge()
 ## Seconds until it rebuilds; 0 keeps it broken for the rest of the run.
 @export_range(0.0, 30.0, 0.1) var respawn := 0.0
 ## Platforms sharing a non-empty group shatter together.
@@ -36,6 +52,11 @@ var hit_flash := 0.0
 ## 正在播放碎裂动画（节点还在场景里，但已经不参与碰撞）。
 var shattered := false
 var shatter_left := 0.0
+
+
+func _redraw_gauge() -> void:
+	if visual != null:
+		visual.request_redraw()
 
 
 func blocks_bodies() -> bool:
@@ -77,16 +98,20 @@ func _effective_threshold(normal: Vector2) -> float:
 	return threshold
 
 
+func _in_break_range(energy: float, minimum: float) -> bool:
+	return energy >= minimum and (max_energy <= 0.0 or energy <= max_energy)
+
+
 func on_impact(g: Node, body, info: Dictionary) -> void:
 	if broken:
 		return
 	if not _face_matches(info.normal):
 		return
 	var need := _effective_threshold(info.normal)
-	if info.energy >= need and info.speed > 90.0:
+	if _in_break_range(info.energy, need) and info.speed > 90.0:
 		_break(g, info.point, info.normal)
 		body.vel += info.normal * float(info.speed) * 0.17
-	elif info.energy > need * 0.55:
+	elif info.energy > need * 0.55 and (max_energy <= 0.0 or info.energy <= max_energy):
 		hit_flash = 1.0
 		cracks = mini(cracks + 1, 4)
 		if g != null:
@@ -97,7 +122,7 @@ func on_impact(g: Node, body, info: Dictionary) -> void:
 func on_block_hit(g: Node, block, info: Dictionary) -> void:
 	if broken:
 		return
-	if info.energy >= threshold:
+	if _in_break_range(info.energy, threshold):
 		_break(g, info.point, info.normal)
 
 
@@ -226,12 +251,15 @@ func draw_on(c: CanvasItem) -> void:
 			Vector2(x - 7, rect.position.y + 12), Vector2(x + 2, rect.position.y + 19),
 			Vector2(x - 5, rect.position.y + 30)])
 		c.draw_polyline(crack, Color("2b1c1a"), 2.0, true)
-	c.draw_string(ThemeDB.fallback_font, rect.position + Vector2(6, rect.size.y - 6),
-		"%d" % int(threshold), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.78, 0.55, 0.8))
 	if group != "":
 		c.draw_string(ThemeDB.fallback_font, rect.end - Vector2(-6, 6), group,
 			HORIZONTAL_ALIGNMENT_RIGHT, -1, 10, Color(1.0, 0.78, 0.55, 0.45))
-	draw_caption(c, rect.position + Vector2(6, 15), Color(1.0, 0.84, 0.62, 0.9))
+	var caption_y := 33.0 if rect.size.y >= 36.0 else -4.0
+	draw_caption(c, rect.position + Vector2(6, caption_y), Color(1.0, 0.84, 0.62, 0.9))
+	if active or Engine.is_editor_hint():
+		var normal := Vector2.RIGHT if face == 2 or face == 3 else Vector2.UP
+		var direction: String = ["", "↑", "→", "←", ""][face]
+		BreakGauge.draw_on(c, rect, _effective_threshold(normal), max_energy, direction)
 
 ## 碎裂动画：木板切成 5×3 的碎块，向外飞散 + 旋转 + 淡出。
 ## 进度 0→1 对应 shatter_time；播完由 _finish_shatter() 清掉实例。

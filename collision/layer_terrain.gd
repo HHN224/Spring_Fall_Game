@@ -47,11 +47,14 @@ func resolve(body: Rig.Body, allow_impact: bool) -> void:
 			# velocity: the spring, drag, and recoil have already changed it.
 			var drop := maxi(row - game.support_row, 0) if body == game.rig.foot else 0
 			var energy := 0.5 * body.mass * body.vel.y * body.vel.y / ENERGY_SCALE
-			if gate == game.broken and gate >= 0 and energy >= game.gates[gate].need:
-				game._break_gate(gate, closest, energy, drop)
-				body.vel.y *= 0.83
-				game.free_fall = false
-				continue
+			if gate == game.broken and gate >= 0:
+				var limits: Dictionary = game.gates[gate]
+				var maximum := float(limits.get("max", 0.0))
+				if energy >= limits.need and (maximum <= 0.0 or energy <= maximum):
+					game._break_gate(gate, closest, energy, drop)
+					body.vel.y *= 0.83
+					game.free_fall = false
+					continue
 			if body.vel.y > 150.0:
 				game._land(closest, body.vel.y, energy, gate, drop)
 			if body == game.rig.foot and normal.y < -0.65:

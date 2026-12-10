@@ -1,17 +1,32 @@
 @tool
 extends "res://level/solid_thing.gd"
 
-## 裂纹闸板：只有落到它上面的冲击能量够大才会碎。
+const BreakGauge := preload("res://visual/break_gauge.gd")
+
+## 裂纹闸板：冲击能量落在设定范围内时才会碎。
 ##
 ## 能量数值和提示文字都写在**这个节点**上，所以调整关卡就是调检查器，
 ## 不用再翻关卡脚本。
 
 ## 击穿所需的冲击能量（HUD 里的「破板能量」，½mv²/1000）。
-@export_range(0.0, 5000.0, 1.0, "or_greater") var break_energy := 250.0
+@export_range(0.0, 5000.0, 1.0, "or_greater") var break_energy := 250.0:
+	set(value):
+		break_energy = value
+		_redraw_gauge()
+## 击穿允许的最大冲击能量，0 表示不限。
+@export_range(0.0, 20000.0, 1.0, "or_greater") var max_break_energy := 0.0:
+	set(value):
+		max_break_energy = value
+		_redraw_gauge()
 ## HUD 右侧显示的闸门名。
 @export var title := "校准层"
 ## HUD 右侧的两行操作提示。
 @export_multiline var hint := ""
+
+
+func _redraw_gauge() -> void:
+	if visual != null:
+		visual.request_redraw()
 
 
 func _ready() -> void:
@@ -71,3 +86,4 @@ func draw_on(c: CanvasItem) -> void:
 	var center := Vector2(rect.get_center().x, rect.end.y + 10)
 	c.draw_polyline(PackedVector2Array([center + Vector2(-9, -6), center, center + Vector2(9, -6)]),
 		light.darkened(0.2), 1.5, true)
+	BreakGauge.draw_on(c, rect, break_energy, max_break_energy)
