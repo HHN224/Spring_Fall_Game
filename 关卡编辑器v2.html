@@ -1717,7 +1717,9 @@ class Sim {
     }
 
     const wasFootGrounded = rig.foot.grounded;
+    const wasHeadGrounded = rig.head.grounded;
     const preFootVy = rig.foot.vel.y;
+    const preHeadVy = rig.head.vel.y;
     for (const body of [rig.head, rig.foot]){
       if (rig.arcCharge && body === rig.foot) continue;
       if (body.drag > 0 && !radialLaunch){
@@ -1747,7 +1749,14 @@ class Sim {
     if (!wasFootGrounded && rig.foot.grounded) {
       // 小跳的伸长峰值可能出现在触地回弹时，因此落地后继续短暂限位。
       if (rig.smallJumpRecovery === 0) rig.smallJumpRecovery = 0.30;
-      if (preFootVy > 210) this.fxEvent('land', {x:rig.foot.pos.x, y:rig.foot.pos.y + rig.foot.hh, vy:preFootVy});
+      if (preFootVy > 110) {
+        const energy = 0.5 * rig.foot.mass * preFootVy * preFootVy / GRAV_ENERGY;
+        this.fxEvent('land', {x:rig.foot.pos.x, y:rig.foot.pos.y + rig.foot.hh, vy:preFootVy, energy});
+      }
+    }
+    if (rig.split && !wasHeadGrounded && rig.head.grounded && preHeadVy > 110) {
+      const energy = 0.5 * rig.head.mass * preHeadVy * preHeadVy / GRAV_ENERGY;
+      this.fxEvent('land', {x:rig.head.pos.x, y:rig.head.pos.y + rig.head.hh, vy:preHeadVy, energy, isHead:true});
     }
     for (let pass = 0; pass < 4; pass++){
       this.separateBodies();
@@ -1866,7 +1875,7 @@ class Sim {
         const need = breakableMinimum(c.e.params,info.normal.x);
         const max = Number(c.e.params.max_energy ?? 0);
         if (speed > 90 && canBreak(energy,need,max)){
-          this.breakComp(c, info.point, info.normal);
+          this.breakComp(c, info.point, info.normal, energy);
           body.vel = vadd(body.vel, vscale(info.normal, speed*0.17));
         } else {
           c.meter = impactReading(body.mass,speed,max) ?? c.meter;
@@ -1912,12 +1921,13 @@ class Sim {
     }
   }
 
-  breakComp(c, at=v(0,0), normal=v(0,-1)){
+  breakComp(c, at=v(0,0), normal=v(0,-1), impactEnergy=null){
     if (c.broken) return;
     c.broken = true; c.meter = null;
     c.respawnLeft = Number(c.e.params.respawn ?? 0);
     c.shatterT = 0;
-    this.fxEvent('break', {x:at.x || (c.rect.x+c.rect.w/2), y:at.y || c.rect.y, energy:Number(c.e.params.threshold ?? 320), w:c.rect.w});
+    const energy = impactEnergy ?? Number(c.e.params.threshold ?? 320);
+    this.fxEvent('break', {x:at.x || (c.rect.x+c.rect.w/2), y:at.y || c.rect.y, energy, w:c.rect.w, fromImpact: impactEnergy !== null});
     if (c.channel) this.fireChannel(c.channel, true);
     const group = String(c.e.params.group || '');
     if (group){
@@ -1932,7 +1942,7 @@ class Sim {
     if (c.type === 'breakable' && !c.broken){
       const min = Number(c.e.params.threshold ?? 320);
       const max = Number(c.e.params.max_energy ?? 0);
-      if (canBreak(Number(info.energy),min,max)) this.breakComp(c,info.point,info.normal);
+      if (canBreak(Number(info.energy),min,max)) this.breakComp(c,info.point,info.normal,Number(info.energy));
       else c.meter = impactReading(block.mass,info.speed,max) ?? c.meter;
     } else if (c.type === 'impact_plate'){
       if (Number(c.e.params.trigger_mode) === 0) this.tryPlate(c, Number(info.energy));
@@ -2042,7 +2052,7 @@ class Sim {
             this.gates[s.gate].meter = null;
             this.broken += 1;
             body.vel.y *= 0.83;
-            this.fxEvent('break', {x:body.pos.x, y:s.rect.y, energy, w:s.rect.w});
+            this.fxEvent('break', {x:body.pos.x, y:s.rect.y, energy, w:s.rect.w, fromImpact:true});
             continue;
           }
         }
@@ -3344,8 +3354,124 @@ function drawBlockShape(px,py,pw,ph,e,runtime){
 /* ── 试玩打击感与视觉反馈（纯表现层，不改变物理） ──────────────────────── */
 const playFx = {
   hitstop: 0, shake: 0, bootSquash: 0, lookAheadY: 0,
-  particles: [], audioCtx: null,
+  particles: [], popups: [], rings: [], audioCtx: null,
 };
+function energyTierColor(energy){
+  if (energy >= 700) return { fg:'#ff7a68', border:'rgba(255,122,104,0.82)', glow:'rgba(255,110,90,0.42)' };
+  if (energy >= 350) return { fg:'#ffbe63', border:'rgba(255,190,99,0.75)', glow:'rgba(255,180,80,0.35)' };
+  if (energy >= 150) return { fg:'#7ef2ce', border:'rgba(126,242,206,0.68)', glow:'rgba(110,235,195,0.30)' };
+  return { fg:'#9fd2dc', border:'rgba(159,210,220,0.48)', glow:'rgba(140,200,215,0.22)' };
+}
+function spawnEnergyPopup(x, y, energy, broke=false){
+  if (!Number.isFinite(energy) || energy < 5) return;
+  const rounded = Math.round(energy);
+  // 防重叠：若附近刚弹出过数字，把旧浮标顺滑往上顶开，连跳/连砸时排成清爽阶梯
+  for (const old of playFx.popups){
+    if (Math.abs(old.x - x) < 42 && Math.abs((old.y - old.lift) - y) < 34){
+      old.extraLift += 24;
+    }
+  }
+  playFx.popups.push({
+    x, y, energy: rounded, broke,
+    age: 0, duration: 2.15,
+    lift: 0, extraLift: 0,
+  });
+  if (playFx.popups.length > 10) playFx.popups.shift();
+  const maxR = clamp(10 + Math.sqrt(rounded) * 1.15, 12, 42);
+  playFx.rings.push({ x, y, r: 4, maxR, age: 0, duration: 0.34, color: energyTierColor(rounded).fg });
+  if (playFx.rings.length > 12) playFx.rings.shift();
+}
+function drawEnergyPopups(){
+  const s = view.scale;
+  // 1. 落地能量波纹（贴地椭圆扩散）
+  for (const ring of playFx.rings){
+    const t = clamp(ring.age / ring.duration, 0, 1);
+    const ease = 1 - Math.pow(1 - t, 3);
+    const rx = (ring.r + (ring.maxR - ring.r) * ease) * s;
+    const ry = rx * 0.28;
+    const [px, py] = w2s(ring.x, ring.y);
+    ctx.save();
+    ctx.globalAlpha = (1 - t) * 0.65;
+    ctx.strokeStyle = ring.color;
+    ctx.lineWidth = Math.max(1.2, (2.2 - t * 1.4));
+    ctx.beginPath();
+    ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+  // 2. 落地能量数字浮标（屏幕像素高清绘制，不随缩放发虚）
+  for (const pop of playFx.popups){
+    const t = pop.age / pop.duration;
+    // 前 0.14s 弹性弹出；中间 1.5s 稳定高亮停留；最后 0.5s 平滑淡出
+    let scale = 1;
+    if (pop.age < 0.08) scale = 0.68 + (pop.age / 0.08) * 0.44;
+    else if (pop.age < 0.16) scale = 1.12 - ((pop.age - 0.08) / 0.08) * 0.12;
+    const alpha = t < 0.76 ? 1 : clamp(1 - (t - 0.76) / 0.24, 0, 1);
+    const [sx, sy] = w2s(pop.x, pop.y);
+    const screenX = sx;
+    const screenY = sy - 16 - pop.lift - pop.extraLift;
+    const palette = energyTierColor(pop.energy);
+
+    ctx.save();
+    ctx.translate(screenX, screenY);
+    ctx.scale(scale, scale);
+    ctx.globalAlpha = alpha;
+
+    const numText = String(pop.energy);
+    const prefix = pop.broke ? '✦ ' : '';
+    ctx.font = '700 13px ui-monospace, Consolas, "SF Mono", monospace';
+    const numW = ctx.measureText(prefix + numText).width;
+    ctx.font = '600 9px system-ui, sans-serif';
+    const unitW = ctx.measureText('E').width;
+    const padX = 8, gap = 3, dotSpace = pop.broke ? 0 : 9;
+    const pillW = padX * 2 + dotSpace + numW + gap + unitW;
+    const pillH = 22;
+    const r = pillH / 2;
+
+    // 柔和外发光 + 深色磨砂底胶囊
+    ctx.shadowColor = palette.glow;
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = 'rgba(7, 15, 24, 0.88)';
+    ctx.beginPath();
+    ctx.roundRect(-pillW / 2, -pillH / 2, pillW, pillH, r);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.strokeStyle = palette.border;
+    ctx.lineWidth = pop.broke ? 1.5 : 1.1;
+    ctx.stroke();
+
+    // 底部小尖角指向落地点
+    ctx.fillStyle = 'rgba(7, 15, 24, 0.88)';
+    ctx.beginPath();
+    ctx.moveTo(-3.5, pillH / 2 - 0.5);
+    ctx.lineTo(3.5, pillH / 2 - 0.5);
+    ctx.lineTo(0, pillH / 2 + 3.5);
+    ctx.closePath();
+    ctx.fill();
+
+    let cursorX = -pillW / 2 + padX;
+    if (!pop.broke){
+      ctx.fillStyle = palette.fg;
+      ctx.beginPath();
+      ctx.arc(cursorX + 2.5, 0, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      cursorX += dotSpace;
+    }
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = palette.fg;
+    ctx.font = '700 13px ui-monospace, Consolas, "SF Mono", monospace';
+    ctx.fillText(prefix + numText, cursorX, 0.5);
+    cursorX += numW + gap;
+    ctx.fillStyle = 'rgba(180, 208, 214, 0.65)';
+    ctx.font = '600 9px system-ui, sans-serif';
+    ctx.fillText('E', cursorX, 1);
+
+    ctx.restore();
+  }
+  ctx.textBaseline = 'alphabetic';
+}
 function playTone(freq, dur, wave='sine', gain=0.032, endRatio=0.5){
   try {
     if (!playFx.audioCtx) playFx.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -3367,18 +3493,22 @@ function drainPlayFx(){
     if (ev.type === 'release'){
       playTone(ev.air ? 140 + 140*ev.amount : 190 + 180*ev.amount, 0.13, 'triangle', 0.028, 0.55);
     } else if (ev.type === 'land'){
-      const k = clamp((ev.vy - 210)/700, 0.18, 1);
-      playFx.bootSquash = Math.max(playFx.bootSquash, k);
-      for (let i=0;i<Math.round(4+k*6);i++){
-        playFx.particles.push({x:ev.x+(Math.random()-0.5)*14, y:ev.y, vx:(Math.random()-0.5)*(80+k*100),
-          vy:-20-Math.random()*65, life:0.25+Math.random()*0.22, maxLife:0.47, r:2+Math.random()*2.5, color:'#8fb8b0', g:240});
+      if (ev.vy > 210 && !ev.isHead){
+        const k = clamp((ev.vy - 210)/700, 0.18, 1);
+        playFx.bootSquash = Math.max(playFx.bootSquash, k);
+        for (let i=0;i<Math.round(4+k*6);i++){
+          playFx.particles.push({x:ev.x+(Math.random()-0.5)*14, y:ev.y, vx:(Math.random()-0.5)*(80+k*100),
+            vy:-20-Math.random()*65, life:0.25+Math.random()*0.22, maxLife:0.47, r:2+Math.random()*2.5, color:'#8fb8b0', g:240});
+        }
+        if (ev.vy > 440) playTone(92, 0.06, 'sine', 0.02*k, 0.45);
       }
-      if (ev.vy > 440) playTone(92, 0.06, 'sine', 0.02*k, 0.45);
+      if (ev.energy != null) spawnEnergyPopup(ev.x, ev.y, ev.energy, false);
     } else if (ev.type === 'break'){
       const e = ev.energy || 300;
       playFx.hitstop = Math.max(playFx.hitstop, e >= 800 ? 0.065 : e >= 450 ? 0.048 : 0.034);
       playFx.shake = Math.min(9, 3 + e/180);
       playTone(74, 0.24, 'triangle', 0.055, 0.45);
+      if (ev.fromImpact) spawnEnergyPopup(ev.x, ev.y, e, true);
       for (let i=0;i<24;i++){
         playFx.particles.push({x:ev.x+(Math.random()-0.5)*Math.min(ev.w||64, 96), y:ev.y,
           vx:(Math.random()-0.5)*280, vy:-30-Math.random()*210, life:0.45+Math.random()*0.45,
@@ -3438,6 +3568,7 @@ function drawPlay(){
     ctx.fillRect(px - p.r*s*0.5, py - p.r*s*0.5, p.r*s, p.r*s*0.75);
   }
   ctx.globalAlpha = 1;
+  drawEnergyPopups();
   ctx.restore();
   drawPlayHud();
 }
@@ -3623,7 +3754,7 @@ function startPlay(){
   renderRoomBar(); renderInspector(); setCursor(); fitView();
   cv.focus();
   lastTime = performance.now(); acc = 0; teleAt = 0;
-  playFx.hitstop = 0; playFx.shake = 0; playFx.bootSquash = 0; playFx.lookAheadY = 0; playFx.particles = [];
+  playFx.hitstop = 0; playFx.shake = 0; playFx.bootSquash = 0; playFx.lookAheadY = 0; playFx.particles = []; playFx.popups = []; playFx.rings = [];
   const loop = now => {
     if (!playing) return;
     let dt = Math.min((now-lastTime)/1000, 0.05);
@@ -3645,6 +3776,14 @@ function startPlay(){
       playFx.bootSquash = Math.max(0, playFx.bootSquash - dt*7.5);
       for (const p of playFx.particles){ p.life -= dt; p.vy += p.g*dt; p.x += p.vx*dt; p.y += p.vy*dt; }
       playFx.particles = playFx.particles.filter(p => p.life > 0);
+      for (const r of playFx.rings){ r.age += dt; }
+      playFx.rings = playFx.rings.filter(r => r.age < r.duration);
+      for (const pop of playFx.popups){
+        pop.age += dt;
+        const riseT = clamp(pop.age / 0.45, 0, 1);
+        pop.lift = (1 - Math.pow(1 - riseT, 3)) * 18 + (pop.age > 1.65 ? (pop.age - 1.65) * 14 : 0);
+      }
+      playFx.popups = playFx.popups.filter(p => p.age < p.duration);
       if (sim.rig){
         const vy = (sim.rig.head.vel.y*sim.rig.head.mass + sim.rig.foot.vel.y*sim.rig.foot.mass)/(sim.rig.head.mass+sim.rig.foot.mass);
         const wantLook = vy > 300 ? clamp((vy - 300)/900 * 48, 0, 48) : 0;
