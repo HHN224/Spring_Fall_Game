@@ -526,10 +526,6 @@ func _breakable() -> void:
 	_check("420 plate survives a 243 hit", not strong.broken)
 	# Independence: the first one breaking must not take the second with it.
 	_check("plates break independently", weak.broken and not strong.broken)
-	# A vertical plate only accepts side impacts.
-	var side := _at(Vector2i(34, 9))
-	_check("side-facing plate rejects top hits", side != null and side._face_matches(Vector2.UP) == false)
-
 	# 碎裂状态：先播完动画，再把实例从场景里清掉。
 	_check("the broken board is playing the shatter state", weak.shattered,
 		str(weak.shatter_left))
@@ -1549,6 +1545,16 @@ func _contact_regressions() -> void:
 		game.rig.foot.vel.y > 600.0 and not game.rig.foot.grounded)
 
 	plate.spawn_position = Vector2(0, 350)
+	var plate_rect: Rect2 = plate.collision_rect()
+	for normal: Vector2 in [Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+		plate.reset_state()
+		var edge := normal.abs().dot(plate_rect.size / 2.0)
+		var strike: Vector2 = plate_rect.get_center() + normal * (edge + game.rig.foot.radius - 1.0)
+		game.rig.place(strike, false)
+		game.rig.foot.vel = -normal * 500.0
+		game._collide(game.rig.foot, true)
+		_check("plate shatters from contact normal " + str(normal), plate.broken)
+
 	plate.reset_state()
 	game.rig.place(Vector2(500, 335), false)
 	game.rig.foot.vel = Vector2(0, 800)

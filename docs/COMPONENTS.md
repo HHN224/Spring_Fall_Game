@@ -172,10 +172,14 @@ StickyPanel (Node2D)              ← 逻辑与状态：cells / channel / 碰撞
 
 ### 6) 可破碎平台 `breakable_platform.gd`
 
+从上、下、左、右撞击都能触发破碎。力度条显示通用的破碎能量区间。
+
 | 参数 | 默认 | 说明 |
 |---|---|---|
 | `threshold` | 320 | 破碎所需能量（和 HUD 的「破板能量」同一单位） |
-| `face` | Top | 接受冲击的面：Top / Bottom / Left / Right / Any |
+| `max_energy` | 0 | 破碎能量上限，0 表示不限 |
+| `side_break` | false | 启用单独的侧面能量门槛 |
+| `side_threshold` | 0 | 单独的侧面门槛，0 表示使用 `threshold` 的一半 |
 | `respawn` | 0 | 多少秒后重建，0 = 本局不再出现 |
 | `group` | "" | 同名的板会一起碎（留空 = 各自独立） |
 | `channel` | "" | 被压力板点亮时直接碎裂 |

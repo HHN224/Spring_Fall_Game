@@ -354,11 +354,10 @@ const KINDS = {
                        {k:'cooldown',label:'冷却',min:0,max:0.5,step:0.01,def:0.10}]},
   one_way:    {name:'单向平台', group:'comp', sw:'#1d3440', desc:'单面碰撞', scene:'components/单向平台/one_way_platform.tscn', defCells:[3,1],
                params:[{k:'solid_face',label:'实体面',type:'enum',opts:['顶','底','左','右'],def:0}]},
-  breakable:  {name:'可破碎板', group:'comp', sw:'#5c3a2e', desc:'冲击碎裂', scene:'components/可破碎平台/breakable_platform.tscn', defCells:[2,1],
+  breakable:  {name:'可破碎板', group:'comp', sw:'#5c3a2e', desc:'各方向冲击碎裂', scene:'components/可破碎平台/breakable_platform.tscn', defCells:[2,1],
                params:[{k:'threshold',label:'破碎能量下限',min:0,max:5000,step:10,def:320},
                        {k:'max_energy',label:'破碎能量上限（0 不限）',min:0,max:20000,step:10,def:0},
-                       {k:'face',label:'受力面',type:'enum',opts:['顶','底','左','右','任意'],def:0},
-                       {k:'side_break',label:'侧面也碎',type:'bool',def:false},
+                       {k:'side_break',label:'侧面单独门槛',type:'bool',def:false},
                        {k:'side_threshold',label:'侧面能量',min:0,max:5000,step:10,def:0},
                        {k:'respawn',label:'重生秒数',min:0,max:30,step:0.5,def:0},
                        {k:'group',label:'同碎组',type:'text',def:''},
@@ -1847,7 +1846,7 @@ class Sim {
     for (const c of this.comps){
       if (!this.blocksBodies(c)) continue;
       const info = compDeepestContact(c, body, this.compSkin(c));
-      if (!info || !this.acceptHit(c, body, info)) continue;
+      if (!info || !this.acceptHit(c, body)) continue;
       const normal = info.normal;
       const incoming = vdot(body.vel, normal);
       const speed = allowImpact ? Math.max(-incoming,0) : 0;
@@ -1881,7 +1880,7 @@ class Sim {
 
   tiltsBodies(c){ return c.type === 'arc'; }
 
-  acceptHit(c, body, info){
+  acceptHit(c, body){
     if (c.type === 'one_way'){
       const face = Number(c.e.params.solid_face)|0;
       const n = [v(0,-1),v(0,1),v(-1,0),v(1,0)][face];
@@ -1892,36 +1891,21 @@ class Sim {
       movingIn = vdot(body.vel,n) <= 0;
       return onSolidSide && movingIn;
     }
-    if (c.type === 'breakable'){
-      return !c.broken && (!!c.e.params.side_break || this.faceMatches(c, info.normal));
-    }
     return true;
-  }
-  faceMatches(c, n){
-    if (c.e.params.side_break && Math.abs(n.x) > 0.5) return true;
-    const face = Number(c.e.params.face)|0;
-    if (face === 1) return n.y > 0.5;
-    if (face === 2) return n.x > 0.5;
-    if (face === 3) return n.x < -0.5;
-    if (face === 4) return true;
-    return n.y < -0.5;
   }
   onImpact(c, body, info, speed, energy, recoil = true){
     if (c.type === 'breakable' && !c.broken){
-      if (this.faceMatches(c, info.normal)){
-        const need = breakableMinimum(c.e.params,info.normal.x);
-        const max = Number(c.e.params.max_energy ?? 0);
-        if (speed > 90 && canBreak(energy,need,max)){
-          this.breakComp(c, info.point, info.normal, energy);
-          if (recoil) body.vel = vadd(body.vel, vscale(info.normal, speed*0.17));
-          return true;
-        } else {
-          c.meter = impactReading(body.mass,speed,max) ?? c.meter;
-          if (!c.meter?.over && energy > need*0.55){
-            c.cracks = Math.min(c.cracks+1,4);
-            c.hitFlash = 1;
-          }
-        }
+      const need = breakableMinimum(c.e.params,info.normal.x);
+      const max = Number(c.e.params.max_energy ?? 0);
+      if (speed > 0 && canBreak(energy,need,max)){
+        this.breakComp(c, info.point, info.normal, energy);
+        if (recoil) body.vel = vadd(body.vel, vscale(info.normal, speed*0.17));
+        return true;
+      }
+      c.meter = impactReading(body.mass,speed,max) ?? c.meter;
+      if (!c.meter?.over && energy > need*0.55){
+        c.cracks = Math.min(c.cracks+1,4);
+        c.hitFlash = 1;
       }
     }
     if (c.type === 'impact_plate'){
@@ -3221,9 +3205,7 @@ function breakGaugePosition(energy){
 function drawBreakGauge(entity,roomIdx,reading){
   const p = entity.params;
   const gate = entity.type === 'gate';
-  const face = gate ? 0 : Number(p.face ?? 0);
-  const direction = ['', '↑', '→', '←'][face] ?? '';
-  const minimum = gate ? Number(p.break_energy ?? 250) : breakableMinimum(p,face===2 || face===3 ? 1 : 0);
+  const minimum = gate ? Number(p.break_energy ?? 250) : Number(p.threshold ?? 320);
   const maximum = Number((gate ? p.max_break_energy : p.max_energy) ?? 0);
   const r = entityRect(entity,roomIdx);
   const [x,y] = w2s(r.x,r.y);
@@ -3261,8 +3243,7 @@ function drawBreakGauge(entity,roomIdx,reading){
   }
 
   ctx.font = 'bold 9px system-ui';
-  let label = `${direction ? direction+' ' : ''}${formatImpactRange(minimum,maximum)}`;
-  if (ctx.measureText(label).width+5 > length) label = direction;
+  const label = formatImpactRange(minimum,maximum);
   const labelWidth = ctx.measureText(label).width+5;
   const labelY = top+h+1;
   if (label && labelWidth <= length && labelY+9 <= y+height+1){
