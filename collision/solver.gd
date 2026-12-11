@@ -63,5 +63,10 @@ func block_solids(exclude: Node) -> Array:
 	return _blocks.solids(exclude)
 
 
+func move_block_chain(origin: Rect2, direction: Vector2, distance: float,
+		driver: Node, piston: Node, dt: float) -> float:
+	return _blocks.move_chain(origin, direction, distance, driver, piston, dt)
+
+
 func surface_below(block: Node) -> Dictionary:
 	return _blocks.surface_below(block)
