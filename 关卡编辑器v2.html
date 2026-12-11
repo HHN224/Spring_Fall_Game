@@ -288,6 +288,8 @@ const TUNING = [
   {k:'airExtension', label:'空中最大伸长', min:0, max:32, step:0.5, def:12, unit:'px', group:'角色尺寸', live:true},
   {k:'jumpHeight', label:'满蓄跳高', min:16, max:200, step:0.1, def:84, unit:'px', group:'跳跃与分体'},
   {k:'jumpPower', label:'额外力度', min:0.5, max:2, step:0.05, def:1, unit:'×', group:'跳跃与分体'},
+  {k:'jumpGroundEnergy', label:'起跳下压能量', min:0, max:5000, step:5, def:120, unit:'E', group:'跳跃与分体', live:true,
+    note:'满蓄跳传给脚下的冲击能量，随蓄力比例变化。小跳为设定值的一半。'},
   {k:'smallJumpExtension', label:'小跳最大伸长', min:0, max:32, step:0.1, def:1, unit:'px', group:'跳跃与分体', live:true,
     note:'小跳及触地回弹时，弹簧超出站立长度的最大幅度。'},
   {k:'rodRetract', label:'C 收杆长度', min:2, max:90, step:0.5, def:6.5, unit:'px', group:'跳跃与分体', live:true},
@@ -564,14 +566,26 @@ try {
 } catch (e) { console.warn('本地存档读取失败，使用默认关卡：', e); }
 if (!proj || !proj.rooms || !proj.rooms.length) proj = newProject();
 
+const undoHistory = [];
+let editorSnapshot = {json:JSON.stringify(proj),room:activeRoom};
+let undoControl = null;
 let saveTimer = null;
-function autosave(){
+function autosave(control = null){
+  const json = JSON.stringify(proj);
+  if (json !== editorSnapshot.json){
+    if (!control || control !== undoControl){
+      undoHistory.push(editorSnapshot);
+      if (undoHistory.length > 50) undoHistory.shift();
+    }
+    editorSnapshot = {json,room:playing ? editedRoom : activeRoom};
+    undoControl = control;
+  }
   clearTimeout(saveTimer);
   const state = document.getElementById('saveState');
   if (state) state.textContent = '…';
   saveTimer = setTimeout(()=>{
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(proj));
+      localStorage.setItem(SAVE_KEY, json);
       if (state) state.textContent = '已自动保存';
     } catch {
       if (state) state.textContent = '本地保存不可用，可导出存档';
@@ -933,16 +947,17 @@ function makeBody(x, y, width, height, mass){
   return {
     pos:v(x,y), vel:v(0,0), hw:width/2, hh:height/2, mass, grounded:false,
     traction:1, brake:1, speedScale:1, carried:v(0,0), drag:0, gscale:1, surface:'',
-    contactNormal:v(0,0), support:false, supportNormal:v(0,0), supportTilts:false, arcSupport:null,
+    contactNormal:v(0,0), support:false, supportNormal:v(0,0), supportTilts:false, supportContact:null, arcSupport:null,
     stuck:null, stuckPoint:v(0,0), stuckNormal:v(0,0), stickCool:0, pullTime:0, stickHold:210,
   };
 }
 function isStuck(b){ return b.stuck !== null; }
-function offerSupport(body, normal, tilts){
+function offerSupport(body, normal, tilts, contact){
   if (body.support && body.supportTilts && !tilts) return;
   body.support = true;
   body.supportNormal = normal;
   body.supportTilts = tilts;
+  body.supportContact = contact;
 }
 
 /* ── 主模拟 ─────────────────────────────────────────────────────────────── */
@@ -1291,6 +1306,7 @@ class Sim {
     this.releaseBody(anchor,0.18,'reel');
     for (const body of [rig.head,rig.foot]){
       body.vel = v(0,0); body.grounded = false; body.support = false; body.arcSupport = null;
+      body.supportContact = null;
     }
     rig.reelPlan = null; rig.split = false;
     rig.charging = false; rig.charge = 0; rig.releaseGlow = 0;
@@ -1515,6 +1531,19 @@ class Sim {
     rig.radialLaunch = true;
   }
 
+  applyJumpImpact(body, amount){
+    const contact = body.supportContact;
+    const energy = this.tuning.jumpGroundEnergy*amount;
+    if (!body.support || !contact || energy <= 0 || contact.info.normal.y >= -0.55) return;
+    const {component, terrain, info} = contact;
+    if (component && !this.blocksBodies(component)) return;
+    if (terrain?.gate >= 0 && this.gates[terrain.gate].broken) return;
+    const speed = Math.sqrt(2*energy*GRAV_ENERGY/body.mass);
+    if (component && this.onImpact(component,body,info,speed,energy,false)) return;
+    if (terrain?.gate >= 0 && this.impactGate(terrain,body,speed,energy)) return;
+    this.fxEvent('jumpImpact', {x:info.point.x, y:info.point.y, energy});
+  }
+
   smallJump(){
     const rig = this.rig;
     if (!rig || rig.charging || rig.tucked) return false;
@@ -1522,11 +1551,13 @@ class Sim {
       if (rig.reelPlan) return false;
       const body = rig.control === 1 ? rig.head : rig.foot;
       if (!(body.grounded || body.support)) return false;
+      this.applyJumpImpact(body,0.5);
       body.vel.y = Math.min(body.vel.y, -this.tuning.smallJumpSpeed);
       rig.releaseGlow = 0.10;
       return true;
     }
     if (!(rig.foot.grounded || rig.foot.support)) return false;
+    if (!rig.launching) this.applyJumpImpact(rig.foot,0.5);
     if (rig.foot.arcSupport){
       this.launchRadially(rig.foot.arcSupport,this.tuning.smallJumpSpeed);
     } else {
@@ -1592,6 +1623,7 @@ class Sim {
         rig.charge = Math.min(1,rig.charge+dt*t.chargeRate);
       } else if (rig.charging){
         if (rig.charge > 0.035){
+          this.applyJumpImpact(rig.foot,rig.charge);
           rig.smallJumpRecovery = null;
           if (headStuck !== footStuck){
             const body = headStuck ? rig.foot : rig.head;
@@ -1734,6 +1766,7 @@ class Sim {
       body.support = false;
       body.supportNormal = v(0,0);
       body.supportTilts = false;
+      body.supportContact = null;
       body.arcSupport = null;
       if (isStuck(body)){
         body.pos = {...body.stuckPoint};
@@ -1827,10 +1860,10 @@ class Sim {
       }
       if (normal.y < -0.65){
         body.grounded = true;
-        offerSupport(body, normal, this.tiltsBodies(c));
+        offerSupport(body, normal, this.tiltsBodies(c), {component:c,info});
         this.applySurface(body, c);
       } else if (this.tiltsBodies(c) && incoming >= -FIXED.supportSpeed){
-        offerSupport(body, normal, true);
+        offerSupport(body, normal, true, {component:c,info});
       }
       if (c.type === 'arc' && body.supportTilts && (normal.y < -0.65 || incoming >= -FIXED.supportSpeed)){
         body.arcSupport = radialContact(c,info) ?? body.arcSupport;
@@ -1869,14 +1902,15 @@ class Sim {
     if (face === 4) return true;
     return n.y < -0.5;
   }
-  onImpact(c, body, info, speed, energy){
+  onImpact(c, body, info, speed, energy, recoil = true){
     if (c.type === 'breakable' && !c.broken){
       if (this.faceMatches(c, info.normal)){
         const need = breakableMinimum(c.e.params,info.normal.x);
         const max = Number(c.e.params.max_energy ?? 0);
         if (speed > 90 && canBreak(energy,need,max)){
           this.breakComp(c, info.point, info.normal, energy);
-          body.vel = vadd(body.vel, vscale(info.normal, speed*0.17));
+          if (recoil) body.vel = vadd(body.vel, vscale(info.normal, speed*0.17));
+          return true;
         } else {
           c.meter = impactReading(body.mass,speed,max) ?? c.meter;
           if (!c.meter?.over && energy > need*0.55){
@@ -2019,7 +2053,7 @@ class Sim {
       body.contactNormal = normal;
       if (normal.y < -0.65){
         body.grounded = true;
-        offerSupport(body, normal, false);
+        offerSupport(body, normal, false, {info});
         body.carried = vadd(body.carried, v(b.vx,b.vy));
         body.surface = 'block';
       }
@@ -2038,28 +2072,32 @@ class Sim {
     }
   }
 
+  impactGate(surface, body, speed, energy){
+    const gate = this.gates[surface.gate];
+    if (surface.gate === this.broken && speed > 90 && canBreak(energy,gate.need,gate.max ?? 0)){
+      gate.broken = true;
+      gate.meter = null;
+      this.broken += 1;
+      this.fxEvent('break', {x:body.pos.x, y:surface.rect.y, energy, w:surface.rect.w, fromImpact:true});
+      return true;
+    }
+    gate.meter = impactReading(body.mass,speed,gate.max) ?? gate.meter;
+    return false;
+  }
+
   collideTerrain(body, allowImpact){
     for (const s of this.terrain){
       if (s.gate >= 0 && s.gate < this.broken) continue;
       const info = boxContact(body, s.rect);
       if (!info) continue;
       const normal = info.normal;
-      if (allowImpact && normal.y < -0.55 && body.vel.y > 90){
-        if (s.gate >= 0 && s.gate === this.broken){
-          const energy = 0.5*body.mass*body.vel.y*body.vel.y/GRAV_ENERGY;
-          if (canBreak(energy,this.gates[s.gate].need,this.gates[s.gate].max ?? 0)){
-            this.gates[s.gate].broken = true;
-            this.gates[s.gate].meter = null;
-            this.broken += 1;
-            body.vel.y *= 0.83;
-            this.fxEvent('break', {x:body.pos.x, y:s.rect.y, energy, w:s.rect.w, fromImpact:true});
-            continue;
-          }
-        }
-      }
       if (allowImpact && s.gate >= 0 && normal.y < -0.55){
-        const gate = this.gates[s.gate];
-        gate.meter = impactReading(body.mass,Math.max(-vdot(body.vel,normal),0),gate.max) ?? gate.meter;
+        const speed = Math.max(body.vel.y,0);
+        const energy = 0.5*body.mass*speed*speed/GRAV_ENERGY;
+        if (this.impactGate(s,body,speed,energy)){
+          body.vel.y *= 0.83;
+          continue;
+        }
       }
       if (allowImpact && body === this.rig.foot && normal.y < -0.65 && s.dock
           && (body.vel.y > 90 || this.finishOnDock) && this.broken === this.gates.length && !this.completed){
@@ -2073,7 +2111,7 @@ class Sim {
       body.contactNormal = normal;
       if (normal.y < -0.65){
         body.grounded = true;
-        offerSupport(body, normal, false);
+        offerSupport(body, normal, false, {terrain:s,info});
       }
     }
   }
@@ -2544,6 +2582,24 @@ window.addEventListener('mouseup', () => {
 });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 
+function undoEdit(){
+  if (drag){
+    if (drag.mode === 'move') Object.assign(drag.hit.entity,drag.orig);
+    drag = null;
+    renderInspector();
+    return;
+  }
+  const snapshot = undoHistory.pop();
+  if (!snapshot) return;
+  proj = JSON.parse(snapshot.json);
+  activeRoom = snapshot.room;
+  selected = null;
+  editorSnapshot = snapshot;
+  undoControl = null;
+  autosave();
+  renderAll();
+}
+
 function pickEntity(sx,sy){
   const [wx,wy] = s2w(sx,sy);
   const room = proj.rooms[activeRoom];
@@ -2631,8 +2687,8 @@ function setCursor(){
   cv.style.cursor = !playing && brush ? 'crosshair' : 'default';
   const tool = document.getElementById('canvasTool');
   if (tool) tool.textContent = brush
-    ? `拖拽摆放 · ${KINDS[brush].name}${brush==='arc'?'（拖出的框决定半径）':''}`
-    : '选择 / 拖动积木 · 右键删除 · Del 删除 · Ctrl+D 复制';
+    ? `拖拽摆放 · ${KINDS[brush].name}${brush==='arc'?'（拖出的框决定半径）':''} · 右键删除 · Ctrl+Z 撤回`
+    : '选择 / 拖动积木 · 右键删除 · Ctrl+Z 撤回 · Ctrl+D 复制';
   const grid = document.getElementById('canvasGrid');
   if (grid){
     const room = proj.rooms[activeRoom];
@@ -2665,7 +2721,7 @@ function renderParamsPanel(){
     const key = inp.dataset.tp || inp.dataset.tn;
     const update = () => { if (Number.isFinite(inp.valueAsNumber)) setTuning(key, inp.valueAsNumber, inp); };
     inp.addEventListener('input', update);
-    inp.addEventListener('change', () => { inp.value = proj.tuning[key]; });
+    inp.addEventListener('change', () => { inp.value = proj.tuning[key]; if (undoControl === inp) undoControl = null; });
   }
   updateMetrics();
 }
@@ -2676,7 +2732,7 @@ function setTuning(key, value, source){
   for (const inp of document.querySelectorAll('[data-tp], [data-tn]')){
     if (inp !== source) inp.value = t[inp.dataset.tp || inp.dataset.tn];
   }
-  autosave(); updateMetrics();
+  autosave(source); updateMetrics();
   if (playing && sim){
     if (s.live) sim.applyTuning(t);
     else {
@@ -2709,6 +2765,7 @@ function renderRoomBar(){
   for (const b of bar.querySelectorAll('button')) b.disabled = playing;
   bar.querySelectorAll('.roomTab').forEach(t => t.addEventListener('click', () => {
     activeRoom = Number(t.dataset.ri); selected = null;
+    editorSnapshot.room = activeRoom;
     renderRoomBar(); renderInspector(); fitView();
   }));
   bar.querySelector('#addRoom').addEventListener('click', () => {
@@ -2835,7 +2892,7 @@ function bindInspector(el){
       } else {
         e.params[key] = inp.value;
       }
-      autosave();
+      autosave(inp);
     });
   });
   el.querySelectorAll('[data-p]').forEach(inp => {
@@ -2857,11 +2914,12 @@ function bindInspector(el){
         else r = Math.min(r, room.cols-e.cx, room.rows-e.cy);
         e.params.radius_cells = Math.max(1,r);
         syncArcCells(e);
+        autosave(inp);
         renderInspector();
         return;
       }
-      autosave();
       if (e.type === 'arc') syncArcCells(e);
+      autosave(inp);
     });
   });
   el.querySelectorAll('[data-r]').forEach(inp => {
@@ -2889,7 +2947,7 @@ function bindInspector(el){
         fitView();
       } else if (key === 'cameraMode') r[key] = Number(inp.value);
       else r[key] = inp.value;
-      autosave(); renderRoomBar();
+      autosave(inp); renderRoomBar();
     });
   });
   const del = el.querySelector('#insDel');
@@ -3492,6 +3550,8 @@ function drainPlayFx(){
     const ev = sim.fxQueue.shift();
     if (ev.type === 'release'){
       playTone(ev.air ? 140 + 140*ev.amount : 190 + 180*ev.amount, 0.13, 'triangle', 0.028, 0.55);
+    } else if (ev.type === 'jumpImpact'){
+      spawnEnergyPopup(ev.x, ev.y, ev.energy);
     } else if (ev.type === 'land'){
       if (ev.vy > 210 && !ev.isHead){
         const k = clamp((ev.vy - 210)/700, 0.18, 1);
@@ -3895,8 +3955,14 @@ window.addEventListener('keydown', e => {
     }
     return;
   }
-  if ((e.code === 'Delete' || e.code === 'Backspace') && selected){ e.preventDefault(); deleteSelected(); }
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyZ'){
+    e.preventDefault();
+    undoEdit();
+  } else if ((e.code === 'Delete' || e.code === 'Backspace') && selected){ e.preventDefault(); deleteSelected(); }
   else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyD' && selected){ e.preventDefault(); duplicateSelected(); }
+});
+window.addEventListener('focusout', e => {
+  if (undoControl === e.target) undoControl = null;
 });
 window.addEventListener('keyup', e => {
   KEYS[e.code] = false;
@@ -4159,7 +4225,7 @@ document.getElementById('btnHelp').addEventListener('click', ()=>showHelp('怎�
 　16 px 网格。选一个积木 → 在画布上拖拽摆放（拖多远就多大）。
 　圆弧轨道：拖出的框决定半径；之后在检查器改形状/凹凸/半径。
 　对话点：拖出气泡区域，检查器里写说话人和多行对话。
-　右键删除；选中后拖动 = 移动；Del 删除；Ctrl+D 复制。
+　右键删除；选中后拖动 = 移动；Del 删除；Ctrl+D 复制；Ctrl+Z 撤回。
 　顶部房间条可以加房间（竖井往下叠）、复制、删除。
 
 <b>② 试玩</b>（顶栏 ▶）
