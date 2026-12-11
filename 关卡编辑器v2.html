@@ -288,8 +288,10 @@ const TUNING = [
   {k:'airExtension', label:'空中最大伸长', min:0, max:32, step:0.5, def:12, unit:'px', group:'角色尺寸', live:true},
   {k:'jumpHeight', label:'满蓄跳高', min:16, max:200, step:0.1, def:84, unit:'px', group:'跳跃与分体'},
   {k:'jumpPower', label:'额外力度', min:0.5, max:2, step:0.05, def:1, unit:'×', group:'跳跃与分体'},
-  {k:'jumpGroundEnergy', label:'起跳下压能量', min:0, max:5000, step:5, def:120, unit:'E', group:'跳跃与分体', live:true,
-    note:'满蓄跳传给脚下的冲击能量，随蓄力比例变化。小跳为设定值的一半。'},
+  {k:'jumpGroundEnergy', label:'蓄力跳下压能量', min:0, max:5000, step:5, def:120, unit:'E', group:'跳跃与分体', live:true,
+    note:'满蓄跳传给脚下的冲击能量，部分蓄力按比例计算。'},
+  {k:'smallJumpGroundEnergy', label:'小跳下压能量', min:0, max:5000, step:0.5, def:60, unit:'E', group:'跳跃与分体', live:true,
+    note:'地面小跳传给脚下的冲击能量，设为 0 可关闭。'},
   {k:'smallJumpExtension', label:'小跳最大伸长', min:0, max:32, step:0.1, def:1, unit:'px', group:'跳跃与分体', live:true,
     note:'小跳及触地回弹时，弹簧超出站立长度的最大幅度。'},
   {k:'rodRetract', label:'C 收杆长度', min:2, max:90, step:0.5, def:6.5, unit:'px', group:'跳跃与分体', live:true},
@@ -505,7 +507,10 @@ function readTuning(data, fallback = defaultTuning()){
     if (Number(rodRetract) === 32) delete data.rodRetract;
   }
   for (const s of TUNING){
-    const legacy = s.k === 'groundRodSpeed' ? data?.restStiffness : undefined;
+    let legacy;
+    if (s.k === 'groundRodSpeed') legacy = data?.restStiffness;
+    else if (s.k === 'smallJumpGroundEnergy' && data?.jumpGroundEnergy != null)
+      legacy = tuning.jumpGroundEnergy/2;
     const number = Number(data?.[s.k] ?? legacy ?? fallback[s.k]);
     const value = Number.isFinite(number) ? number : s.def;
     tuning[s.k] = clamp(s.k === 'cellSize' ? Math.round(value) : value, s.min, s.max);
@@ -1531,9 +1536,8 @@ class Sim {
     rig.radialLaunch = true;
   }
 
-  applyJumpImpact(body, amount){
+  applyJumpImpact(body, energy){
     const contact = body.supportContact;
-    const energy = this.tuning.jumpGroundEnergy*amount;
     if (!body.support || !contact || energy <= 0 || contact.info.normal.y >= -0.55) return;
     const {component, terrain, info} = contact;
     if (component && !this.blocksBodies(component)) return;
@@ -1551,13 +1555,13 @@ class Sim {
       if (rig.reelPlan) return false;
       const body = rig.control === 1 ? rig.head : rig.foot;
       if (!(body.grounded || body.support)) return false;
-      this.applyJumpImpact(body,0.5);
+      this.applyJumpImpact(body,this.tuning.smallJumpGroundEnergy);
       body.vel.y = Math.min(body.vel.y, -this.tuning.smallJumpSpeed);
       rig.releaseGlow = 0.10;
       return true;
     }
     if (!(rig.foot.grounded || rig.foot.support)) return false;
-    if (!rig.launching) this.applyJumpImpact(rig.foot,0.5);
+    if (!rig.launching) this.applyJumpImpact(rig.foot,this.tuning.smallJumpGroundEnergy);
     if (rig.foot.arcSupport){
       this.launchRadially(rig.foot.arcSupport,this.tuning.smallJumpSpeed);
     } else {
@@ -1623,7 +1627,7 @@ class Sim {
         rig.charge = Math.min(1,rig.charge+dt*t.chargeRate);
       } else if (rig.charging){
         if (rig.charge > 0.035){
-          this.applyJumpImpact(rig.foot,rig.charge);
+          this.applyJumpImpact(rig.foot,t.jumpGroundEnergy*rig.charge);
           rig.smallJumpRecovery = null;
           if (headStuck !== footStuck){
             const body = headStuck ? rig.foot : rig.head;
