@@ -1664,14 +1664,20 @@ class Sim {
             rig.foot.vel = vadd(rig.foot.vel, vscale(dirUp, vCm + splitFoot));
             this.fxEvent('release', {x:rig.foot.pos.x, y:rig.foot.pos.y, amount:rig.charge, air:false});
           } else {
-            // 空中砸地：严格沿垂直向下轴线做反向反冲（下身爆冲、上身回弹），不偏斜横向轨迹
+            // 空中砸地：按能量守恒叠加固定弹簧势能（E_new = E_fall + E_spring），
+            // 彻底消除「最低点贴地释放破千能量」漏洞，使关卡高度设计严格生效；同时保留上身反冲弹簧手感
             const ch = Math.sqrt(rig.charge);
             const dirDown = vscale(vnorm(rig.postureUp), -1);
-            const baseDown = t.launchImpulse * t.jumpPower * 0.48 * ch;
-            const recoilFoot = 480 * ch;
+            const totalMass = rig.head.mass + rig.foot.mass;
+            const cmVel = vscale(vadd(vscale(rig.head.vel, rig.head.mass), vscale(rig.foot.vel, rig.foot.mass)), 1 / totalMass);
+            const vCur = vdot(cmVel, dirDown);
+            const vSpring = t.launchImpulse * t.jumpPower * 0.48 * ch;
+            const vTarget = vCur > 0 ? Math.hypot(vCur, vSpring) : vSpring;
+            const dvCm = vTarget - vCur;
+            const recoilFoot = 220 * ch;
             const recoilHead = -recoilFoot * (rig.foot.mass / rig.head.mass);
-            rig.foot.vel = vadd(rig.foot.vel, vscale(dirDown, baseDown + recoilFoot));
-            rig.head.vel = vadd(rig.head.vel, vscale(dirDown, baseDown + recoilHead));
+            rig.foot.vel = vadd(rig.foot.vel, vscale(dirDown, dvCm + recoilFoot));
+            rig.head.vel = vadd(rig.head.vel, vscale(dirDown, dvCm + recoilHead));
             this.fxEvent('release', {x:rig.foot.pos.x, y:rig.foot.pos.y, amount:rig.charge, air:true});
           }
           rig.launching = supported && !headStuck && !footStuck;
@@ -1771,6 +1777,7 @@ class Sim {
     const wasHeadGrounded = rig.head.grounded;
     const preFootVy = rig.foot.vel.y;
     const preHeadVy = rig.head.vel.y;
+    const preCmVy = (preHeadVy * rig.head.mass + preFootVy * rig.foot.mass) / (rig.head.mass + rig.foot.mass);
     for (const body of [rig.head, rig.foot]){
       if (rig.arcCharge && body === rig.foot) continue;
       if (body.drag > 0 && !radialLaunch){
@@ -1801,9 +1808,10 @@ class Sim {
     if (!wasFootGrounded && rig.foot.grounded) {
       // 小跳的伸长峰值可能出现在触地回弹时，因此落地后继续短暂限位。
       if (rig.smallJumpRecovery === 0) rig.smallJumpRecovery = 0.30;
-      if (preFootVy > 110) {
-        const energy = 0.5 * rig.foot.mass * preFootVy * preFootVy / GRAV_ENERGY;
-        this.fxEvent('land', {x:rig.foot.pos.x, y:rig.foot.pos.y + rig.foot.hh, vy:preFootVy, energy});
+      const landVy = rig.split ? preFootVy : Math.max(0, preCmVy);
+      if (landVy > 110) {
+        const energy = 0.5 * rig.foot.mass * landVy * landVy / GRAV_ENERGY;
+        this.fxEvent('land', {x:rig.foot.pos.x, y:rig.foot.pos.y + rig.foot.hh, vy:landVy, energy});
       }
     }
     if (rig.split && !wasHeadGrounded && rig.head.grounded && preHeadVy > 110) {
@@ -1853,6 +1861,15 @@ class Sim {
     return 0;
   }
 
+  /* ── 合体态用质心速度计冲击能量，避免弹簧内部瞬时反冲产生假暴击 ── */
+  impactSpeedFor(body, normal, rawSpeed){
+    const rig = this.rig;
+    if (!rig || rig.split) return rawSpeed;
+    const totalMass = rig.head.mass + rig.foot.mass;
+    const cmVel = vscale(vadd(vscale(rig.head.vel, rig.head.mass), vscale(rig.foot.vel, rig.foot.mass)), 1 / totalMass);
+    return Math.max(0, -vdot(cmVel, normal));
+  }
+
   /* ── 碰撞主入口：组件 → 物块 → 地形 ── */
   collide(body, allowImpact){
     if (allowImpact){
@@ -1865,7 +1882,7 @@ class Sim {
       if (!info || !this.acceptHit(c, body)) continue;
       const normal = info.normal;
       const incoming = vdot(body.vel, normal);
-      const speed = allowImpact ? Math.max(-incoming,0) : 0;
+      const speed = allowImpact ? this.impactSpeedFor(body, normal, Math.max(-incoming, 0)) : 0;
       const energy = 0.5*body.mass*speed*speed/GRAV_ENERGY;
       if (allowImpact){
         this.onImpact(c, body, info, speed, energy);
@@ -2096,7 +2113,7 @@ class Sim {
       if (!info) continue;
       const normal = info.normal;
       if (allowImpact && s.gate >= 0 && normal.y < -0.55){
-        const speed = Math.max(body.vel.y,0);
+        const speed = this.impactSpeedFor(body, normal, Math.max(body.vel.y, 0));
         const energy = 0.5*body.mass*speed*speed/GRAV_ENERGY;
         if (this.impactGate(s,body,speed,energy)){
           body.vel.y *= 0.83;
