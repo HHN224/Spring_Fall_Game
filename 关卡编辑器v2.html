@@ -306,8 +306,8 @@ const TUNING = [
   {k:'walkSpeed', label:'步行速度', min:60, max:600, step:5, def:235, unit:'px/s', group:'移动'},
   {k:'groundAccel', label:'地面加速', min:100, max:2000, step:10, def:1000, unit:'px/s²', group:'移动'},
   {k:'groundBrake', label:'地面制动', min:200, max:6000, step:50, def:3200, unit:'px/s²', group:'移动'},
-  {k:'airMoveSpeedLimit', label:'连跳速度上限', min:0, max:FIXED.airHorizontal, step:5, def:560, unit:'px/s', group:'移动', live:true,
-    note:'限制合体状态下空中左右输入能加到的水平速度。场景冲量和已有惯性仍按原物理处理。'},
+  {k:'airBoostLimit', label:'连跳额外速度上限', min:0, max:FIXED.airHorizontal, step:5, def:325, unit:'px/s', group:'移动', live:true,
+    note:'限制空中左右输入在步行速度之上能额外增加多少。设为 0 时仍能加速到步行速度。'},
 ];
 
 /* ── 积木 schema ─────────────────────────────────────────────────────────── */
@@ -510,6 +510,8 @@ function readTuning(data, fallback = defaultTuning()){
     if (s.k === 'groundRodSpeed') legacy = data?.restStiffness;
     else if (s.k === 'smallJumpGroundEnergy' && data?.jumpGroundEnergy != null)
       legacy = tuning.jumpGroundEnergy/2;
+    else if (s.k === 'airBoostLimit' && data?.airMoveSpeedLimit != null)
+      legacy = Math.max(0,Number(data.airMoveSpeedLimit)-tuning.walkSpeed);
     const number = Number(data?.[s.k] ?? legacy ?? fallback[s.k]);
     const value = Number.isFinite(number) ? number : s.def;
     tuning[s.k] = clamp(s.k === 'cellSize' ? Math.round(value) : value, s.min, s.max);
@@ -679,6 +681,7 @@ function deriveTuning(t){
     rodRetract:clamp(t.rodRetract, halfHeights, standSpan),
     smallJumpSpeed:Math.sqrt(t.gravity*t.jumpHeight)*t.jumpPower,
     fullJumpSpeed:Math.sqrt(2*t.gravity*t.jumpHeight)*t.jumpPower,
+    airSteerSpeedLimit:Math.min(FIXED.airHorizontal,t.walkSpeed+t.airBoostLimit),
   };
 }
 
@@ -1740,7 +1743,7 @@ class Sim {
       const vx = rig.foot.vel.x;
       let nextVx = vx + footSteer*440*dt;
       if (!rig.split){
-        const inputLimit = Math.max(t.airMoveSpeedLimit,Math.abs(vx));
+        const inputLimit = Math.max(t.airSteerSpeedLimit,Math.abs(vx));
         nextVx = clamp(nextVx,-inputLimit,inputLimit);
       }
       rig.foot.vel.x = nextVx*(1-0.25*dt);
@@ -3883,7 +3886,7 @@ function playStateHtml(){
   const span = Math.round(vdist(rig.foot.pos, rig.head.pos));
   const mode = rig.split ? (rig.reelPlan ? '合体中' : rig.reelBlocked > 0 ? '合体路线被挡住'
     : `分离 · 控制${rig.control===1?'上半身':'下半身'}`) : (rig.charging ? '蓄力' : rig.tucked ? '收腿' : rig.rod ? (rig.extending ? '伸杆' : '收杆') : '站立');
-  const limit = rig.split ? '' : `<br>连跳速度上限 <b>${sim.tuning.airMoveSpeedLimit}</b> px/s`;
+  const limit = rig.split ? '' : `<br>空中输入上限 <b>${sim.tuning.airSteerSpeedLimit}</b> px/s（连跳 +${sim.tuning.airBoostLimit}）`;
   const motion = playMotion?.body === body ? playMotion : null;
   const flights = [['本次腾空',motion?.current], ['上次腾空',motion?.last]]
     .filter(([,flight]) => flight)
