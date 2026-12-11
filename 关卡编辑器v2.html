@@ -127,7 +127,7 @@
     color:var(--muted); font-size:12px; white-space:nowrap;
   }
   #roomBar .roomTab.active{color:#07231b; background:var(--mint); border-color:var(--mint); font-weight:600;}
-  #roomBar .miniBtn{padding:2px 8px; font-size:11px;}
+  #roomBar .miniBtn{padding:2px 8px; font-size:11px; flex-shrink:0; white-space:nowrap;}
 
   /* ── 检查器 ──────────────────────────────── */
   #inspector .title{color:var(--mint); font-size:13px; font-weight:600; margin-bottom:8px;}
@@ -177,6 +177,8 @@
     font-family:Consolas,Menlo,monospace; resize:vertical;
   }
   #modalBox .row{display:flex; gap:8px; margin-top:12px; justify-content:flex-end;}
+  #roomImportList{display:block; width:100%; margin:6px 0 10px;}
+  #roomImportError{color:var(--amber); margin-top:8px;}
 
   .sectionTitle{color:var(--mint); font-size:11px; letter-spacing:1px; margin:14px 0 7px;
     padding-bottom:4px; border-bottom:1px solid var(--line);}
@@ -576,6 +578,14 @@ const undoHistory = [];
 let editorSnapshot = {json:JSON.stringify(proj),room:activeRoom};
 let undoControl = null;
 let saveTimer = null;
+let flashTimer = null;
+let saveStatus = '本地自动保存';
+function renderSaveStatus(){
+  const state = document.getElementById('saveState');
+  if (!state || flashTimer !== null) return;
+  state.style.color = '';
+  state.textContent = saveStatus;
+}
 function autosave(control = null){
   const json = JSON.stringify(proj);
   if (json !== editorSnapshot.json){
@@ -587,15 +597,18 @@ function autosave(control = null){
     undoControl = control;
   }
   clearTimeout(saveTimer);
-  const state = document.getElementById('saveState');
-  if (state) state.textContent = '…';
+  clearTimeout(flashTimer);
+  flashTimer = null;
+  saveStatus = '…';
+  renderSaveStatus();
   saveTimer = setTimeout(()=>{
     try {
       localStorage.setItem(SAVE_KEY, json);
-      if (state) state.textContent = '已自动保存';
+      saveStatus = '已自动保存';
     } catch {
-      if (state) state.textContent = '本地保存不可用，可导出存档';
+      saveStatus = '本地保存不可用，可导出存档';
     }
+    renderSaveStatus();
   }, 350);
 }
 
@@ -2745,7 +2758,8 @@ document.getElementById('tabParams').addEventListener('click', ()=>setToolTab('p
 /* ── 房间条 ── */
 function renderRoomBar(){
   const bar = document.getElementById('roomBar');
-  let html = '';
+  let html = `<button class="miniBtn" id="exportRoom">导出本房 JSON</button>
+    <button class="miniBtn" id="importRoom">导入房间 JSON</button>`;
   proj.rooms.forEach((r,i) => {
     html += `<button class="roomTab ${i===activeRoom?'active':''}" data-ri="${i}">${i+1}·${escapeHtml(r.title || ('房间'+(i+1)))}</button>`;
   });
@@ -2754,6 +2768,8 @@ function renderRoomBar(){
   html += `<button class="miniBtn danger" id="delRoom">删除本房</button>`;
   bar.innerHTML = html;
   for (const b of bar.querySelectorAll('button')) b.disabled = playing;
+  bar.querySelector('#exportRoom').addEventListener('click', saveRoomJson);
+  bar.querySelector('#importRoom').addEventListener('click', loadRoomJson);
   bar.querySelectorAll('.roomTab').forEach(t => t.addEventListener('click', () => {
     activeRoom = Number(t.dataset.ri); selected = null;
     editorSnapshot.room = activeRoom;
@@ -2963,8 +2979,12 @@ function duplicateSelected(){
 function flash(msg){
   const t = document.getElementById('saveState');
   if (!t) return;
+  clearTimeout(flashTimer);
   t.textContent = msg; t.style.color = 'var(--amber)';
-  setTimeout(()=>{ t.style.color=''; t.textContent='已自动保存'; }, 2400);
+  flashTimer = setTimeout(()=>{
+    flashTimer = null;
+    renderSaveStatus();
+  }, 2400);
 }
 
 /* ============================================================================
@@ -4187,23 +4207,97 @@ function exportTscn(){
 function saveJson(){
   download(`${levelName()}.设计稿.json`, JSON.stringify(proj,null,2), 'application/json');
 }
-function loadJson(){
+function saveRoomJson(){
+  const room = proj.rooms[activeRoom];
+  const name = room.title.replace(/[^\w\u4e00-\u9fa5-]/g,'') || `房间${activeRoom+1}`;
+  const share = {v:proj.v, tuning:proj.tuning, rooms:[room]};
+  download(`${name}.房间.json`, JSON.stringify(share,null,2), 'application/json');
+}
+function chooseJsonFile(onLoad){
   const inp = document.createElement('input');
   inp.type='file'; inp.accept='.json,application/json';
-  inp.onchange = () => {
-    const f = inp.files[0];
-    if (!f) return;
-    f.text().then(txt => {
-      try {
-        if (playing) stopPlay();
-        proj = readProject(JSON.parse(txt));
-        activeRoom = 0; selected = null; brush = null;
-        autosave(); renderAll(); fitView();
-        flash('读档完成');
-      } catch (err){ flash('读档失败：'+err.message); }
-    });
+  inp.onchange = async () => {
+    const file = inp.files[0];
+    if (!file) return;
+    try { onLoad(JSON.parse(await file.text())); }
+    catch (err){ flash('读取 JSON 失败：'+err.message); }
   };
   inp.click();
+}
+function loadJson(){
+  chooseJsonFile(data => {
+    const loaded = readProject(data);
+    if (playing) stopPlay();
+    proj = loaded;
+    activeRoom = 0; selected = null; brush = null;
+    autosave(); renderAll();
+    flash('读档完成');
+  });
+}
+function remapImportedRoomLinks(room){
+  const existing = proj.rooms.flatMap(r => r.entities);
+  // 保留导入房间内的连线，把与当前项目撞名的通道和同碎组分开。
+  for (const key of ['channel','group']){
+    const used = new Set(existing.map(e => e.params[key]).filter(Boolean));
+    const names = new Set(room.entities.map(e => e.params[key]).filter(Boolean));
+    const occupied = new Set([...used,...names]);
+    const remapped = new Map();
+    for (const name of names){
+      if (!used.has(name)) continue;
+      let suffix = 2;
+      while (occupied.has(`${name}_${suffix}`)) suffix++;
+      const replacement = `${name}_${suffix}`;
+      remapped.set(name,replacement);
+      occupied.add(replacement);
+    }
+    for (const e of room.entities){
+      const replacement = remapped.get(e.params[key]);
+      if (replacement) e.params[key] = replacement;
+    }
+  }
+}
+function loadRoomJson(){
+  chooseJsonFile(data => {
+    if (playing) return;
+    if (!Array.isArray(data?.rooms) || !data.rooms.length) throw new Error('存档至少需要一个房间');
+    const modal = document.getElementById('modal');
+    const box = document.getElementById('modalBox');
+    const hasTuning = data.tuning && typeof data.tuning === 'object' && !Array.isArray(data.tuning);
+    const rooms = data.rooms.map((room,i) =>
+      `<option value="${i}">${i+1} · ${escapeHtml(room?.title || `房间${i+1}`)}</option>`).join('');
+    box.innerHTML = `<h3>导入房间 JSON</h3>
+      <label for="roomImportList">选择要追加到项目末尾的房间</label>
+      <select id="roomImportList">${rooms}</select>
+      ${hasTuning ? '<label><input type="checkbox" id="roomImportTuning"> 同时应用来源角色参数（影响整个项目）</label>' : ''}
+      <div id="roomImportError" role="alert" hidden></div>
+      <div class="row"><button id="modalCancel">取消</button><button class="primary" id="roomImportConfirm">导入所选房间</button></div>`;
+    const list = box.querySelector('#roomImportList');
+    modal.classList.add('on');
+    list.focus();
+    box.querySelector('#modalCancel').addEventListener('click', () => modal.classList.remove('on'));
+    box.querySelector('#roomImportConfirm').addEventListener('click', () => {
+      const applyTuning = box.querySelector('#roomImportTuning')?.checked;
+      let imported;
+      try {
+        imported = readProject({rooms:[data.rooms[Number(list.value)]],tuning:applyTuning ? data.tuning : undefined});
+      } catch (err) {
+        const error = box.querySelector('#roomImportError');
+        error.textContent = err.message;
+        error.hidden = false;
+        return;
+      }
+      const room = imported.rooms[0];
+      remapImportedRoomLinks(room);
+      if (applyTuning) proj.tuning = imported.tuning;
+      activeRoom = proj.rooms.push(room)-1;
+      selected = null;
+      autosave();
+      modal.classList.remove('on');
+      renderAll();
+      cv.focus();
+      flash(`已导入：${room.title}`);
+    });
+  });
 }
 document.getElementById('btnExportTscn').addEventListener('click', exportTscn);
 document.getElementById('btnSave').addEventListener('click', saveJson);
@@ -4232,6 +4326,8 @@ document.getElementById('btnHelp').addEventListener('click', ()=>showHelp('怎�
 　「满蓄跳起后，头顶离起跳地面最高」可以用来估算跳跃净空。
 
 <b>④ 导出</b>
+　选中房间后点「导出本房 JSON」即可分享单个房间。
+　「导入房间 JSON」可从单房间文件或整份存档里选一个房间追加到当前项目。
 　<b style="color:var(--mint)">导出 Godot 关卡 (.tscn)</b>：一个能直接 F6 运行的场景文件，
 　放进 level/ 目录即可。积木参数可在 Godot 检查器里继续调。
 
