@@ -297,7 +297,7 @@ const TUNING = [
   {k:'smallJumpExtension', label:'小跳最大伸长', min:0, max:32, step:0.1, def:1, unit:'px', group:'跳跃与分体', live:true,
     note:'小跳及触地回弹时，弹簧超出站立长度的最大幅度。'},
   {k:'rodRetract', label:'C 收杆长度', min:2, max:90, step:0.5, def:6.5, unit:'px', group:'跳跃与分体', live:true},
-  {k:'splitImpulse', label:'分离冲量', min:80, max:1200, step:10, def:420, unit:'px/s', group:'跳跃与分体', live:true},
+  {k:'splitImpulse', label:'分体弹射速度', min:80, max:1200, step:10, def:420, unit:'px/s', group:'跳跃与分体', live:true},
   {k:'splitHoldTime', label:'F 长按判定', min:0.05, max:1.5, step:0.05, def:0.35, unit:'s', group:'跳跃与分体', live:true},
   {k:'reelSpeed', label:'合体收回速度', min:60, max:1800, step:10, def:560, unit:'px/s', group:'跳跃与分体', live:true,
     note:'合体收回的基础速度，距离较远时会自动加快。'},
@@ -310,6 +310,8 @@ const TUNING = [
   {k:'groundBrake', label:'地面制动', min:200, max:6000, step:50, def:3200, unit:'px/s²', group:'移动'},
   {k:'airBoostLimit', label:'连跳额外速度上限', min:0, max:FIXED.airHorizontal, step:5, def:325, unit:'px/s', group:'移动', live:true,
     note:'限制空中左右输入在步行速度之上能额外增加多少。设为 0 时仍能加速到步行速度。'},
+  {k:'splitAirSpeedLimit', label:'分体空中横向速度', min:60, max:FIXED.airHorizontal, step:5, def:560, unit:'px/s', group:'移动', live:true,
+    note:'限制分体时左右输入能增加到的速度。弹射等带来的更高速度仍可保留。'},
 ];
 
 /* ── 积木 schema ─────────────────────────────────────────────────────────── */
@@ -493,7 +495,9 @@ let brush = null;
 let selected = null;
 let playing = false;
 
-function readTuning(data, fallback = defaultTuning()){
+function readTuning(data, fallback){
+  const useProjectDefaults = !fallback;
+  fallback ??= defaultTuning();
   const tuning = {};
   if (data && typeof data === 'object' && ('headRadius' in data || 'footRadius' in data)){
     const {headRadius, footRadius, standHeight, crouchHeight, rodRetract} = data;
@@ -514,6 +518,8 @@ function readTuning(data, fallback = defaultTuning()){
       legacy = tuning.jumpGroundEnergy/2;
     else if (s.k === 'airBoostLimit' && data?.airMoveSpeedLimit != null)
       legacy = Math.max(0,Number(data.airMoveSpeedLimit)-tuning.walkSpeed);
+    else if (s.k === 'splitAirSpeedLimit' && useProjectDefaults)
+      legacy = tuning.walkSpeed+tuning.airBoostLimit;
     const number = Number(data?.[s.k] ?? legacy ?? fallback[s.k]);
     const value = Number.isFinite(number) ? number : s.def;
     tuning[s.k] = clamp(s.k === 'cellSize' ? Math.round(value) : value, s.min, s.max);
@@ -873,10 +879,10 @@ function pistonAxisDir(c){
     default: return v(0,-1);
   }
 }
-function pistonRodRect(c){
+function pistonRodRect(c, extension = c.pistonExtension){
   const r = c.rect;
   const dir = pistonAxisDir(c);
-  const travel = Math.max(Number(c.e.params.stroke)||12,1)*CELL*Math.max(c.pistonExtension||0,0);
+  const travel = Math.max(Number(c.e.params.stroke)||12,1)*CELL*Math.max(extension||0,0);
   const t = Math.max(travel,2);
   if (Math.abs(dir.y) > 0.5){
     const width = Math.min(r.w,46);
@@ -1200,7 +1206,8 @@ class Sim {
     rig.charging = false; rig.charge = 0; rig.rod = false; rig.arcCharge = null;
     for (const [body, direction] of [[rig.head,-1], [rig.foot,1]]){
       this.releaseBody(body, 0.18, 'split');
-      body.vel = vadd(body.vel, vscale(axis, direction*this.tuning.splitImpulse/body.mass));
+      const target = direction*this.tuning.splitImpulse/body.mass;
+      body.vel = vadd(body.vel, vscale(axis, target-vdot(body.vel,axis)));
     }
     rig.releaseGlow = 0.20;
     return true;
@@ -1211,7 +1218,7 @@ class Sim {
     const anchor = rig.control === 0 ? rig.foot : rig.head;
     const moving = anchor === rig.foot ? rig.head : rig.foot;
     const anchoredAtFoot = anchor === rig.foot;
-    for (const length of [t.standSpan,t.rodRetract]){
+    for (const length of [t.standSpan,Math.max(t.minLength,t.rodRetract)]){
       for (const keepFoot of [anchoredAtFoot,!anchoredAtFoot]){
         const base = {...anchor.pos};
         if (keepFoot && !anchoredAtFoot && anchor.grounded)
@@ -1220,7 +1227,8 @@ class Sim {
         const foot = keepFoot ? base : vadd(base,v(0,length));
         const anchorTarget = anchoredAtFoot ? foot : head;
         const target = anchoredAtFoot ? head : foot;
-        if (!this.clearBodyPath(anchor,anchorTarget) || this.sightBlocked(head,foot)) continue;
+        if (!this.clearBodyPath(anchor,anchorTarget) || this.sightBlocked(head,foot)
+            || !this.reelEndpointClear(anchor,anchorTarget) || !this.reelEndpointClear(moving,target)) continue;
         const path = this.reelPath(moving,target);
         if (!path) continue;
         this.releaseBody(moving,0.18,'reel');
@@ -1313,15 +1321,18 @@ class Sim {
       else { rig.reelPlan = null; rig.reelBlocked = 1.25; }
       return;
     }
-    moving.pos = next;
-    if (!reached) return;
-    path.shift();
-    if (path.length) return;
-    if (!this.clearBodyPath(anchor,anchorTarget) || this.sightBlocked(anchorTarget,moving.pos)){
+    const finishing = reached && path.length === 1;
+    if (finishing && (!this.clearBodyPath(anchor,anchorTarget)
+        || this.sightBlocked(anchorTarget,next) || !this.reelEndpointClear(anchor,anchorTarget)
+        || !this.reelEndpointClear(moving,next))){
       rig.reelPlan = null;
       rig.reelBlocked = 1.25;
       return;
     }
+    moving.pos = next;
+    if (!reached) return;
+    path.shift();
+    if (path.length) return;
     anchor.pos = anchorTarget;
     this.releaseBody(anchor,0.18,'reel');
     for (const body of [rig.head,rig.foot]){
@@ -1329,9 +1340,16 @@ class Sim {
       body.supportContact = null;
     }
     rig.reelPlan = null; rig.split = false;
-    rig.charging = false; rig.charge = 0; rig.releaseGlow = 0;
+    rig.charging = false; rig.charge = 0; rig.releaseGlow = 0; rig.tucked = false;
     rig.rod = false; rig.extending = false; rig.launching = false;
     rig.rodLength = length; rig.postureUp = v(0,-1);
+  }
+
+  reelEndpointClear(body,target){
+    // 单向平台仍可途经，但完成合体时两半不能留在板内。
+    const probe = {...body,pos:target};
+    return !this.comps.some(c=>c.type === 'one_way' && this.blocksBodies(c)
+      && boxContact(probe,oneWayRect(c))?.penetration > 0.02);
   }
 
   sightBlocked(from, to){
@@ -1602,6 +1620,31 @@ class Sim {
     this.springBlocked = Math.max(0, this.springBlocked - dt);
   }
 
+  releaseAirSlam(){
+    const {head,foot,charge,postureUp} = this.rig;
+    const load = Math.sqrt(charge);
+    const falling = this.centerVelocity().y;
+    const target = this.tuning.launchImpulse*this.tuning.jumpPower*0.48*load;
+    const addDown = Math.max(0,target-falling);
+    // 反冲沿身体轴线。两端的反冲动量相抵，已有的伸展速度不会重复叠加。
+    const axis = vscale(vnorm(postureUp),-1);
+    const recoil = 220*load*(1+foot.mass/head.mass);
+    const extra = Math.max(0,recoil-vdot(vsub(foot.vel,head.vel),axis));
+    const total = head.mass+foot.mass;
+    head.vel = vsub(vadd(head.vel,v(0,addDown)),vscale(axis,extra*foot.mass/total));
+    foot.vel = vadd(vadd(foot.vel,v(0,addDown)),vscale(axis,extra*head.mass/total));
+  }
+
+  centerVelocity(){
+    const {head,foot} = this.rig;
+    return vscale(vadd(vscale(head.vel,head.mass),vscale(foot.vel,foot.mass)),1/(head.mass+foot.mass));
+  }
+
+  airSteer(vx,steer,limit,dt){
+    const cap = Math.max(limit,Math.abs(vx));
+    return clamp(vx+steer*440*dt,-cap,cap)*(1-0.25*dt);
+  }
+
   rigStep(dt, steer, hold, retract){
     const t = this.tuning, rig = this.rig;
     if (!rig) return;
@@ -1625,9 +1668,12 @@ class Sim {
     const footSteer = upperControl ? 0 : steer;
     if (rig.split){
       if (upperControl){
-        const accel = rig.head.grounded ? (steer ? t.groundAccel*rig.head.traction : t.groundBrake*rig.head.brake) : 900;
-        if (steer || rig.head.grounded)
+        if (rig.head.grounded){
+          const accel = steer ? t.groundAccel*rig.head.traction : t.groundBrake*rig.head.brake;
           rig.head.vel.x = moveToward(rig.head.vel.x,steer*t.walkSpeed*rig.head.speedScale+rig.head.carried.x,accel*dt);
+        } else {
+          rig.head.vel.x = this.airSteer(rig.head.vel.x,steer,t.splitAirSpeedLimit,dt);
+        }
       }
       rig.charging = false; rig.charge = 0; rig.tucked = false;
     } else {
@@ -1664,20 +1710,7 @@ class Sim {
             rig.foot.vel = vadd(rig.foot.vel, vscale(dirUp, vCm + splitFoot));
             this.fxEvent('release', {x:rig.foot.pos.x, y:rig.foot.pos.y, amount:rig.charge, air:false});
           } else {
-            // 空中砸地：按能量守恒叠加固定弹簧势能（E_new = E_fall + E_spring），
-            // 彻底消除「最低点贴地释放破千能量」漏洞，使关卡高度设计严格生效；同时保留上身反冲弹簧手感
-            const ch = Math.sqrt(rig.charge);
-            const dirDown = vscale(vnorm(rig.postureUp), -1);
-            const totalMass = rig.head.mass + rig.foot.mass;
-            const cmVel = vscale(vadd(vscale(rig.head.vel, rig.head.mass), vscale(rig.foot.vel, rig.foot.mass)), 1 / totalMass);
-            const vCur = vdot(cmVel, dirDown);
-            const vSpring = t.launchImpulse * t.jumpPower * 0.48 * ch;
-            const vTarget = vCur > 0 ? Math.hypot(vCur, vSpring) : vSpring;
-            const dvCm = vTarget - vCur;
-            const recoilFoot = 220 * ch;
-            const recoilHead = -recoilFoot * (rig.foot.mass / rig.head.mass);
-            rig.foot.vel = vadd(rig.foot.vel, vscale(dirDown, dvCm + recoilFoot));
-            rig.head.vel = vadd(rig.head.vel, vscale(dirDown, dvCm + recoilHead));
+            this.releaseAirSlam();
             this.fxEvent('release', {x:rig.foot.pos.x, y:rig.foot.pos.y, amount:rig.charge, air:true});
           }
           rig.launching = supported && !headStuck && !footStuck;
@@ -1759,13 +1792,8 @@ class Sim {
     } else if (!radialLaunch && curved && !isStuck(rig.foot)){
       this.curvedTraction(rig.foot, rig.foot.supportNormal, footSteer, dt);
     } else if (!radialLaunch){
-      const vx = rig.foot.vel.x;
-      let nextVx = vx + footSteer*440*dt;
-      if (!rig.split){
-        const inputLimit = Math.max(t.airSteerSpeedLimit,Math.abs(vx));
-        nextVx = clamp(nextVx,-inputLimit,inputLimit);
-      }
-      rig.foot.vel.x = nextVx*(1-0.25*dt);
+      const limit = rig.split ? t.splitAirSpeedLimit : t.airSteerSpeedLimit;
+      rig.foot.vel.x = this.airSteer(rig.foot.vel.x,footSteer,limit,dt);
     }
     // 55% 水平速度同步传递给上身：跑动/急停时头有轻微 1~2px 自然惯性后倾，但高度纹丝不动且不往反方向弹
     if (!rig.split && !rig.arcCharge && !isStuck(rig.head)){
@@ -1784,7 +1812,7 @@ class Sim {
         const k = 1+body.drag*dt;
         body.vel = vscale(body.vel,1/k);
       }
-      const maxH = (!(rig.foot.grounded || rig.head.grounded) || rig.releaseGlow > 0)
+      const maxH = (rig.split || !(rig.foot.grounded || rig.head.grounded) || rig.releaseGlow > 0)
         ? FIXED.airHorizontal : FIXED.groundHorizontal;
       body.vel = vclamp(body.vel, v(-maxH,-2200), v(maxH,2400));
       body.grounded = false;
@@ -1857,7 +1885,6 @@ class Sim {
   blocksSpring(c){ return c.type === 'solid_block' && c.active && !c.retired; }
   compSkin(c){
     if (c.type === 'trampoline' || c.type === 'ice' || c.type === 'conveyor') return 1;
-    if (c.type === 'impact_plate') return 1.5;
     return 0;
   }
 
@@ -1865,9 +1892,7 @@ class Sim {
   impactSpeedFor(body, normal, rawSpeed){
     const rig = this.rig;
     if (!rig || rig.split) return rawSpeed;
-    const totalMass = rig.head.mass + rig.foot.mass;
-    const cmVel = vscale(vadd(vscale(rig.head.vel, rig.head.mass), vscale(rig.foot.vel, rig.foot.mass)), 1 / totalMass);
-    return Math.max(0, -vdot(cmVel, normal));
+    return Math.max(0, -vdot(this.centerVelocity(), normal));
   }
 
   /* ── 碰撞主入口：组件 → 物块 → 地形 ── */
@@ -2138,7 +2163,7 @@ class Sim {
   }
 
   /* ── 物块 ── */
-  blockSolids(exclude){
+  blockSolids(exclude, includeBlocks = true){
     const rects = [];
     for (const s of this.terrain){
       if (s.gate >= 0 && s.gate < this.broken) continue;
@@ -2149,11 +2174,60 @@ class Sim {
       if (c.type === 'arc'){ rects.push(c.rect); continue; }
       rects.push(...compCollisionRects(c));
     }
-    for (const b of this.blocks){
-      if (b !== exclude && b.active) rects.push(b);
+    if (includeBlocks){
+      for (const b of this.blocks){
+        if (b !== exclude && b.active) rects.push(b);
+      }
     }
     return rects;
   }
+  moveBlockChain(origin, dir, distance, driver = null, piston = null, dt = 0){
+    const solids = this.blockSolids(piston,false);
+    if (piston) solids.push(piston.rect);
+    const queue = [{block:driver,rect:origin,gap:0}];
+    const gaps = new Map([[driver,0]]);
+    let limit = distance;
+    while (queue.length){
+      queue.sort((a,b)=>b.gap-a.gap);
+      const {block,rect,gap} = queue.pop();
+      if (gap >= limit) break;
+      if (gap > gaps.get(block)) continue;
+      if (block){
+        for (const solid of solids) limit = Math.min(limit,gap+forwardGap(rect,solid,dir));
+      }
+      for (const other of this.blocks){
+        if (!other.active || other === block) continue;
+        const entry = gap+forwardGap(rect,other,dir);
+        if (entry >= limit) continue;
+        if (other.frozen) limit = entry;
+        else if (entry < (gaps.get(other) ?? Infinity)){
+          gaps.set(other,entry);
+          queue.push({block:other,rect:other,gap:entry});
+        }
+      }
+    }
+    if (driver && gaps.size>1){
+      const driverMass = Math.max(driver.mass,0.25);
+      let mass = driverMass, resistance = 0, firstContact = limit;
+      for (const [block,gap] of gaps){
+        if (block === driver || gap >= limit) continue;
+        firstContact = Math.min(firstContact,gap);
+        const load = Math.max(block.mass,0.25);
+        mass += load;
+        if (block.grounded) resistance += load*Math.max(block.friction,0)*(this.surfaceBelow(block).friction ?? 1);
+      }
+      const available = (distance*driverMass-resistance*dt*dt)/mass;
+      limit = Math.min(limit,Math.max(firstContact,available));
+    }
+    for (const [block,gap] of gaps){
+      if (!block) continue;
+      const moved = Math.max(limit-gap,0);
+      block.x += moved*dir.x;
+      block.y += moved*dir.y;
+    }
+    return limit;
+  }
+
   surfaceBelow(block){
     const bottom = block.y+block.h;
     for (const c of this.comps){
@@ -2195,26 +2269,21 @@ class Sim {
       }
       b.vx = clamp(b.vx,-520,520);
       b.vy = clamp(b.vy,-1800,2200);
-      const solids = this.blockSolids(b);
       const wasGrounded = b.grounded;
       b.grounded = false;
       b.landedSpeed = 0;
       const dx = b.vx*dt;
       if (dx !== 0){
-        b.x += dx;
-        for (const rect of solids){
-          if (overlap(b,rect)){
-            b.x = dx > 0 ? rect.x-b.w : rect.x+rect.w;
-            b.vx = 0;
-          }
-        }
+        const advance = this.moveBlockChain(b,v(Math.sign(dx),0),Math.abs(dx),b,null,dt);
+        b.vx = Math.sign(dx)*advance/dt;
       }
+      const solids = this.blockSolids(b);
       const dy = b.vy*dt;
       const fallSpeed = b.vy;
       if (dy !== 0){
         b.y += dy;
         for (const rect of solids){
-          if (overlap(b,rect)){
+          if (verticalBlockOverlap(b,rect)){
             if (dy > 0){
               b.y = rect.y-b.h;
               b.grounded = true;
@@ -2228,7 +2297,7 @@ class Sim {
       if (!b.grounded){
         const probe = {x:b.x,y:b.y+1,w:b.w,h:b.h};
         for (const rect of solids){
-          if (overlap(probe,rect)){
+          if (verticalBlockOverlap(probe,rect)){
             b.grounded = true;
             b.landedSpeed = Math.max(b.landedSpeed, Math.abs(b.vy));
             b.landedAt = v(b.x+b.w*0.5, rect.y);
@@ -2384,8 +2453,17 @@ class Sim {
       const k = clamp((raw-dwell*0.5)/Math.max(1-dwell,0.05), 0, 1);
       c.pistonExtension = smoothStep(k);
     }
-    const speed = Math.abs(c.pistonExtension-c.pistonLastExtension)/Math.max(dt,1e-4)
-      * (Number(p.stroke)||12)*CELL;
+    const stroke = Math.max(Number(p.stroke)||12,1)*CELL;
+    if (c.pistonExtension > c.pistonLastExtension){
+      const oldLength = Math.max(c.pistonLastExtension*stroke,2);
+      const advance = c.pistonExtension*stroke-oldLength;
+      if (advance > 0){
+        const origin = pistonRodRect(c,c.pistonLastExtension);
+        const allowed = this.moveBlockChain(origin,pistonAxisDir(c),advance,null,c);
+        c.pistonExtension = (oldLength+allowed)/stroke;
+      }
+    }
+    const speed = Math.abs(c.pistonExtension-c.pistonLastExtension)/Math.max(dt,1e-4)*stroke;
     this.pistonShove(c, speed);
   }
   pistonShove(c, speed){
@@ -2406,15 +2484,6 @@ class Sim {
       body.vel = vadd(body.vel, vscale(info.normal, strength*0.05));
       if (c.pistonExtension > c.pistonLastExtension)
         body.vel = vadd(body.vel, vscale(dir, Math.min(strength*0.05,26)));
-    }
-    for (const b of this.blocks){
-      const mine = {x:b.x,y:b.y,w:b.w,h:b.h};
-      let touched = false;
-      for (const rect of rects) if (rectsOverlap(mine,rect)){ touched = true; break; }
-      if (!touched) continue;
-      const push = vscale(dir, Math.max(strength*0.04,6));
-      b.vx += push.x; b.vy += push.y;
-      b.x += push.x*0.02; b.y += push.y*0.02;
     }
   }
 
@@ -2514,7 +2583,21 @@ class Sim {
   }
 }
 
-function overlap(b, rect){ return b.x < rect.x+rect.w && b.x+b.w > rect.x && b.y < rect.y+rect.h && b.y+b.h > rect.y; }
+function forwardGap(mine,obstacle,dir){
+  const along = dir.x ? 'x' : 'y', size = dir.x ? 'w' : 'h';
+  const side = dir.x ? 'y' : 'x', width = dir.x ? 'h' : 'w';
+  if (Math.min(mine[side]+mine[width],obstacle[side]+obstacle[width])
+      <= Math.max(mine[side],obstacle[side])+0.0001) return Infinity;
+  const sign = dir[along], forward = sign > 0;
+  const far = rect => sign*(rect[along]+(forward ? rect[size] : 0));
+  if (far(obstacle) <= far(mine)+0.0001) return Infinity;
+  return Math.max(0,far(obstacle)-obstacle[size]-far(mine));
+}
+
+function verticalBlockOverlap(b,rect){
+  return b.x < rect.x+rect.w-0.001 && b.x+b.w > rect.x+0.001
+    && b.y < rect.y+rect.h && b.y+b.h > rect.y;
+}
 function rectsOverlap(a,b){ return a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y; }
 function compCenter(c){ return v(c.rect.x+c.rect.w*0.5, c.rect.y+c.rect.h*0.5); }
 /* ============================================================================
@@ -2724,7 +2807,7 @@ function renderParamsPanel(){
   el.innerHTML = `
     <section class="tuningCard" aria-label="手感预览">
       <canvas id="shapePreview" width="460" height="190" role="img" aria-label="头脚尺寸与伸缩杆预览"></canvas>
-      <div class="noteLine" id="jumpMessage">角色参数用于网页试玩。导出的 .tscn 使用 Godot 项目的角色参数。</div>
+      <div class="noteLine" id="jumpMessage">分体弹射速度和分体空中横向速度会随 .tscn 导出。其它角色参数用于网页试玩。</div>
     </section>
     <div id="paramFields">${groups.map(group => `
       <details class="paramGroup" ${['角色尺寸','跳跃与分体'].includes(group)?'open':''}>
@@ -3118,7 +3201,7 @@ function drawEntity(e, roomIdx, index, isSel, runtime){
     case 'pushable':
       drawBlockShape(px,py,pw,ph,e, runtime);
       break;
-    default: drawComponent(e,def,px,py,pw,ph,runtime);
+    default: drawComponent(e,def,px,py,pw,ph,runtime,r);
   }
   if (isSel){
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
@@ -3306,7 +3389,7 @@ function drawBreakGauge(entity,roomIdx,reading){
   ctx.restore();
 }
 
-function drawComponent(e, def, px, py, pw, ph, runtime){
+function drawComponent(e, def, px, py, pw, ph, runtime, rect){
   const s = view.scale;
   const medium = isDampingMedium(e);
   const edge = medium ? '#8fd7ff' : def.sw;
@@ -3381,10 +3464,7 @@ function drawComponent(e, def, px, py, pw, ph, runtime){
       break;
     case 'piston': {
       const ext = runtime?.pistonExtension ?? (playing?0:1);
-      // 复用一个只读的临时组件对象算杆的屏幕矩形
-      const proto = {type:'piston',e,rect:{x:entityRect(e,activeRoom).x,y:entityRect(e,activeRoom).y,
-        w:entityRect(e,activeRoom).w,h:entityRect(e,activeRoom).h},pistonExtension:ext};
-      const rod = pistonRodRect(proto);
+      const rod = pistonRodRect(runtime ?? {e,rect,pistonExtension:ext});
       const [rx,ry] = w2s(rod.x,rod.y);
       ctx.fillStyle = playing ? '#466774' : 'rgba(94,132,146,.42)';
       ctx.fillRect(rx,ry,rod.w*s,rod.h*s);
@@ -3923,7 +4003,7 @@ function playStateHtml(){
   const span = Math.round(vdist(rig.foot.pos, rig.head.pos));
   const mode = rig.split ? (rig.reelPlan ? '合体中' : rig.reelBlocked > 0 ? '合体路线被挡住'
     : `分离 · 控制${rig.control===1?'上半身':'下半身'}`) : (rig.charging ? '蓄力' : rig.tucked ? '收腿' : rig.rod ? (rig.extending ? '伸杆' : '收杆') : '站立');
-  const limit = rig.split ? '' : `<br>空中输入上限 <b>${sim.tuning.airSteerSpeedLimit}</b> px/s（连跳 +${sim.tuning.airBoostLimit}）`;
+  const limit = rig.split ? `<br>分体空中输入上限 <b>${sim.tuning.splitAirSpeedLimit}</b> px/s` : `<br>空中输入上限 <b>${sim.tuning.airSteerSpeedLimit}</b> px/s（连跳 +${sim.tuning.airBoostLimit}）`;
   const motion = playMotion?.body === body ? playMotion : null;
   const flights = [['本次腾空',motion?.current], ['上次腾空',motion?.last]]
     .filter(([,flight]) => flight)
@@ -3941,11 +4021,13 @@ function updateTele(){
   const span = Math.round(vdist(rig.foot.pos, rig.head.pos));
   const tele = document.getElementById('tele');
   if (!tele) return;
+  const body = sim.controlledBody();
+  const fallSpeed = sim.impactSpeedFor(body,v(0,-1),Math.max(body.vel.y,0));
   tele.innerHTML = `房间 <b>${activeRoom+1}</b>·${escapeHtml(proj.rooms[activeRoom].title||'')}
     &nbsp;闸门 <b>${sim.broken}/${sim.gates.length}</b>
     ${goalsAll?`&nbsp;目标 <b>${goalsLit}/${goalsAll}</b>`:''}
     &nbsp;伸缩杆 <b>${span}px</b>
-    &nbsp;下落能量 <b>${(0.5*rig.foot.mass*Math.max(rig.foot.vel.y,0)**2/GRAV_ENERGY).toFixed(0)}</b>
+    &nbsp;下落能量 <b>${(0.5*body.mass*fallSpeed**2/GRAV_ENERGY).toFixed(0)}</b>
     ${rig.split?`&nbsp;分体·<b>${rig.control===1?'上':'下'}</b>`:''}
     ${sim.completed?'&nbsp;✅':''}`;
 }
@@ -4185,6 +4267,7 @@ function buildTscn(){
   let out = `[gd_scene load_steps=${exts.length+1} format=3]\n\n`;
   for (const e of exts) out += `[ext_resource type="${e.type}" path="${e.path}" id="${e.id}"]\n`;
   out += `\n[node name="Coilfall" type="Node2D"]\nscript = ExtResource("${GAME}")\nfinish_on_dock_contact = true\n`;
+  out += `split_launch_speed = ${fmtNum(proj.tuning.splitImpulse)}\nsplit_air_speed_limit = ${fmtNum(proj.tuning.splitAirSpeedLimit)}\n`;
   out += `\n[node name="Level" type="Node2D" parent="."]\nscript = ExtResource("${LEVEL}")\n`;
   out += nodes;
   return out;

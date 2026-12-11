@@ -65,6 +65,7 @@ func _run_all() -> void:
 	_breakable()
 	_impact_plate()
 	_blocks()
+	_crate_chains()
 	_ice()
 	_conveyor()
 	_damping()
@@ -675,6 +676,60 @@ func _blocks() -> void:
 		heavy.frozen = false
 		_step(220)
 		_check("falling crate breaks the board", board.broken)
+
+
+func _crate_chains() -> void:
+	print("\n[+] crate chains and piston stroke")
+	const Crate := preload("res://components/可移动物块/pushable_block.gd")
+	const Piston := preload("res://components/活塞/piston.gd")
+	var saved_blocks: Array[Node] = lab.blocks.duplicate()
+	var saved_terrain: Array[Dictionary] = lab.terrain.duplicate()
+	lab.blocks.clear()
+	lab.terrain.assign([
+		{"rect": Rect2(0, 16000, 400, 32), "gate": -1, "dock": false},
+		{"rect": Rect2(160, 15940, 16, 60), "gate": -1, "dock": false},
+	])
+	var rear := Crate.new()
+	var front := Crate.new()
+	for block in [rear, front]:
+		block.cells = Vector2i.ONE
+		lab.add_child(block)
+		lab.blocks.append(block)
+	rear.position = Vector2(64, 15984)
+	front.position = Vector2(80, 15984)
+	rear.push(Vector2.LEFT, 220.0, 1.35)
+	rear.tick_block(lab, 0.1)
+	_check("walking speed displaces two touching crates",
+		is_equal_approx(rear.position.x, 75.0) and is_equal_approx(front.position.x, 91.0))
+	front.frozen = true
+	rear.tick_block(lab, 0.1)
+	_check("a frozen crate stops the moving chain",
+		is_equal_approx(rear.position.x, 75.0) and is_equal_approx(front.position.x, 91.0))
+	front.frozen = false
+
+	var piston := Piston.new()
+	piston.cells = Vector2i.ONE
+	piston.position = Vector2(32, 15984)
+	piston.axis = 3
+	piston.stroke = 8
+	piston.dwell = 0.0
+	lab.add_child(piston)
+	lab.components.append(piston)
+	piston.tick(lab, piston.period * 0.5)
+	_check("the piston pushes both crates to the wall",
+		is_equal_approx(front.grid_rect().end.x, 160.0)
+		and is_equal_approx(rear.grid_rect().end.x, front.position.x))
+	_check("the rod stops flush with the rear crate",
+		is_equal_approx(piston.rod_rect().end.x, rear.position.x) and piston.extension < 1.0)
+	piston.tick(lab, piston.period * 0.35)
+	_check("a blocked piston follows its original return timing",
+		piston.cycle > 0.8 and piston.rod_rect().end.x < rear.position.x)
+	lab.components.erase(piston)
+	piston.free()
+	lab.blocks.assign(saved_blocks)
+	lab.terrain.assign(saved_terrain)
+	rear.free()
+	front.free()
 
 
 func _ice() -> void:
@@ -1529,17 +1584,27 @@ func _web_reference() -> void:
 	reference_rects.clear()
 	reference_rig.place(Vector2(450, 200), false)
 	reference_rig.head.pos.y = 170.0
-	reference_rig.head.vel.y = 200.0
-	reference_rig.foot.vel.y = 200.0
-	reference_rig.charge = 1.0
-	reference_rig.charging = true
-	_reference_step(1)
-	var momentum: float = reference_rig.head.vel.y * reference_rig.head.mass + reference_rig.foot.vel.y * reference_rig.foot.mass
-	var expected: float = (reference_rig.head.mass + reference_rig.foot.mass) * (200.0 + reference_rig.GRAVITY * DT)
-	_check("Web aerial release fires two opposite bodies",
-		reference_rig.head.vel.y < 0.0 and reference_rig.foot.vel.y > 900.0)
-	_check("Web aerial impulse conserves COM momentum", absf(momentum - expected) < 0.001,
-		"%.5f / %.5f" % [momentum, expected])
+	for speed in [-500.0, 200.0, 1100.0]:
+		for load in [0.25, 1.0]:
+			reference_rig.foot.pos = Vector2(120, 200)
+			reference_rig.head.pos = Vector2(120, 170)
+			reference_rig.head.vel = Vector2(0, speed)
+			reference_rig.foot.vel = Vector2(0, speed)
+			reference_rig.charge = load
+			reference_rig.charging = true
+			_reference_step(1)
+			var expected: float = maxf(speed, reference_rig.launch_impulse * 0.48 * sqrt(load))
+			expected += reference_rig.GRAVITY * DT
+			var actual: float = reference_rig.center_velocity().y
+			_check("slam chooses the greater fall speed", absf(actual - expected) < 0.001,
+				"%.3f / %.3f (start %.0f, load %.2f)" % [actual, expected, speed, load])
+			_check("slam retains opposite recoil around the center of mass",
+				reference_rig.head.vel.y < actual and reference_rig.foot.vel.y > actual)
+			reference_rig.charge = load
+			reference_rig.charging = true
+			_reference_step(1)
+			_check("repeat slam adds no center-of-mass speed beyond gravity",
+				absf(reference_rig.center_velocity().y - actual - reference_rig.GRAVITY * DT) < 0.001)
 
 	reference_rects.assign([Rect2(-10000, 350, 20000, 30)])
 	reference_rig.place(Vector2(120, 334), false)
@@ -2023,6 +2088,21 @@ func _split_body() -> void:
 	_check("the body rejoins after the reel", not lab.rig.split, "")
 	_check("the body stands up after the reel", absf(joined_angle) < 5.0,
 		"%.0f°" % joined_angle)
+	for speed in [-800.0, 0.0, 800.0]:
+		var rig := RigScript.new()
+		rig.place(Vector2(0, 200), false)
+		rig.head.vel = Vector2(850, speed)
+		rig.foot.vel = Vector2(850, speed)
+		rig.toggle_split()
+		_check("splitting sets axial speed and carries perpendicular velocity",
+			is_equal_approx(rig.head.vel.y, -rig.split_impulse)
+			and is_equal_approx(rig.foot.vel.y, rig.split_impulse / rig.foot.mass)
+			and is_equal_approx(rig.head.vel.x, 850.0) and is_equal_approx(rig.foot.vel.x, 850.0))
+		rig.toggle_control()
+		for tick in 24:
+			rig.step(DT, 1.0, false, false, func(_a, _b, _c): pass, func(_a, _b): pass)
+		_check("holding the same direction preserves fast input-side inertia",
+			rig.head.vel.x > 825.0 and rig.head.vel.x < 850.0)
 	# 出生/重开：重置分离和控制权。
 	lab.rig.toggle_split()
 	_check("the rig is split again", lab.rig.split, "")

@@ -78,7 +78,7 @@ func resolve(body: Rig.Body, allow_impact: bool) -> void:
 ## they cannot fire a plate, launch a trampoline or shatter a board twice.
 func energy(body: Rig.Body, rect: Rect2, normal: Vector2, incoming: float,
 		allow_impact: bool) -> Dictionary:
-	var speed := maxf(-incoming, 0.0) if allow_impact else 0.0
+	var speed: float = game.rig.impact_speed(normal, maxf(-incoming, 0.0)) if allow_impact else 0.0
 	var energy_value := 0.5 * body.mass * speed * speed / ENERGY_SCALE
 	var drop := 0
 	if allow_impact and body == game.rig.foot and normal.y < -0.55 and body.vel.y > 0.0:

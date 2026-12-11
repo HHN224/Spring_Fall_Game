@@ -79,27 +79,23 @@ func tick_block(g: Node, dt: float) -> void:
 
 
 func _sweep(g: Node, dt: float) -> void:
-	var solids: Array = g.block_solids(self)
 	var was_grounded := grounded
 	grounded = false
-	# 碰撞在舞台坐标里解算，位置却存在本地坐标里，所以两个方向都要换算。
-	var origin := stage_position() - position
 	var dx := vel.x * dt
 	if dx != 0.0:
-		position.x += dx
-		var mine := grid_rect()
-		for rect: Rect2 in solids:
-			if mine.intersects(rect):
-				position.x = (rect.position.x - size().x if dx > 0.0 else rect.end.x) - origin.x
-				vel.x = 0.0
-				mine = grid_rect()
+		var advanced: float = g.move_block_chain(
+			grid_rect(), Vector2(signf(dx), 0), absf(dx), self, null, dt)
+		vel.x = signf(dx) * advanced / dt
+	# 竖向跌落和堆叠沿用原来的着地与冲击解算。
+	var solids: Array = g.block_solids(self)
+	var origin := stage_position() - position
 	var dy := vel.y * dt
 	var fall_speed := vel.y
 	if dy != 0.0:
 		position.y += dy
 		var mine := grid_rect()
 		for rect: Rect2 in solids:
-			if mine.intersects(rect):
+			if _vertical_overlap(mine, rect):
 				if dy > 0.0:
 					position.y = rect.position.y - size().y - origin.y
 					grounded = true
@@ -117,11 +113,17 @@ func _sweep(g: Node, dt: float) -> void:
 	if not grounded:
 		var probe := Rect2(stage_position() + Vector2(0, 1), size())
 		for rect: Rect2 in solids:
-			if probe.intersects(rect):
+			if _vertical_overlap(probe, rect):
 				grounded = true
 				landed_speed = maxf(landed_speed, absf(vel.y))
 				landed_at = Vector2(centre().x, rect.position.y)
 				break
+
+
+## A neighbouring crate can be flush up to floating-point error after a sweep.
+## Only a real overlap across X can support a crate or block its vertical travel.
+func _vertical_overlap(mine: Rect2, obstacle: Rect2) -> bool:
+	return mine.grow_individual(-0.001, 0.0, -0.001, 0.0).intersects(obstacle)
 
 
 ## Push from a body contact. `normal` points from the block towards the body.

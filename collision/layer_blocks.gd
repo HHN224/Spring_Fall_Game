@@ -2,7 +2,7 @@ extends RefCounted
 
 ## Collision layer: the pushable crates.
 ##
-## Blocks are solid to the rig but not to each other's impulses: a body walking
+## Blocks are solid to the rig: a body walking
 ## into one hands over momentum (`push`), a body standing on one is carried, and
 ## a body butting it from below stops dead. The layer also answers the two
 ## questions a falling crate asks the level — what can I land on (`solids`) and
@@ -50,8 +50,9 @@ func resolve(body: Rig.Body, allow_impact: bool) -> void:
 			if body == game.rig.foot:
 				game.support_row = roundi(rect.position.y / CELL)
 			if allow_impact and incoming < -240.0:
-				game._land(info.point, -incoming,
-					0.5 * body.mass * incoming * incoming / ENERGY_SCALE, -1, 0)
+				var speed: float = game.rig.impact_speed(normal, -incoming)
+				if speed > 240.0:
+					game._land(info.point, speed, 0.5 * body.mass * speed * speed / ENERGY_SCALE, -1, 0)
 
 
 ## A falling block that lands hard enough lights up whatever it lands on.
@@ -84,7 +85,7 @@ func impact(block: Node) -> void:
 
 
 ## Solid rectangles a falling block has to resolve against.
-func solids(exclude: Node) -> Array:
+func solids(exclude: Node, include_blocks := true) -> Array:
 	var rects: Array = []
 	for solid in game.terrain:
 		var gate: int = solid.gate
@@ -98,10 +99,81 @@ func solids(exclude: Node) -> Array:
 			continue
 		for piece: Rect2 in component.collision_rects():
 			rects.append(piece)
-	for block in game.blocks:
-		if block != exclude and block.active:
-			rects.append(block.grid_rect())
+	if include_blocks:
+		for block in game.blocks:
+			if block != exclude and block.active:
+				rects.append(block.grid_rect())
 	return rects
+
+
+## Distance to a leading obstacle along a cardinal axis. A flush floor has
+## zero perpendicular overlap, so it never blocks a horizontal sweep.
+func _forward_gap(mine: Rect2, obstacle: Rect2, direction: Vector2) -> float:
+	var side := direction.orthogonal().abs()
+	if minf(mine.end.dot(side), obstacle.end.dot(side)) \
+			<= maxf(mine.position.dot(side), obstacle.position.dot(side)) + 0.0001:
+		return INF
+	var far := maxf(mine.position.dot(direction), mine.end.dot(direction))
+	var obstacle_far := maxf(obstacle.position.dot(direction), obstacle.end.dot(direction))
+	if obstacle_far <= far + 0.0001:
+		return INF
+	return maxf(0.0, minf(obstacle.position.dot(direction), obstacle.end.dot(direction)) - far)
+
+
+## Each reached box consumes the gap in front of it. Find the nearest hard
+## stop across the whole chain before moving any boxes, including branched ones.
+## With no driver the origin is a piston rod, whose own scenery behaviour is unchanged.
+func move_chain(origin: Rect2, direction: Vector2, distance: float, driver: Node,
+		piston: Node, dt: float) -> float:
+	var solids_without_blocks := solids(piston, false)
+	if piston != null:
+		solids_without_blocks.append(piston.grid_rect())
+	var queue: Array[Dictionary] = [{"block": driver, "rect": origin, "gap": 0.0}]
+	var gaps := {driver: 0.0}
+	var limit := distance
+	while not queue.is_empty():
+		queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.gap > b.gap)
+		var next: Dictionary = queue.pop_back()
+		var gap: float = next.gap
+		if gap >= limit:
+			break
+		if gap > gaps[next.block]:
+			continue
+		if next.block != null:
+			for rect: Rect2 in solids_without_blocks:
+				limit = minf(limit, gap + _forward_gap(next.rect, rect, direction))
+		for block in game.blocks:
+			if not block.active or block == next.block:
+				continue
+			var rect: Rect2 = block.grid_rect()
+			var entry := gap + _forward_gap(next.rect, rect, direction)
+			if entry >= limit:
+				continue
+			if block.frozen:
+				limit = entry
+			elif entry < float(gaps.get(block, INF)):
+				gaps[block] = entry
+				queue.append({"block": block, "rect": rect, "gap": entry})
+	# 玩家推动时，各箱体的质量和地面摩擦会消耗可用位移。
+	if driver != null and gaps.size() > 1:
+		var driver_mass := maxf(driver.mass, 0.25)
+		var mass := driver_mass
+		var resistance := 0.0
+		var first_contact := limit
+		for block in gaps:
+			if block == driver or gaps[block] >= limit:
+				continue
+			first_contact = minf(first_contact, gaps[block])
+			var load := maxf(block.mass, 0.25)
+			mass += load
+			if block.grounded:
+				resistance += load * maxf(block.friction, 0.0) * float(surface_below(block).get("friction", 1.0))
+		var available := (distance * driver_mass - resistance * dt * dt) / mass
+		limit = minf(limit, maxf(first_contact, available))
+	for block in gaps:
+		if block != null:
+			block.position += direction * maxf(limit - float(gaps[block]), 0.0)
+	return limit
 
 
 ## The surface a block is standing on, used for belt carry and ice friction.

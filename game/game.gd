@@ -74,6 +74,9 @@ var dock := Rect2()
 var broken := 0
 var completed := false
 @export var finish_on_dock_contact := false
+## 网页关卡导出的角色参数。0 让旧场景继续沿用玩家场景和 Rig 的默认值。
+@export_range(0.0, 1200.0, 10.0) var split_launch_speed := 0.0
+@export_range(0.0, 1400.0, 5.0) var split_air_speed_limit := 0.0
 var paused := false
 ## --- 对话 / 交互（E 键） ---------------------------------------------------
 ## 离玩家最近、且在交互范围内的对话点（components/对话点）。
@@ -139,6 +142,7 @@ func _ready() -> void:
 	_bind("coil_charge", [KEY_S, KEY_DOWN])
 	_bind("coil_tuck", [KEY_C])
 	rig.spring_block = _spring_block
+	rig.reel_path_clear = _reel_path_clear
 	if not has_node("Level"):
 		_fail_configuration("res://level/shaft_level.tscn could not be loaded, so the shaft is missing.")
 		return
@@ -232,6 +236,10 @@ func _collect_components() -> void:
 ## scrolling world. See stage.gd for the node layout.
 func _build_stage() -> void:
 	_stage.build($Level)
+	if split_launch_speed > 0.0:
+		rig.split_impulse = split_launch_speed
+	if split_air_speed_limit > 0.0:
+		rig.split_air_speed_limit = split_air_speed_limit
 
 
 # --- camera -----------------------------------------------------------------
@@ -491,13 +499,44 @@ func _sight_blocked(from: Vector2, to: Vector2, radius: float) -> bool:
 			continue
 		if component.is_dynamic() or not component.blocks_bodies():
 			continue
-		var surface_info: Dictionary = component.surface()
-		if String(surface_info.get("name", "")) == "one-way":
+		if component.has_method("solid_normal"):
 			continue
 		for rect: Rect2 in component.collision_rects():
 			if Geometry.segment_rect(from, to, rect.grow(grow)):
 				return true
+	for block in blocks:
+		if block.active and Geometry.segment_rect(from, to, block.grid_rect().grow(grow)):
+			return true
 	return false
+
+
+func _reel_path_clear(body: Rig.Body, target: Vector2) -> bool:
+	var samples := maxi(1, ceili(body.pos.distance_to(target) / minf(2.0, body.radius)))
+	for i in range(samples + 1):
+		var at := body.pos.lerp(target, float(i) / samples)
+		for solid in terrain:
+			if solid.gate >= 0 and solid.gate < broken:
+				continue
+			if _reel_intersects(body, at, solid.rect):
+				return false
+		for block in blocks:
+			if block.active and _reel_intersects(body, at, block.grid_rect()):
+				return false
+		for component in components:
+			if component.is_dynamic() or not component.active or not component.blocks_bodies():
+				continue
+			# 单向板仍允许途经，合体的最终落点需要离开板面。
+			if i < samples and component.has_method("solid_normal"):
+				continue
+			var contact: Dictionary = component.deepest_contact(at, body.radius)
+			if float(contact.get("penetration", 0.0)) > 0.02:
+				return false
+	return true
+
+
+func _reel_intersects(body: Rig.Body, at: Vector2, rect: Rect2) -> bool:
+	var closest := at.clamp(rect.position, rect.end)
+	return at.distance_squared_to(closest) < pow(maxf(body.radius - 0.02, 0.0), 2.0)
 
 
 func _advance(dt: float, steer: float, hold: bool, retract: bool) -> void:
@@ -616,6 +655,12 @@ func _spring_block(body: Rig.Body, from: Vector2, to: Vector2) -> Vector2:
 ## Solid rectangles a falling block has to resolve against (pushable_block calls this).
 func block_solids(exclude: Node) -> Array:
 	return _solver.block_solids(exclude)
+
+
+## Sweep a crate chain along one axis, stopping at any hard obstacle.
+func move_block_chain(origin: Rect2, direction: Vector2, distance: float,
+		driver: Node = null, piston: Node = null, dt := 0.0) -> float:
+	return _solver.move_block_chain(origin, direction, distance, driver, piston, dt)
 
 
 ## The surface a block is standing on (pushable_block calls this).

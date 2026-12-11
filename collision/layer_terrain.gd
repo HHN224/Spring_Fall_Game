@@ -46,7 +46,8 @@ func resolve(body: Rig.Body, allow_impact: bool) -> void:
 			# Grid distance is telemetry only. Never replace the real pre-contact
 			# velocity: the spring, drag, and recoil have already changed it.
 			var drop := maxi(row - game.support_row, 0) if body == game.rig.foot else 0
-			var energy := 0.5 * body.mass * body.vel.y * body.vel.y / ENERGY_SCALE
+			var speed: float = game.rig.impact_speed(Vector2.UP, body.vel.y)
+			var energy := 0.5 * body.mass * speed * speed / ENERGY_SCALE
 			if gate == game.broken and gate >= 0:
 				var limits: Dictionary = game.gates[gate]
 				var maximum := float(limits.get("max", 0.0))
@@ -55,8 +56,8 @@ func resolve(body: Rig.Body, allow_impact: bool) -> void:
 					body.vel.y *= 0.83
 					game.free_fall = false
 					continue
-			if body.vel.y > 150.0:
-				game._land(closest, body.vel.y, energy, gate, drop)
+			if speed > 150.0:
+				game._land(closest, speed, energy, gate, drop)
 			if body == game.rig.foot and normal.y < -0.65:
 				game.support_row = row
 		if allow_impact and body == game.rig.foot and normal.y < -0.65 and solid.dock \

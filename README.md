@@ -86,6 +86,14 @@ godot --headless --path . --script tools/build_lab_map.gd    # rebuild the lab m
 
 ## Web level editor
 
+Open [关卡编辑器v2.html](关卡编辑器v2.html) for the current Game Jam editor. It includes
+room JSON sharing, live player tuning, and Godot scene export. The export carries
+the split launch speed and the split airborne steering limit into the Godot scene.
+A standalone [gameplay test project](tools/level_editor/gameplay_regression.json)
+can be loaded with the editor's project JSON button.
+
+### Earlier editor port
+
 `tools/level_editor/index.html` is a **single-file** level editor for the current
 runtime: drag the 16 px grid brushes, play the room at the same 240 Hz with the
 same rig (solid/gate/split/small jump/rod/arc/dialogue), then export a ready-to-run

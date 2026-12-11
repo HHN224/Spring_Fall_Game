@@ -47,10 +47,11 @@ func travel() -> float:
 	return float(stroke) * CELL * extension
 
 
-func rod_rect() -> Rect2:
+func rod_rect(at_extension := -1.0) -> Rect2:
 	var base := grid_rect()
 	var dir := axis_dir()
-	var t := maxf(travel(), 2.0)
+	var length := travel() if at_extension < 0.0 else float(stroke) * CELL * at_extension
+	var t := maxf(length, 2.0)
 	if absf(dir.y) > 0.5:
 		var width := minf(base.size.x, 46.0)
 		var x := base.get_center().x - width * 0.5
@@ -144,6 +145,13 @@ func tick(g: Node, dt: float) -> void:
 		extension = smoothstep(0.0, 1.0, t)
 	if g == null:
 		return
+	if extension > last_extension:
+		var stroke_px := float(stroke) * CELL
+		var old_length := maxf(last_extension * stroke_px, 2.0)
+		var advance := extension * stroke_px - old_length
+		if advance > 0.0:
+			var allowed: float = g.move_block_chain(rod_rect(last_extension), axis_dir(), advance, null, self)
+			extension = (old_length + allowed) / stroke_px
 	# 杆在动（extension 变化）时才重绘；伸出/缩回到位后静止，零开销。
 	if visual != null and not is_equal_approx(extension, last_extension):
 		visual.request_redraw()
@@ -152,7 +160,6 @@ func tick(g: Node, dt: float) -> void:
 
 
 func _shove(g: Node, speed: float, _dt: float) -> void:
-	var rects := collision_rects()
 	var strength := minf(power * 0.35 + speed * 0.08, 520.0)
 	for body in [g.rig.head, g.rig.foot]:
 		if body.is_stuck():
@@ -167,18 +174,6 @@ func _shove(g: Node, speed: float, _dt: float) -> void:
 		body.vel += info.normal * strength * 0.05
 		if extension > last_extension:
 			body.vel += axis_dir() * minf(strength * 0.05, 26.0)
-	for block in g.blocks:
-		var mine: Rect2 = block.grid_rect()
-		var touched := false
-		for rect: Rect2 in rects:
-			if rect.intersects(mine):
-				touched = true
-				break
-		if not touched:
-			continue
-		var push := axis_dir() * maxf(strength * 0.04, 6.0)
-		block.vel += push
-		block.position += push * 0.02
 
 
 func paint_visual() -> void:

@@ -29,10 +29,6 @@ var last_value := 0.0
 var flash := 0.0
 
 
-func contact_skin() -> float:
-	return 1.5
-
-
 func _armed() -> bool:
 	return active
 
