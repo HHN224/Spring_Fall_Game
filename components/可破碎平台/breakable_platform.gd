@@ -7,7 +7,7 @@ const BreakGauge := preload("res://visual/break_gauge.gd")
 ##
 ## A finished version of the gate tiles in the original shaft. Differences:
 ##   - its own [member threshold] instead of one value per room,
-##   - it decides which face receives impacts ([member face]),
+##   - impacts from any face can break it,
 ##   - every instance breaks on its own (or shares a [member group] on purpose),
 ##   - it can respawn, and breaking can fire an activation channel.
 ##
@@ -22,22 +22,12 @@ const BreakGauge := preload("res://visual/break_gauge.gd")
 	set(value):
 		max_energy = value
 		_redraw_gauge()
-@export_enum("Top", "Bottom", "Left", "Right", "Any") var face := 0:
-	set(value):
-		face = value
-		_redraw_gauge()
-## 侧面（水平）撞击也能撞碎。勾上后，`face` 是 Top 时侧面撞上来同样能碎。
-## 水平速度天然比下落慢（有上限），所以侧面撞击会套用 [member side_threshold]
-## 这个更低的门槛，避免「满速撞上去也撞不碎」。
-@export var side_break := false:
-	set(value):
-		side_break = value
-		_redraw_gauge()
-## 侧面撞击的能量门槛（0 表示自动取 threshold 的一半）。
-@export_range(0.0, 5000.0, 1.0, "or_greater") var side_threshold := 0.0:
-	set(value):
-		side_threshold = value
-		_redraw_gauge()
+## 保留旧场景写入的字段。所有面统一参与冲击判定。
+@export_storage var face := 0
+## 为侧面撞击启用单独的能量门槛。
+@export var side_break := false
+## 启用单独门槛时，0 表示自动取 threshold 的一半。
+@export_range(0.0, 5000.0, 1.0, "or_greater") var side_threshold := 0.0
 ## Seconds until it rebuilds; 0 keeps it broken for the rest of the run.
 @export_range(0.0, 30.0, 0.1) var respawn := 0.0
 ## Platforms sharing a non-empty group shatter together.
@@ -67,24 +57,6 @@ func surface() -> Dictionary:
 	return {} if broken else {"name": "breakable"}
 
 
-func accept_hit(_body, info: Dictionary) -> bool:
-	return not broken and (side_break or _face_matches(info.normal))
-
-
-## `normal` points from the plate towards the body that hit it, exactly like the
-## solution normal in the solver: a landing from above gives (0, -1).
-func _face_matches(normal: Vector2) -> bool:
-	# 侧面撞击：normal 是水平方向。side_break 开启时，Top 面也接受侧面撞击。
-	if side_break and absf(normal.x) > 0.5:
-		return true
-	match face:
-		1: return normal.y > 0.5    # underside: hit from below
-		2: return normal.x > 0.5    # left face: hit from the left side
-		3: return normal.x < -0.5   # right face: hit from the right side
-		4: return true
-	return normal.y < -0.5          # top face: landed on it
-
-
 ## 侧面撞击是否用更低门槛：水平速度天然有上限，动能偏低。
 func _is_side_hit(normal: Vector2) -> bool:
 	return absf(normal.x) > 0.5
@@ -105,10 +77,8 @@ func _in_break_range(energy: float, minimum: float) -> bool:
 func on_impact(g: Node, body, info: Dictionary) -> void:
 	if broken:
 		return
-	if not _face_matches(info.normal):
-		return
 	var need := _effective_threshold(info.normal)
-	if _in_break_range(info.energy, need) and info.speed > 90.0:
+	if _in_break_range(info.energy, need) and info.speed > 0.0:
 		_break(g, info.point, info.normal)
 		body.vel += info.normal * float(info.speed) * 0.17
 	elif info.energy > need * 0.55 and (max_energy <= 0.0 or info.energy <= max_energy):
@@ -257,9 +227,7 @@ func draw_on(c: CanvasItem) -> void:
 	var caption_y := 33.0 if rect.size.y >= 36.0 else -4.0
 	draw_caption(c, rect.position + Vector2(6, caption_y), Color(1.0, 0.84, 0.62, 0.9))
 	if active or Engine.is_editor_hint():
-		var normal := Vector2.RIGHT if face == 2 or face == 3 else Vector2.UP
-		var direction: String = ["", "↑", "→", "←", ""][face]
-		BreakGauge.draw_on(c, rect, _effective_threshold(normal), max_energy, direction)
+		BreakGauge.draw_on(c, rect, threshold, max_energy)
 
 ## 碎裂动画：木板切成 5×3 的碎块，向外飞散 + 旋转 + 淡出。
 ## 进度 0→1 对应 shatter_time；播完由 _finish_shatter() 清掉实例。
