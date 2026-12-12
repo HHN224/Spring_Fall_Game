@@ -144,14 +144,73 @@
   .metric b{color:var(--mint); font-family:Consolas,Menlo,monospace; font-weight:600;}
   .metric .mcells{color:var(--muted); font-family:Consolas,Menlo,monospace; margin-left:5px;}
 
-  /* ── 试玩 HUD ─────────────────────────────── */
+  /* ── 试玩 HUD（与生成正式版保持一致） ─────────────────── */
+  #playHudTop{
+    position:absolute; top:12px; left:14px; right:14px; z-index:20;
+    display:none; align-items:center; gap:8px; pointer-events:none;
+  }
+  body.playing #playHudTop{display:flex;}
+  #playHudTop > *{pointer-events:auto;}
+  .playHudPill{
+    display:inline-flex; align-items:center; gap:8px;
+    background:rgba(8,16,25,0.82); border:1px solid var(--line); border-radius:999px;
+    padding:5px 12px; backdrop-filter:blur(6px); font-size:12px;
+  }
+  .playHudPill .idx{color:var(--mint); font-weight:700; font-family:Consolas,monospace;}
+  .playHudPill .name{color:var(--white); font-weight:600; max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .playHudPill .timer{color:var(--muted); font-family:Consolas,monospace; font-size:11.5px; padding-left:6px; border-left:1px solid var(--line);}
+  .playHudSpacer{flex:1; pointer-events:none!important;}
+  .playHudBtn{
+    padding:5px 10px; font-size:12px; border-radius:999px;
+    background:rgba(16,30,44,0.88); color:var(--white); border:1px solid var(--line);
+    backdrop-filter:blur(6px);
+  }
+  .playHudBtn:hover{border-color:var(--mint); color:var(--mint); background:rgba(22,42,58,0.94);}
+  .playHudBtn.primary{background:rgba(126,242,206,0.18); border-color:var(--mint); color:var(--mint); font-weight:600;}
+  .playHudBtn.nextBtn{background:rgba(255,180,118,0.16); border-color:var(--amber); color:#ffd2a3; font-weight:600;}
+  .playHudBtn.nextBtn:hover{background:rgba(255,180,118,0.28); border-color:#ffd466; color:#fff2cf;}
+  #playToast{
+    position:absolute; top:56px; left:50%; transform:translateX(-50%) translateY(-8px);
+    z-index:25; pointer-events:none; opacity:0; transition:opacity .2s, transform .2s;
+    background:rgba(10,22,32,0.92); border:1px solid var(--mint); color:var(--mint);
+    border-radius:999px; padding:5px 16px; font-size:12.5px; font-weight:600;
+    box-shadow:0 6px 24px rgba(0,0,0,0.45);
+  }
+  #playToast.on{opacity:1; transform:translateX(-50%) translateY(0);}
+  #playWinOverlay{
+    position:absolute; inset:0; z-index:30; display:none; align-items:center; justify-content:center;
+    background:radial-gradient(circle at center, rgba(6,13,22,0.58), rgba(4,9,16,0.88));
+    backdrop-filter:blur(5px);
+  }
+  #playWinOverlay.on{display:flex;}
+  .playWinCard{
+    width:min(480px, 90%); background:rgba(12,23,34,0.94); border:1px solid var(--line);
+    border-radius:14px; padding:24px 26px; box-shadow:0 22px 64px rgba(0,0,0,0.65); text-align:center;
+  }
+  .playWinCard .winBadge{font-size:32px; margin-bottom:6px; color:#ffd466;}
+  .playWinCard h2{color:#ffd466; font-size:24px; margin-bottom:6px;}
+  .playWinCard .winTime{
+    display:inline-block; margin:6px 0 14px; padding:4px 14px; border-radius:999px;
+    background:rgba(255,212,102,0.12); border:1px solid rgba(255,212,102,0.45);
+    color:#ffe99f; font-family:Consolas,monospace; font-size:13.5px;
+  }
+  .playWinCard .btnRow{display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:10px;}
+  .playRoomGrid{
+    display:grid; grid-template-columns:repeat(auto-fill, minmax(100px, 1fr)); gap:4px;
+    max-height:170px; overflow:auto; margin-top:6px;
+  }
+  .playRoomGrid button{
+    padding:4px 6px; font-size:11px; text-align:left; overflow:hidden;
+    text-overflow:ellipsis; white-space:nowrap;
+  }
+  .playRoomGrid button.cur{border-color:var(--mint); color:var(--mint); background:rgba(126,242,206,0.14);}
   #playbar{
-    display:none; align-items:center; flex-wrap:wrap; gap:7px 14px; padding:7px 14px;
-    background:#132012; border-top:1px solid #3a5c3a; flex-shrink:0; font-size:12px;
+    display:none; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:7px 14px; padding:6px 14px;
+    background:#101c28; border-top:1px solid var(--line); flex-shrink:0; font-size:11.5px;
   }
   #playbar.on{display:flex;}
   #playbar .key{display:inline-block; background:var(--panel); border:1px solid var(--line);
-    border-radius:4px; padding:1px 7px; margin:0 2px; font-family:Consolas,monospace; color:var(--mint); font-size:11px;}
+    border-radius:4px; padding:1px 6px; margin:0 2px; font-family:Consolas,monospace; color:var(--mint); font-size:11px;}
   #playbar .tele{font-family:Consolas,Menlo,monospace; color:var(--white); font-size:11.5px;}
   #playbar .tele b{color:var(--amber);}
 
@@ -352,7 +411,36 @@
   <!-- 中栏：画布 -->
   <div id="center">
     <div id="roomBar"></div>
-    <div id="canvasWrap"><canvas id="cv" aria-label="关卡画布" tabindex="0"></canvas></div>
+    <div id="canvasWrap">
+      <canvas id="cv" aria-label="关卡画布" tabindex="0"></canvas>
+      <div id="playHudTop">
+        <div class="playHudPill">
+          <span class="idx" id="playHudRoomIdx">1/1</span>
+          <span class="name" id="playHudRoomName">房间</span>
+          <span class="timer" id="playHudTimer">00:00.0</span>
+        </div>
+        <div class="playHudSpacer"></div>
+        <button id="btnPlayTalk" class="playHudBtn" title="靠近角色时按 E 对话">💬 对话 (E)</button>
+        <button id="btnPlayNext" class="playHudBtn nextBtn" title="跳过当前房间，直接前往下一关（快捷键 N）">⏭ 下一关 (N)</button>
+        <button id="btnPlayRespawn" class="playHudBtn" title="本关重生（R），已通关房间状态保留">↻ 重生</button>
+        <button id="btnPlayMute" class="playHudBtn" title="静音开关">🔊</button>
+        <button id="btnPlayFullscreen" class="playHudBtn" title="全屏试玩（与打包正式版一致视野）">⛶</button>
+        <button id="btnPlayExit" class="playHudBtn" title="返回编辑器（Esc）">■ 返回编辑</button>
+      </div>
+      <div id="playToast"></div>
+      <div id="playWinOverlay">
+        <div class="playWinCard">
+          <div class="winBadge">✦</div>
+          <h2 id="playWinHeadline">恭喜通关！</h2>
+          <div class="winTime" id="playWinTime">用时 00:00.0</div>
+          <div class="btnRow">
+            <button id="btnPlayWinReplay" class="primary">▶ 再玩一次</button>
+            <button id="btnPlayWinContinue">继续自由探索</button>
+            <button id="btnPlayWinExit">■ 返回编辑</button>
+          </div>
+        </div>
+      </div>
+    </div>
     <div id="canvasStatus">
       <span id="canvasTool"></span>
       <span style="display:flex;align-items:center;gap:8px;">
@@ -363,15 +451,11 @@
       </span>
     </div>
     <div id="playbar">
-      <span>
-        <span class="key">A</span><span class="key">D</span> 移动
-        <span class="key">S</span> 蓄力→松开发射
-        <span class="key">C</span> 收杆
-        <span class="key">Space</span> 小跳
-        <span class="key">F</span> 分体控上身 · 落地按 F 合体 · 上身碰下身上沿自动合体
-        <span class="key">E</span> 对话
-        <span class="key">R</span> 重生
-        <span class="key">Shift+R</span> 整关重置
+      <span style="color:var(--muted);">
+        <span class="key">N</span> 下一关
+        <span class="key">R</span> 本关重生
+        <span class="key">Shift+R</span> 整图重置
+        <span class="key">Esc</span> 返回编辑
       </span>
       <span class="tele" id="tele"></span>
     </div>
@@ -491,12 +575,17 @@ const TUNING = [
    strip: 组件薄条厚度（冰/传送带 16、蹦床 18、目标台 12）
    fixed: 占格由自己的参数推出来（圆弧轨道的半径模式）
    marker: 不参与物理的标记（对话点） */
+const SKIP_STATE_PARAM = {
+  k:'skip_state', label:'跳关末状态', type:'enum',
+  opts:['自动判断','跳关时设为末状态','跳关时保持初始'], def:0
+};
 const MOTION_PARAMS = [
   {k:'movement_mode',label:'移动方式',type:'enum',opts:['自动往返','开关控制'],def:0},
   {k:'travel_x',label:'横向位移(格)',min:-80,max:80,step:1,def:6},
   {k:'travel_y',label:'纵向位移(格)',min:-80,max:80,step:1,def:0},
   {k:'move_speed',label:'移动速度',min:16,max:600,step:1,def:96},
   {k:'pause_time',label:'往返端点停留(秒)',min:0,max:4,step:0.05,def:0.3},
+  SKIP_STATE_PARAM,
 ];
 const DAMPING_PARAMS = [
   {k:'drag',label:'阻力',min:0,max:12,step:0.1,def:3.2},
@@ -545,7 +634,8 @@ const KINDS = {
                        {k:'side_threshold',label:'侧面能量',min:0,max:5000,step:10,def:0},
                        {k:'respawn',label:'重生秒数',min:0,max:30,step:0.5,def:0},
                        {k:'group',label:'同碎组',type:'text',def:''},
-                       {k:'shatter_time',label:'碎裂动画',min:0,max:2,step:0.05,def:0.45}]},
+                       {k:'shatter_time',label:'碎裂动画',min:0,max:2,step:0.05,def:0.45},
+                       SKIP_STATE_PARAM]},
   impact_plate:{name:'冲击压力板',group:'comp',sw:'#14252f', desc:'触发通道', scene:'components/冲击压力板/impact_plate.tscn', defCells:[2,1],
                params:[{k:'trigger_mode',label:'触发方式',type:'enum',opts:['冲击','重量'],def:0},
                        {k:'threshold',label:'触发能量',min:0,max:4000,step:10,def:240},
@@ -578,7 +668,8 @@ const KINDS = {
                        {k:'phase',label:'相位',min:0,max:1,step:0.05,def:0},
                        {k:'mode',label:'模式',type:'enum',opts:['循环','触发','保持'],def:0},
                        {k:'power',label:'推力',min:0,max:1200,step:10,def:420},
-                       {k:'dwell',label:'端点停顿',min:0,max:0.8,step:0.05,def:0.15}]},
+                       {k:'dwell',label:'端点停顿',min:0,max:0.8,step:0.05,def:0.15},
+                       SKIP_STATE_PARAM]},
   goal:       {name:'目标台',   group:'comp', sw:'#1d4a3d', desc:'到达即点亮', strip:12, scene:'components/目标台/goal_pad.tscn', defCells:[2,1],
                params:[{k:'caption',label:'台名',type:'text',def:'目标'}]},
   arc:        {name:'圆弧轨道', group:'comp', sw:'#2b4655', desc:'1/4 弧 / 半圆', fixed:true, scene:'components/圆弧轨道/arc_track.tscn', defCells:[4,4],
@@ -839,6 +930,17 @@ function readProject(data){
       };
     }),
   };
+}
+function sortedRoomIndices(project = proj){
+  const rooms = project?.rooms || [];
+  return rooms.map((_, i) => i).sort((a, b) => {
+    const ra = rooms[a], rb = rooms[b];
+    const dy = (Math.round(Number(ra.worldY) || 0)) - (Math.round(Number(rb.worldY) || 0));
+    if (dy !== 0) return dy;
+    const dx = (Math.round(Number(ra.worldX) || 0)) - (Math.round(Number(rb.worldX) || 0));
+    if (dx !== 0) return dx;
+    return a - b;
+  });
 }
 /* @RELEASE_BLOCK:CORE_END */
 
@@ -1440,14 +1542,120 @@ class Sim {
   }
 
   /* ── 开始试玩某一间房 ── */
+  finaleShafts(){
+    const hw = this.tuning.headWidth * 0.5 + 2;
+    const out = [];
+    for (const c of this.comps){
+      if (c.type !== 'finale_pad') continue;
+      const cx = c.rect.x + c.rect.w * 0.5;
+      out.push({x0: cx - hw, x1: cx + hw, bottomY: c.rect.y});
+    }
+    return out;
+  }
+  rectHitsFinaleShaft(rect, shafts){
+    if (!rect || rect.w <= 0 || rect.h <= 0 || !shafts.length) return false;
+    for (const s of shafts){
+      if (rect.x < s.x1 && rect.x + rect.w > s.x0 && rect.y < s.bottomY) return true;
+    }
+    return false;
+  }
+  applyRoomClearedState(ri){
+    const shafts = this.finaleShafts();
+    const activatedChannels = new Set();
+    for (const g of this.gates){
+      if (g.roomIdx !== ri) continue;
+      g.broken = true;
+      g.meter = null;
+    }
+    for (const c of this.comps){
+      if (c.roomIdx !== ri) continue;
+      const skipMode = Number(c.e.params.skip_state ?? 0) | 0; // 0=自动判断, 1=强制末状态, 2=保持初始
+      if (c.type === 'breakable'){
+        if (skipMode !== 2){
+          c.broken = true; c.shattered = true; c.meter = null;
+        }
+      } else if (c.motion && (c.type === 'moving_platform' || c.type === 'moving_damping')){
+        const isTriggered = Number(c.e.params.movement_mode ?? 0) === 1;
+        const endRect = {
+          x: c.motion.home.x + c.motion.travel.x,
+          y: c.motion.home.y + c.motion.travel.y,
+          w: c.motion.home.w,
+          h: c.motion.home.h,
+        };
+        const homeHits = this.rectHitsFinaleShaft(c.motion.home, shafts);
+        const endHits = this.rectHitsFinaleShaft(endRect, shafts);
+        let goEnd = false;
+        if (skipMode === 1) goEnd = true;
+        else if (skipMode === 2) goEnd = false;
+        else if (isTriggered){
+          // 开关控制移动平台/阻尼区：跳关默认切至末状态；若终点反而会挡住终局升空通道则保守停在起点
+          goEnd = !endHits;
+        } else if (homeHits && !endHits){
+          // 自动往返平台若初始刚好停在飞天通道上且房间已冻结，移至终点避让通道
+          goEnd = true;
+        }
+        if (goEnd){
+          c.motion.progress = 1;
+          c.motion.target = 1;
+          c.motion.wait = 0;
+          c.motion.powered = true;
+          c.rect = {...endRect};
+          const ch = String(c.e.params.channel || '').trim();
+          if (ch) activatedChannels.add(ch);
+        } else {
+          c.motion.progress = 0;
+          c.motion.target = 1;
+          c.motion.wait = 0;
+          c.motion.powered = false;
+          c.rect = {...c.motion.home};
+        }
+      } else if (c.type === 'piston'){
+        const strokePx = Math.max(0, Number(c.e.params.stroke ?? 12)) * CELL;
+        const pMode = Number(c.e.params.mode ?? 0) | 0;
+        const savedExt = c.pistonExtension;
+        c.pistonExtension = strokePx;
+        const endRects = compCollisionRects(c);
+        c.pistonExtension = savedExt;
+        const endHits = endRects.some(r => this.rectHitsFinaleShaft(r, shafts));
+        let goEnd = false;
+        if (skipMode === 1) goEnd = true;
+        else if (skipMode === 2) goEnd = false;
+        else if (pMode === 2 && !endHits) goEnd = true;
+        if (goEnd){
+          c.pistonExtension = strokePx;
+          c.pistonLastExtension = strokePx;
+          c.pistonTarget = strokePx;
+          c.pistonPowered = true;
+          const ch = String(c.e.params.channel || '').trim();
+          if (ch) activatedChannels.add(ch);
+        } else {
+          c.pistonExtension = 0;
+          c.pistonLastExtension = 0;
+          c.pistonTarget = 0;
+          c.pistonPowered = false;
+        }
+      } else if (c.type === 'goal'){
+        c.lit = true;
+      }
+    }
+    for (const c of this.comps){
+      if (c.roomIdx !== ri || c.type !== 'impact_plate') continue;
+      const ch = String(c.e.params.channel || '').trim();
+      if ((ch && activatedChannels.has(ch)) || c.e.params.latching){
+        c.triggered = true;
+        c.pressed = 1;
+      }
+    }
+    this.broken = this.gates.filter(g => g.broken).length;
+    this.clearedRooms.add(ri);
+    this.roomSnapshots.set(ri, this.captureRoomState(ri));
+  }
+
   startAt(idx){
     this.activeRoom = idx;
-    let broken = 0;
-    for (const g of this.gates){
-      g.broken = g.roomIdx < idx;
-      if (g.broken) broken++;
-    }
-    this.broken = broken;
+    const targetY = roomY0(idx);
+    for (const g of this.gates){ g.broken = false; g.meter = null; }
+    this.broken = 0;
     this.clearedRooms = new Set();
     this.roomSnapshots = new Map();
     this.completed = false;
@@ -1460,7 +1668,66 @@ class Sim {
     this.talkTarget = null;
     this.resetComponents();
     this.resetBlocks();
+    // 从中间/底层房间直接开玩时，自动将上方所有房间置为已通关末状态（碎板/闸门/开关门全开）
+    proj.rooms.forEach((_, ri) => {
+      if (ri !== idx && roomY0(ri) < targetY){
+        this.applyRoomClearedState(ri);
+      }
+    });
     this.placePlayer(idx);
+  }
+
+  skipToRoom(targetIdx){
+    if (!proj.rooms[targetIdx]) return false;
+    const prevRoom = this.activeRoom;
+    const order = sortedRoomIndices(proj);
+    const prevOrd = order.indexOf(prevRoom);
+    const targetOrd = order.indexOf(targetIdx);
+    const targetY = roomY0(targetIdx);
+    this.activeRoom = targetIdx;
+    this.completed = false;
+    this.finaleBanner = '';
+    this.finalePassToast = null;
+    this.reelPreview = null;
+    this.reelPreviewClock = 0;
+    this.reelPreviewKey = '';
+    this.dialogOpen = false;
+    this.talkTarget = null;
+
+    // 往回跳关（如循环回第 1 关或点选上方房间）时，重置目标房及之后所有房间，方便干净重玩
+    if (prevOrd >= 0 && targetOrd < prevOrd){
+      proj.rooms.forEach((_, ri) => {
+        const ord = order.indexOf(ri);
+        if (ord >= targetOrd){
+          this.clearedRooms.delete(ri);
+          this.roomSnapshots.delete(ri);
+          for (const g of this.gates){ if (g.roomIdx === ri){ g.broken = false; g.meter = null; } }
+          this.resetComponents(ri);
+          this.resetBlocks(ri);
+        }
+      });
+    } else {
+      // 目标房本身重置为干净初始态
+      this.clearedRooms.delete(targetIdx);
+      this.roomSnapshots.delete(targetIdx);
+      for (const g of this.gates){ if (g.roomIdx === targetIdx){ g.broken = false; g.meter = null; } }
+      this.resetComponents(targetIdx);
+      this.resetBlocks(targetIdx);
+    }
+
+    // 将目标房上方所有尚未通关的房间自动置为通关末状态（碎板/闸门/开关门全开），
+    // 已由玩家亲自通关过的房间则保留其真实快照！
+    proj.rooms.forEach((_, ri) => {
+      if (ri === targetIdx) return;
+      const ord = order.indexOf(ri);
+      const isSkippedUpper = roomY0(ri) < targetY || (prevOrd >= 0 && targetOrd > prevOrd && ord < targetOrd);
+      if (isSkippedUpper && !this.clearedRooms.has(ri)){
+        this.applyRoomClearedState(ri);
+      }
+    });
+    this.broken = this.gates.filter(g => g.broken).length;
+    this.placePlayer(targetIdx);
+    return true;
   }
 
   placePlayer(idx = this.activeRoom){
@@ -3961,11 +4228,24 @@ function renderRoomBar(){
   html += `<button class="miniBtn" id="flipRoomBarH" title="左右镜像翻转当前整个房间（含传送带/活塞/单向板/圆弧/移动平台方向）">⇄ 翻转本房</button>`;
   html += `<button class="miniBtn danger" id="delRoom">删除本房</button>`;
   bar.innerHTML = html;
-  for (const b of bar.querySelectorAll('button')) b.disabled = playing;
+  for (const b of bar.querySelectorAll('button')){
+    if (b.classList.contains('roomTab')){
+      b.disabled = false;
+      if (playing) b.title = '点击直接跳到该房间试玩（与正式版选关一致）';
+    } else {
+      b.disabled = playing;
+    }
+  }
   bar.querySelector('#exportRoom').addEventListener('click', saveRoomJson);
   bar.querySelector('#importRoom').addEventListener('click', loadRoomJson);
   bar.querySelectorAll('.roomTab').forEach(t => t.addEventListener('click', () => {
-    activeRoom = Number(t.dataset.ri); clearSelection();
+    const ri = Number(t.dataset.ri);
+    if (playing){
+      skipToPlayRoom(ri, true);
+      cv.focus();
+      return;
+    }
+    activeRoom = ri; clearSelection();
     editorSnapshot.room = activeRoom;
     renderRoomBar(); renderInspector(); fitView();
   }));
@@ -3997,13 +4277,29 @@ function renderInspector(){
   const el = document.getElementById('inspector');
   if (playing){
     const room = proj.rooms[activeRoom];
-    el.innerHTML = `<div class="title">正在试玩</div>
+    const order = sortedRoomIndices(proj);
+    const stepNo = Math.max(1, order.indexOf(activeRoom) + 1);
+    const jumpBtns = order.map((ri, ord) => {
+      const r = proj.rooms[ri];
+      return `<button class="${ri===activeRoom?'cur':''}" data-play-jump="${ri}">${ord+1}·${escapeHtml(r.title||('房间'+(ord+1)))}</button>`;
+    }).join('');
+    el.innerHTML = `<div class="title">正在试玩 · 第 ${stepNo}/${proj.rooms.length} 关</div>
       <div class="insNote"><b>${escapeHtml(room.title||'')}</b>${room.hint ? `<br>${escapeHtml(room.hint)}` : ''}</div>
-      <div class="hintBtns"><button id="restartPlay">重生 · R</button>
-      <button id="restartFull">整关重置 · Shift+R</button></div>
+      <div class="hintBtns">
+        <button id="playNextBtn" class="amber">⏭ 下一关 · N</button>
+        <button id="restartPlay">↻ 重生 · R</button>
+        <button id="restartFull">⟲ 整图重置 · Shift+R</button>
+      </div>
+      <div class="sectionTitle">快捷跳关（地图从上到下）</div>
+      <div class="playRoomGrid">${jumpBtns}</div>
       <div class="sectionTitle">当前状态</div><div id="playState" class="insNote">${playStateHtml()}</div>`;
-    el.querySelector('#restartPlay').addEventListener('click',()=>{ sim.respawn(false); updatePlayCamera(0, true); cv.focus(); });
-    el.querySelector('#restartFull').addEventListener('click',()=>{ sim.respawn(true); updatePlayCamera(0, true); cv.focus(); });
+    el.querySelector('#playNextBtn').addEventListener('click',()=>{ skipNextPlayRoom(); cv.focus(); });
+    el.querySelector('#restartPlay').addEventListener('click',()=>{ sim.respawn(false); updatePlayCamera(0, true); updatePlayHud(); cv.focus(); });
+    el.querySelector('#restartFull').addEventListener('click',()=>{ resetPlayFull(); cv.focus(); });
+    el.querySelectorAll('[data-play-jump]').forEach(btn => btn.addEventListener('click', () => {
+      skipToPlayRoom(Number(btn.dataset.playJump), true);
+      cv.focus();
+    }));
     return;
   }
   let html = '';
@@ -5370,7 +5666,7 @@ function drawPlayHud(){
     ctx.restore();
     ctx.textAlign = 'left';
   }
-  if (sim.completed && !(typeof RELEASE_MODE !== 'undefined' && RELEASE_MODE)){
+  if (sim.completed && !(typeof RELEASE_MODE !== 'undefined' && RELEASE_MODE) && !document.getElementById('playWinOverlay')){
     const isFinale = !!sim.finaleBanner;
     const headline = sim.finaleBanner || '已抵达回收站';
     const boxW = Math.max(320, Math.min(480, headline.length * 22 + 80));
@@ -5520,11 +5816,102 @@ function updatePlayCamera(dt, instant = false){
 }
 /* @RELEASE_BLOCK:RENDER_END */
 
+let playElapsed = 0;
+let playWinDismissed = false;
+let playToastTimer = null;
+
+function formatPlayTime(sec){
+  const s = Math.max(0, sec);
+  const mins = Math.floor(s / 60);
+  const rem = s - mins * 60;
+  return String(mins).padStart(2, '0') + ':' + rem.toFixed(1).padStart(4, '0');
+}
+function showPlayToast(msg){
+  const el = document.getElementById('playToast');
+  if (!el) return;
+  clearTimeout(playToastTimer);
+  el.textContent = msg;
+  el.classList.add('on');
+  playToastTimer = setTimeout(() => el.classList.remove('on'), 1900);
+}
+function updatePlayHud(){
+  if (!playing || !proj.rooms[activeRoom]) return;
+  const order = sortedRoomIndices(proj);
+  const pos = order.indexOf(activeRoom);
+  const stepNo = pos >= 0 ? pos + 1 : activeRoom + 1;
+  const r = proj.rooms[activeRoom];
+  const idxEl = document.getElementById('playHudRoomIdx');
+  const nameEl = document.getElementById('playHudRoomName');
+  const timerEl = document.getElementById('playHudTimer');
+  const talkBtn = document.getElementById('btnPlayTalk');
+  const muteBtn = document.getElementById('btnPlayMute');
+  if (idxEl) idxEl.textContent = stepNo + '/' + proj.rooms.length;
+  if (nameEl) nameEl.textContent = r?.title || ('房间' + stepNo);
+  if (timerEl) timerEl.textContent = formatPlayTime(playElapsed);
+  if (talkBtn) talkBtn.classList.toggle('primary', !!(sim && (sim.dialogOpen || sim.talkTarget)));
+  if (muteBtn) muteBtn.textContent = playFx.muted ? '🔇' : '🔊';
+}
+function skipToPlayRoom(targetIdx, showBanner = true){
+  if (!playing || !sim || !proj.rooms[targetIdx]) return activeRoom;
+  activeRoom = targetIdx;
+  playWinDismissed = false;
+  document.getElementById('playWinOverlay')?.classList.remove('on');
+  sim.skipToRoom(targetIdx);
+  for (const k in KEYS) KEYS[k] = false;
+  playMotion = null;
+  playCam.ready = false;
+  updatePlayCamera(0, true);
+  renderRoomBar(); renderInspector(); updatePlayHud(); updateTele();
+  if (showBanner){
+    const order = sortedRoomIndices(proj);
+    const ord = order.indexOf(targetIdx) + 1;
+    showPlayToast('⏭ 第 ' + ord + '/' + proj.rooms.length + ' 关 · ' + (proj.rooms[targetIdx].title || ('房间' + ord)));
+  }
+  return activeRoom;
+}
+function skipNextPlayRoom(){
+  if (!playing || !sim) return activeRoom;
+  if (proj.rooms.length <= 1){
+    sim.respawn(false); updatePlayCamera(0, true); updatePlayHud();
+    showPlayToast('当前只有 1 关，已重置本关');
+    return activeRoom;
+  }
+  const order = sortedRoomIndices(proj);
+  const curOrd = order.indexOf(activeRoom);
+  const nextOrd = (curOrd + 1) % order.length;
+  return skipToPlayRoom(order[nextOrd], true);
+}
+function resetPlayFull(){
+  if (!playing || !sim) return;
+  playElapsed = 0;
+  playWinDismissed = false;
+  document.getElementById('playWinOverlay')?.classList.remove('on');
+  sim.respawn(true);
+  playMotion = null;
+  playCam.ready = false;
+  updatePlayCamera(0, true);
+  renderRoomBar(); renderInspector(); updatePlayHud(); updateTele();
+  showPlayToast('⟲ 整张地图已完全重置');
+}
+function triggerPlayTalk(){
+  if (!playing || !sim) return;
+  if (sim.dialogOpen) sim.advanceDialog();
+  else if (sim.talkTarget){
+    for (const k in KEYS) KEYS[k] = false;
+    sim.openDialog(sim.talkTarget);
+  }
+  updatePlayHud();
+}
+
 function startPlay(){
+  if (worldMode) setWorldMode(false);
   editedRoom = activeRoom;
   playing = true; drag = null;
   playMotion = null;
   playCam.ready = false;
+  playElapsed = 0;
+  playWinDismissed = false;
+  document.getElementById('playWinOverlay')?.classList.remove('on');
   for (const k in KEYS) KEYS[k] = false;
   document.body.classList.add('playing');
   document.getElementById('btnPlay').textContent = '■ 返回编辑 · Esc';
@@ -5534,7 +5921,7 @@ function startPlay(){
   sim = new Sim();
   sim.build();
   sim.startAt(activeRoom);
-  renderRoomBar(); renderInspector(); setCursor(); updatePlayCamera(0, true);
+  renderRoomBar(); renderInspector(); setCursor(); updatePlayCamera(0, true); updatePlayHud();
   cv.focus();
   lastTime = performance.now(); acc = 0; teleAt = 0;
   playFx.hitstop = 0; playFx.shake = 0; playFx.bootSquash = 0; playFx.lookAheadY = 0; playFx.particles = []; playFx.popups = []; playFx.rings = [];
@@ -5544,6 +5931,7 @@ function startPlay(){
     lastTime = now;
     if (sim.dialogOpen){ acc = 0; }
     else {
+      if (!sim.completed) playElapsed += dt;
       if (playFx.hitstop > 0){
         playFx.hitstop = Math.max(0, playFx.hitstop - dt);
       } else {
@@ -5585,7 +5973,16 @@ function startPlay(){
       sim.checkFallBoundary(bottom);
       sim.refreshReelPreview(dt, false);
       updatePlayCamera(dt, false);
+      if (sim.completed && !playWinDismissed){
+        const winEl = document.getElementById('playWinOverlay');
+        if (winEl && !winEl.classList.contains('on')){
+          document.getElementById('playWinHeadline').textContent = sim.finaleBanner || '已抵达终点，恭喜通关！';
+          document.getElementById('playWinTime').textContent = '总用时 ' + formatPlayTime(playElapsed);
+          winEl.classList.add('on');
+        }
+      }
     }
+    updatePlayHud();
     // 遥测每 ~120 ms 刷一次，避免每帧重建 DOM 拖慢画布。
     if (now - teleAt > 120){
       teleAt = now;
@@ -5600,9 +5997,14 @@ function startPlay(){
 }
 function stopPlay(){
   playing = false;
+  if (document.fullscreenElement === document.getElementById('canvasWrap')){
+    document.exitFullscreen?.().catch(()=>{});
+  }
   activeRoom = editedRoom;
   cancelAnimationFrame(rafId);
   document.body.classList.remove('playing');
+  document.getElementById('playWinOverlay')?.classList.remove('on');
+  document.getElementById('playToast')?.classList.remove('on');
   for (const id of ['btnTemplate','btnLoad','btnExportTscn','btnExportGame']) document.getElementById(id).disabled = false;
   document.getElementById('btnPlay').textContent = '▶ 试玩当前房间';
   document.getElementById('btnPlay').classList.add('primary');
@@ -5612,6 +6014,44 @@ function stopPlay(){
   renderRoomBar(); renderInspector(); setCursor(); fitView();
 }
 document.getElementById('btnPlay').addEventListener('click', ()=>{ playing ? stopPlay() : startPlay(); });
+document.getElementById('btnPlayTalk').addEventListener('click', ()=>{ triggerPlayTalk(); cv.focus(); });
+document.getElementById('btnPlayNext').addEventListener('click', ()=>{ skipNextPlayRoom(); cv.focus(); });
+document.getElementById('btnPlayRespawn').addEventListener('click', ()=>{ if (playing && sim){ sim.respawn(false); updatePlayCamera(0, true); updatePlayHud(); cv.focus(); } });
+document.getElementById('btnPlayMute').addEventListener('click', ()=>{
+  playFx.muted = !playFx.muted;
+  updatePlayHud();
+  showPlayToast(playFx.muted ? '已静音' : '音效已开启');
+  cv.focus();
+});
+document.getElementById('btnPlayFullscreen').addEventListener('click', ()=>{
+  const wrap = document.getElementById('canvasWrap');
+  if (!document.fullscreenElement) wrap?.requestFullscreen?.().catch(()=>{});
+  else document.exitFullscreen?.().catch(()=>{});
+  cv.focus();
+});
+document.getElementById('btnPlayExit').addEventListener('click', ()=>{ if (playing) stopPlay(); });
+document.getElementById('btnPlayWinReplay').addEventListener('click', ()=>{
+  if (!playing || !sim) return;
+  const order = sortedRoomIndices(proj);
+  playElapsed = 0;
+  playWinDismissed = false;
+  document.getElementById('playWinOverlay')?.classList.remove('on');
+  activeRoom = order[0] ?? 0;
+  sim.startAt(activeRoom);
+  playMotion = null;
+  playCam.ready = false;
+  updatePlayCamera(0, true);
+  renderRoomBar(); renderInspector(); updatePlayHud();
+  cv.focus();
+});
+document.getElementById('btnPlayWinContinue').addEventListener('click', ()=>{
+  playWinDismissed = true;
+  if (sim) sim.completed = false;
+  document.getElementById('playWinOverlay')?.classList.remove('on');
+  cv.focus();
+});
+document.getElementById('btnPlayWinExit').addEventListener('click', ()=>{ if (playing) stopPlay(); });
+document.addEventListener('fullscreenchange', ()=>{ if (playing){ updatePlayCamera(0, true); drawPlay(); } });
 
 function directionalValue(value, negative, positive){
   const magnitude = Math.round(Math.abs(value));
@@ -5672,23 +6112,21 @@ window.addEventListener('keydown', e => {
   if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
   if (playing){
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const gameKeys = ['KeyA','KeyD','KeyS','KeyC','ArrowLeft','ArrowRight','ArrowDown','Space','KeyF','KeyE','KeyR'];
+    const gameKeys = ['KeyA','KeyD','KeyS','KeyC','ArrowLeft','ArrowRight','ArrowDown','Space','KeyF','KeyE','KeyR','KeyN'];
     if (gameKeys.includes(e.code)){
       e.preventDefault();
       if (e.repeat) return;
-      // 对话打开时物理冻结，只接受 E（和 Esc）；与 game.gd 的 _input 一致。
+      // 对话打开时物理冻结，只接受 E（和 Esc）；与正式版 / game.gd 一致。
       if (sim.dialogOpen && e.code !== 'KeyE') return;
-      if (e.code === 'KeyR'){ sim.respawn(e.shiftKey); updatePlayCamera(0, true); return; }
-      if (e.code === 'KeyF'){ sim.fKeyDown(); return; }
-      if (e.code === 'Space'){ sim.smallJump(); return; }
-      if (e.code === 'KeyE'){
-        if (sim.dialogOpen) sim.advanceDialog();
-        else if (sim.talkTarget){
-          for (const k in KEYS) KEYS[k] = false;
-          sim.openDialog(sim.talkTarget);
-        }
+      if (e.code === 'KeyN'){ skipNextPlayRoom(); return; }
+      if (e.code === 'KeyR'){
+        if (e.shiftKey) resetPlayFull();
+        else { sim.respawn(false); updatePlayCamera(0, true); updatePlayHud(); }
         return;
       }
+      if (e.code === 'KeyF'){ sim.fKeyDown(); return; }
+      if (e.code === 'Space'){ sim.smallJump(); return; }
+      if (e.code === 'KeyE'){ triggerPlayTalk(); return; }
       KEYS[e.code] = true;
     }
     return;
@@ -6084,18 +6522,6 @@ function loadRoomJson(){
     });
   });
 }
-function sortedRoomIndices(project = proj){
-  const rooms = project?.rooms || [];
-  return rooms.map((_, i) => i).sort((a, b) => {
-    const ra = rooms[a], rb = rooms[b];
-    const dy = (Math.round(Number(ra.worldY) || 0)) - (Math.round(Number(rb.worldY) || 0));
-    if (dy !== 0) return dy;
-    const dx = (Math.round(Number(ra.worldX) || 0)) - (Math.round(Number(rb.worldX) || 0));
-    if (dx !== 0) return dx;
-    return a - b;
-  });
-}
-
 function extractReleaseBlock(src, name){
   const startTag = `/* @RELEASE_BLOCK:${name}_START */`;
   const endTag = `/* @RELEASE_BLOCK:${name}_END */`;
@@ -6313,13 +6739,7 @@ ${renderCode}
 
 /* ── 独立发布版运行时 ─────────────────────────────────────────────────────── */
 proj = readProject(RELEASE_CONFIG.proj);
-const ROOM_ORDER = proj.rooms.map((_, i) => i).sort((a, b) => {
-  const dy = roomY0(a) - roomY0(b);
-  if (dy !== 0) return dy;
-  const dx = roomX0(a) - roomX0(b);
-  if (dx !== 0) return dx;
-  return a - b;
-});
+const ROOM_ORDER = sortedRoomIndices(proj);
 const START_ROOM = clamp(RELEASE_CONFIG.startRoomIdx ?? ROOM_ORDER[0] ?? 0, 0, proj.rooms.length - 1);
 activeRoom = START_ROOM;
 playing = true;
@@ -6390,55 +6810,11 @@ function initSim(roomIdx = START_ROOM){
 
 function skipToRoom(targetIdx, showBanner = true){
   if (!sim || !proj.rooms[targetIdx]) return;
-  const targetY = roomY0(targetIdx);
   activeRoom = targetIdx;
-  sim.activeRoom = targetIdx;
-  sim.completed = false;
-  sim.finaleBanner = '';
-  sim.finalePassToast = null;
-  sim.dialogOpen = false;
-  sim.talkTarget = null;
   winDismissed = false;
   document.getElementById('winOverlay').classList.remove('on');
-
-  // 跳关时打通目标房之上所有房间的闸门和可破碎板，确保跳到底层最终跳板也能畅通飞越全图！
-  let brokenGates = 0;
-  for (const g of sim.gates){
-    g.broken = roomY0(g.roomIdx) < targetY;
-    g.meter = null;
-    if (g.broken) brokenGates++;
-  }
-  sim.broken = brokenGates;
-  for (const c of sim.comps){
-    const cy = roomY0(c.roomIdx);
-    if (cy < targetY && c.type === 'breakable'){
-      c.broken = true; c.meter = null; c.shattered = true;
-    } else if (c.roomIdx === targetIdx){
-      c.active = c.active0; c.retired = false; c.broken = false; c.cracks = 0; c.meter = null;
-      c.triggered = false; c.pressed = 0; c.releaseLeft = 0; c.lit = false; c.talked = false;
-      if (c.motion){ Object.assign(c.motion,{progress:0,target:1,wait:0,powered:false}); c.rect = {...c.motion.home}; }
-      if (c.type === 'piston'){
-        c.pistonExtension = 0; c.pistonLastExtension = 0; c.pistonTarget = 0;
-        c.pistonPowered = Number(c.e.params.mode) === 0;
-        c.pistonCycle = Number(c.e.params.mode) === 0 ? (Number(c.e.params.phase)||0) % 1 : 0;
-      }
-    }
-  }
-  for (const b of sim.blocks){
-    if (b.roomIdx === targetIdx){
-      b.x = b.homeX; b.y = b.homeY; b.vx = 0; b.vy = 0;
-      b.active = b.e.params.active !== false; b.grounded = false;
-    }
-  }
-  // 将跳过的上方房间登记为已通过并快照，后续在目标房按 R 重生不会还原上方房间状态。
-  proj.rooms.forEach((_, ri) => {
-    if (ri !== targetIdx && roomY0(ri) < targetY){
-      sim.clearedRooms.add(ri);
-      sim.roomSnapshots.set(ri, sim.captureRoomState(ri));
-    }
-  });
+  sim.skipToRoom(targetIdx);
   for (const k in KEYS) KEYS[k] = false;
-  sim.placePlayer(targetIdx);
   playMotion = null;
   playCam.ready = false;
   updatePlayCamera(0, true);
@@ -6892,10 +7268,12 @@ window.editorSelfTest = function(){
 };
 window.__COILFALL_EDITOR = {
   get proj(){return proj;}, get sim(){return sim;}, get worldMode(){return worldMode;}, get view(){return view;},
+  get playing(){return playing;}, get activeRoom(){return activeRoom;},
   get selection(){return [...selection];},
   buildTscn, buildReleaseHtml, sortedRoomIndices, measureJump, deriveTuning, CELL,
   entityRect, roomLayout, effectiveCamera, setWorldMode, moveRoomOrder, nextRoomPlacement, updatePlayCamera,
   flipRoom, flipSelection, syncSelection, clearSelection, duplicateSelected, deleteSelected, copySelectionToClipboard, pasteClipboard, fitView, zoomEditorAt,
+  startPlay, stopPlay, skipToPlayRoom, skipNextPlayRoom, resetPlayFull,
 };
 
 /* ============================================================================
