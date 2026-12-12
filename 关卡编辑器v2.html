@@ -269,8 +269,7 @@ const GRAV_ENERGY = 1000.0;
 const SAVE_KEY = 'coilfall_level_editor_v2_spring_feel';
 const FIXED = {
   headMass:1, footMass:1.35,
-  groundHorizontal:396, airHorizontal:1400,
-  curvedFriction:120, supportSpeed:200,
+  airHorizontal:1400, supportSpeed:200,
   rodExtendSpeed:120, rodSettleSpeed:16, rodContractSpeed:100,
   // 混合胡克弹簧内部常数（纵向真弹簧 + 横向轻微弹性跟随，绝不影响高度与起跳方向）
   springRestK:420, springRestDamp:14,
@@ -307,7 +306,6 @@ const TUNING = [
   {k:'chargeRate', label:'蓄力速率', min:0.5, max:8, step:0.1, def:3, unit:'/s', group:'伸缩与重力'},
   {k:'walkSpeed', label:'步行速度', min:60, max:600, step:5, def:235, unit:'px/s', group:'移动'},
   {k:'groundAccel', label:'地面加速', min:100, max:2000, step:10, def:1000, unit:'px/s²', group:'移动'},
-  {k:'groundBrake', label:'地面制动', min:200, max:6000, step:50, def:3200, unit:'px/s²', group:'移动'},
   {k:'airBoostLimit', label:'连跳额外速度上限', min:0, max:FIXED.airHorizontal, step:5, def:325, unit:'px/s', group:'移动', live:true,
     note:'限制空中左右输入在步行速度之上能额外增加多少。设为 0 时仍能加速到步行速度。'},
   {k:'splitAirSpeedLimit', label:'分体空中横向速度', min:60, max:FIXED.airHorizontal, step:5, def:560, unit:'px/s', group:'移动', live:true,
@@ -378,9 +376,8 @@ const KINDS = {
                        {k:'friction',label:'摩擦',min:0,max:3000,step:20,def:1400},
                        {k:'push_scale',label:'推动比',min:0,max:1.5,step:0.05,def:0.85},
                        {k:'frozen',label:'冻结',type:'bool',def:false}]},
-  ice:        {name:'冰面',     group:'comp', sw:'#8fd7ff', desc:'打滑', strip:16, scene:'components/冰面/ice_floor.tscn', defCells:[3,1],
-               params:[{k:'traction',label:'抓地',min:0,max:1,step:0.01,def:0.15},
-                       {k:'speed_scale',label:'速度倍率',min:0.5,max:2.5,step:0.01,def:1.5},
+  ice:        {name:'冰面',     group:'comp', sw:'#8fd7ff', desc:'箱子打滑', strip:16, scene:'components/冰面/ice_floor.tscn', defCells:[3,1],
+               params:[{k:'speed_scale',label:'玩家速度倍率',min:0.5,max:2.5,step:0.01,def:1.5},
                        {k:'block_friction',label:'箱子摩擦',min:0,max:1,step:0.01,def:0.02}]},
   conveyor:   {name:'传送带',   group:'comp', sw:'#101c24', desc:'运送', strip:16, scene:'components/传送带/conveyor.tscn', defCells:[4,1],
                params:[{k:'direction',label:'方向',type:'enum',opts:['左','右','上','下'],def:1},
@@ -985,7 +982,7 @@ function makeBody(x, y, width, height, mass){
   return {
     pos:v(x,y), vel:v(0,0), hw:width/2, hh:height/2, mass, grounded:false,
     previousBottom:y+height/2, trampolineRise:false,
-    traction:1, brake:1, speedScale:1, carried:v(0,0), drag:0, gscale:1, surface:'',
+    speedScale:1, carried:v(0,0), drag:0, gscale:1, surface:'',
     contactNormal:v(0,0), support:false, supportNormal:v(0,0), supportTilts:false, supportContact:null, arcSupport:null,
     stuck:null, stuckPoint:v(0,0), stuckNormal:v(0,0), stickCool:0, pullTime:0, stickHold:210,
   };
@@ -1560,19 +1557,17 @@ class Sim {
     rig.postureUp = vrot(v(0,-1),moveToward(angle,target,12*dt));
   }
 
-  curvedTraction(foot, normal, steer, dt){
+  groundSteer(speed, steer, limit, step){
+    if (steer === 0 || speed*steer >= limit) return speed;
+    return moveToward(speed, steer*limit, step);
+  }
+
+  steerAlongSurface(foot, normal, steer, dt){
+    if (steer === 0) return;
     const tangent = vrot(normal, Math.PI/2);
-    let vt = vdot(foot.vel, tangent);
-    const vn = vdot(foot.vel, normal);
-    if (steer !== 0){
-      const target = steer*this.tuning.walkSpeed*foot.speedScale;
-      const sameWay = vt*steer > 0;
-      if (!(sameWay && Math.abs(vt) > Math.abs(target)))
-        vt = moveToward(vt, target, 650*foot.traction*dt);
-    } else {
-      vt = moveToward(vt, 0, FIXED.curvedFriction*foot.brake*dt);
-    }
-    foot.vel = vadd(vscale(tangent,vt), vscale(normal,vn));
+    const speed = vdot(foot.vel, tangent);
+    const target = this.groundSteer(speed, steer, this.tuning.walkSpeed*foot.speedScale, 650*dt);
+    foot.vel = vadd(foot.vel, vscale(tangent,target-speed));
   }
 
   launchRadially({normal},speed){
@@ -1690,8 +1685,7 @@ class Sim {
     if (rig.split){
       if (upperControl){
         if (rig.head.grounded){
-          const accel = steer ? t.groundAccel*rig.head.traction : t.groundBrake*rig.head.brake;
-          rig.head.vel.x = moveToward(rig.head.vel.x,steer*t.walkSpeed*rig.head.speedScale+rig.head.carried.x,accel*dt);
+          rig.head.vel.x = this.groundSteer(rig.head.vel.x,steer,t.walkSpeed*rig.head.speedScale,t.groundAccel*dt);
         } else {
           rig.head.vel.x = this.airSteer(rig.head.vel.x,steer,t.splitAirSpeedLimit,dt);
         }
@@ -1793,7 +1787,7 @@ class Sim {
       for (const body of [rig.head,rig.foot]) body.vel.y += t.gravity*body.gscale*dt;
 
     if (steer !== 0) rig.facing = Math.sign(steer);
-    const beforeTraction = {...rig.foot.vel};
+    const beforeSteer = {...rig.foot.vel};
     const curved = rig.foot.support && rig.foot.supportTilts
       && vlen(rig.foot.supportNormal) > 0 && Math.abs(rig.foot.supportNormal.x) > 0.001;
     if (rig.airSlamming){
@@ -1805,25 +1799,21 @@ class Sim {
     } else if (!radialLaunch && rig.foot.grounded && !isStuck(rig.foot)){
       const normal = (rig.foot.support && vlen(rig.foot.supportNormal) > 0) ? rig.foot.supportNormal : v(0,-1);
       if (curved){
-        this.curvedTraction(rig.foot, rig.foot.supportNormal, footSteer, dt);
+        this.steerAlongSurface(rig.foot, rig.foot.supportNormal, footSteer, dt);
       } else if (Math.abs(normal.x) > 0.001){
-        this.curvedTraction(rig.foot, normal, footSteer, dt);
+        this.steerAlongSurface(rig.foot, normal, footSteer, dt);
       } else {
-        const traction = footSteer !== 0 ? t.groundAccel*rig.foot.traction : t.groundBrake*rig.foot.brake;
-        const top = footSteer*t.walkSpeed*rig.foot.speedScale + rig.foot.carried.x;
-        rig.foot.vel.x = moveToward(rig.foot.vel.x, top, traction*dt);
-        if (Math.abs(rig.foot.carried.y) > 0.5)
-          rig.foot.vel.y = moveToward(rig.foot.vel.y, rig.foot.carried.y, traction*dt);
+        rig.foot.vel.x = this.groundSteer(rig.foot.vel.x,footSteer,t.walkSpeed*rig.foot.speedScale,t.groundAccel*dt);
       }
     } else if (!radialLaunch && curved && !isStuck(rig.foot)){
-      this.curvedTraction(rig.foot, rig.foot.supportNormal, footSteer, dt);
+      this.steerAlongSurface(rig.foot, rig.foot.supportNormal, footSteer, dt);
     } else if (!radialLaunch){
       const limit = rig.split ? t.splitAirSpeedLimit : t.airSteerSpeedLimit;
       rig.foot.vel.x = this.airSteer(rig.foot.vel.x,footSteer,limit,dt);
     }
     // 55% 水平速度同步传递给上身：跑动/急停时头有轻微 1~2px 自然惯性后倾，但高度纹丝不动且不往反方向弹
     if (!rig.airSlamming && !rig.split && !rig.arcCharge && !isStuck(rig.head)){
-      const dv = vsub(rig.foot.vel, beforeTraction);
+      const dv = vsub(rig.foot.vel, beforeSteer);
       rig.head.vel = vadd(rig.head.vel, v(dv.x * 0.55, dv.y));
     }
 
@@ -1832,16 +1822,18 @@ class Sim {
     const preFootVy = rig.foot.vel.y;
     const preHeadVy = rig.head.vel.y;
     const preCmVy = (preHeadVy * rig.head.mass + preFootVy * rig.foot.mass) / (rig.head.mass + rig.foot.mass);
+    const transportOf = body => body.grounded && body.vel.y >= 0 && !isStuck(body) ? body.carried : v(0,0);
+    // 支撑面的运输量只影响本步位移，合体时头脚一起移动。
+    const footTransport = rig.airSlamming || radialLaunch || rig.arcCharge ? v(0,0) : transportOf(rig.foot);
+    const headTransport = rig.split ? transportOf(rig.head) : footTransport;
     for (const body of [rig.head, rig.foot]){
       if (rig.arcCharge && body === rig.foot) continue;
       if (body.drag > 0 && !radialLaunch){
         const k = 1+body.drag*dt;
         body.vel = vscale(body.vel,1/k);
       }
-      const maxH = (rig.split || !(rig.foot.grounded || rig.head.grounded) || rig.releaseGlow > 0)
-        ? FIXED.airHorizontal : FIXED.groundHorizontal;
       const minY = body.trampolineRise ? Math.min(-2200,body.vel.y) : -2200;
-      body.vel = vclamp(body.vel, v(-maxH,minY), v(maxH,2400));
+      body.vel = vclamp(body.vel, v(-FIXED.airHorizontal,minY), v(FIXED.airHorizontal,2400));
       body.grounded = false;
       body.contactNormal = v(0,0);
       body.support = false;
@@ -1856,7 +1848,8 @@ class Sim {
         continue;
       }
       body.previousBottom = body.pos.y + body.hh;
-      let next = vadd(body.pos, vscale(body.vel,dt));
+      const transport = body === rig.foot ? footTransport : headTransport;
+      let next = vadd(body.pos, vscale(vadd(body.vel,transport),dt));
       if (!rig.split) next = this.springBlock(body, body.pos, next);
       body.pos = next;
       this.collide(body, true);
@@ -1928,7 +1921,7 @@ class Sim {
   /* ── 碰撞主入口：组件 → 物块 → 地形 ── */
   collide(body, allowImpact){
     if (allowImpact){
-      body.traction = 1; body.brake = 1; body.speedScale = 1;
+      body.speedScale = 1;
       body.carried = v(0,0); body.surface = ''; body.drag = 0; body.gscale = 1;
     }
     for (const c of this.comps){
@@ -2105,8 +2098,6 @@ class Sim {
     const p = c.e.params || {};
     switch (c.type){
       case 'ice':
-        body.traction = Number(p.traction ?? 0.15);
-        body.brake = 0.02;
         body.speedScale = Number(p.speed_scale ?? 1.5);
         body.surface = 'ice';
         break;
@@ -4454,6 +4445,7 @@ document.getElementById('btnHelp').addEventListener('click', ()=>showHelp('怎�
 
 <b>② 试玩</b>（顶栏 ▶）
 　<span class="key">A</span><span class="key">D</span> 移动　<span class="key">S</span> 蓄力松开发射　
+　松开方向键后在地面继续滑行，按反方向键主动减速。
 　<span class="key">C</span> 收杆　<span class="key">Space</span> 小跳　
 　<span class="key">F</span> 分体并控制上身（短按切换 / 长按合体）　<span class="key">E</span> 对话　
 　<span class="key">R</span> 重生　<span class="key">Shift+R</span> 整关重置
