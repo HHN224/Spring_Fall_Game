@@ -198,6 +198,114 @@
     #center{grid-column:1/-1;grid-row:1;height:57vh;min-height:340px;}
     #sidebarL,#sidebarR{width:auto;min-width:0;max-height:65vh;}
   }
+
+  /* ── 整体关卡编排视口 ──────────────────────── */
+  #worldView{
+    display:none; flex:1; min-height:0; background:var(--bg);
+  }
+  #worldView.on{display:flex;}
+  #worldSidebarL{
+    width:292px; flex-shrink:0; background:var(--panel2); border-right:1px solid var(--line);
+    display:flex; flex-direction:column; min-height:0;
+  }
+  #worldSidebarR{
+    width:306px; flex-shrink:0; background:var(--panel2); border-left:1px solid var(--line);
+    display:flex; flex-direction:column; min-height:0; overflow-y:auto;
+  }
+  #worldCenter{flex:1; min-width:0; display:flex; flex-direction:column; position:relative;}
+  #worldToolbar{
+    display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:7px 12px;
+    background:var(--panel2); border-bottom:1px solid var(--line); flex-shrink:0; font-size:12px;
+  }
+  #worldToolbar label.wCheck{
+    display:inline-flex; align-items:center; gap:4px; cursor:pointer; color:var(--white); font-size:11.5px;
+    padding:2px 6px; border-radius:4px; border:1px solid transparent;
+  }
+  #worldToolbar label.wCheck:hover{border-color:var(--line); background:var(--panel);}
+  #worldCanvasWrap{flex:1; position:relative; min-height:0; overflow:hidden; background:#070d15;}
+  #worldCv{position:absolute; inset:0; width:100%; height:100%; display:block; cursor:grab;}
+  #worldCv.dragging{cursor:grabbing;}
+  #worldCanvasStatus{
+    display:flex; justify-content:space-between; align-items:center; gap:8px;
+    padding:6px 12px; color:var(--muted); border-top:1px solid var(--line); font-size:11px;
+    background:var(--panel2); flex-shrink:0;
+  }
+  .wHeaderRow{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:12px 12px 8px; border-bottom:1px solid var(--line); flex-shrink:0;
+  }
+  .wHeaderRow h3{font-size:12.5px; color:var(--mint); letter-spacing:.04em;}
+  #worldRoomList{flex:1; overflow-y:auto; padding:8px; min-height:0;}
+  .wListFooter{
+    display:flex; gap:6px; padding:8px; border-top:1px solid var(--line);
+    background:var(--panel2); flex-shrink:0; flex-wrap:wrap;
+  }
+  .wListFooter button{flex:1; padding:6px 8px;}
+  .wRoomCard{
+    position:relative; background:var(--panel); border:1px solid var(--line); border-radius:7px;
+    padding:8px 9px 7px 13px; margin-bottom:7px; cursor:pointer; user-select:none;
+    transition:border-color .12s, background .12s, transform .12s;
+  }
+  .wRoomCard:hover{border-color:#4b6f82;}
+  .wRoomCard.active{border-color:var(--mint); background:#18303d;}
+  .wRoomCard.dragging{opacity:.42;}
+  .wRoomCard.dragOverTop{box-shadow:0 -3px 0 0 var(--amber);}
+  .wRoomCard.dragOverBot{box-shadow:0 3px 0 0 var(--amber);}
+  .wRoomCard .wStripe{
+    position:absolute; left:0; top:0; bottom:0; width:4px; border-radius:7px 0 0 7px;
+    background:var(--mint);
+  }
+  .wRoomTop{display:flex; align-items:center; gap:6px;}
+  .wDragHandle{color:var(--muted); font-size:13px; cursor:grab; padding:0 2px; line-height:1;}
+  .wIdxBadge{
+    display:inline-flex; align-items:center; justify-content:center; min-width:20px; height:18px;
+    padding:0 5px; border-radius:4px; background:var(--ink); color:var(--mint);
+    font-size:11px; font-weight:700; font-family:Consolas,monospace;
+  }
+  .wRoomTitle{font-weight:600; font-size:12.5px; color:var(--white); flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .wRoomDims{color:var(--muted); font-size:10.5px; font-family:Consolas,monospace;}
+  .wChips{display:flex; flex-wrap:wrap; gap:4px; margin-top:5px;}
+  .wChip{
+    font-size:10px; padding:1px 5px; border-radius:4px; background:var(--ink);
+    border:1px solid var(--line); color:var(--muted);
+  }
+  .wChip.cam{color:#8fd7ff; border-color:#2c5268;}
+  .wChip.gate{color:var(--amber); border-color:#6e4f34;}
+  .wChip.dock{color:var(--mint); border-color:#265b4c;}
+  .wChip.warn{color:var(--danger); border-color:#6e3636;}
+  .wCardBtns{display:flex; gap:4px; margin-top:6px;}
+  .wCardBtns button{padding:2px 6px; font-size:10.5px;}
+  .wCardBtns .wEditBtn{margin-left:auto; border-color:#2e6b5b; color:var(--mint);}
+  .wCard{
+    background:var(--ink); border:1px solid var(--line); border-radius:8px;
+    padding:10px; margin-bottom:10px;
+  }
+  .wCard h4{
+    color:var(--mint); font-size:11.5px; letter-spacing:.05em; margin-bottom:8px;
+    padding-bottom:5px; border-bottom:1px solid var(--line);
+    display:flex; align-items:center; justify-content:space-between;
+  }
+  .wStatGrid{display:grid; grid-template-columns:1fr 1fr; gap:5px; margin-top:6px;}
+  .wStat{background:var(--panel2); border:1px solid var(--line); border-radius:5px; padding:5px 7px; font-size:11px;}
+  .wStat span{display:block; color:var(--muted); font-size:10px;}
+  .wStat b{color:var(--white); font-family:Consolas,monospace; font-size:12px;}
+  .wSwatches{display:flex; gap:6px; align-items:center; flex-wrap:wrap;}
+  .wSwatch{
+    width:20px; height:20px; border-radius:50%; border:2px solid transparent; cursor:pointer;
+    padding:0; min-width:0;
+  }
+  .wSwatch.active{border-color:#ffffff; box-shadow:0 0 0 2px rgba(126,242,206,.4);}
+  .wQuickBtns{display:flex; gap:5px; flex-wrap:wrap; margin:6px 0;}
+  .wQuickBtns button{padding:3px 7px; font-size:11px;}
+  @media (max-width: 1050px){
+    #worldSidebarL{width:246px;}
+    #worldSidebarR{width:258px;}
+  }
+  @media (max-width: 760px){
+    #worldView.on{display:grid; grid-template-columns:1fr 1fr; align-items:start;}
+    #worldCenter{grid-column:1/-1; grid-row:1; height:56vh; min-height:320px;}
+    #worldSidebarL,#worldSidebarR{width:auto; min-width:0; max-height:60vh;}
+  }
 </style>
 </head>
 <body>
@@ -206,6 +314,7 @@
   <span class="logo"><span class="brandMark" aria-hidden="true">↯</span><span>COILFALL<small>关卡工作台 v2</small></span></span>
   <div class="sep"></div>
   <button id="btnPlay" class="primary">▶ 试玩当前房间</button>
+  <button id="btnWorld" class="amber" title="查看地图全貌、拖拽编排关卡顺序、配置整关与每关摄像机设置">🗺 整体关卡编排</button>
   <button id="btnTemplate">模板</button>
   <div class="sep"></div>
   <button id="btnExportTscn">导出 Godot 关卡 (.tscn)</button>
@@ -251,6 +360,42 @@
 
   <!-- 右栏：检查器 / 房间设置 / 指标 -->
   <div id="sidebarR"><div class="panelHeading">检查器</div><div class="panelBody" id="inspector"></div></div>
+</div>
+
+<!-- 独立视口：游戏整体关卡编排（不影响单房编辑逻辑） -->
+<div id="worldView" aria-label="游戏整体关卡编排视口">
+  <div id="worldSidebarL">
+    <div class="wHeaderRow">
+      <h3>关卡顺序编排</h3>
+      <span class="pill" id="worldRoomCount">1 关</span>
+    </div>
+    <div id="worldRoomList"></div>
+    <div class="wListFooter">
+      <button id="worldAddRoom" class="primary">＋ 新增房间</button>
+      <button id="worldImportRoom">导入房间</button>
+    </div>
+  </div>
+  <div id="worldCenter">
+    <div id="worldToolbar">
+      <button id="btnWorldFitAll">适应全图</button>
+      <button id="btnWorldFocus">聚焦选中</button>
+      <label class="wCheck"><input type="checkbox" id="chkWorldCam" checked> 摄像机框</label>
+      <label class="wCheck"><input type="checkbox" id="chkWorldFlow" checked> 衔接流向</label>
+      <label class="wCheck"><input type="checkbox" id="chkWorldGrid"> 房间网格</label>
+      <label class="wCheck"><input type="checkbox" id="chkWorldLabels" checked> 房间标注</label>
+      <span style="flex:1"></span>
+      <span class="pill" id="worldZoomLabel">100%</span>
+    </div>
+    <div id="worldCanvasWrap"><canvas id="worldCv" aria-label="整关全貌画布" tabindex="0"></canvas></div>
+    <div id="worldCanvasStatus">
+      <span id="worldHintText">滚轮缩放 · 拖动背景平移 · 单击选房 · 拖动固定取景框调镜头 · 双击房间进入单房编辑</span>
+      <span id="worldSpanText"></span>
+    </div>
+  </div>
+  <div id="worldSidebarR">
+    <div class="panelHeading">整关与分关设置</div>
+    <div class="panelBody" id="worldInspector"></div>
+  </div>
 </div>
 
 <div id="modal"><div id="modalBox"></div></div>
@@ -464,8 +609,39 @@ function syncArcCells(e){
   if (Number(p.shape) === 1){ e.cw = r*2; e.ch = r; }
   else { e.cw = r; e.ch = r; }
 }
+function defaultWorld(){
+  return {
+    title: '',
+    cameraMode: 1,
+    cameraSmoothing: 0.12,
+    cameraWidth: 792,
+    cameraHeight: 552,
+    defaultGapRows: 2,
+    finishOnDockContact: true,
+  };
+}
+function readWorld(data){
+  const def = defaultWorld();
+  if (!data || typeof data !== 'object') return def;
+  return {
+    title: String(data.title ?? def.title),
+    cameraMode: clamp(Math.round(Number(data.cameraMode ?? def.cameraMode) || 0), 0, 3),
+    cameraSmoothing: clamp(Number.isFinite(Number(data.cameraSmoothing)) ? Number(data.cameraSmoothing) : def.cameraSmoothing, 0, 1),
+    cameraWidth: clamp(Math.round(Number(data.cameraWidth) || def.cameraWidth), 160, 4096),
+    cameraHeight: clamp(Math.round(Number(data.cameraHeight) || def.cameraHeight), 120, 4096),
+    defaultGapRows: clamp(Number.isFinite(Number(data.defaultGapRows)) ? Math.round(Number(data.defaultGapRows)) : def.defaultGapRows, 0, 40),
+    finishOnDockContact: data.finishOnDockContact !== false,
+  };
+}
 function newRoom(name, withFloor=true){
-  const r = {title:name, hint:'', cols:48, rows:28, cameraMode:2, entities:[]};
+  const r = {
+    title:name, hint:'', cols:48, rows:28,
+    offsetX:0, gapRows:null,
+    inheritCamera:false, cameraMode:2,
+    cameraCellX:0, cameraCellY:0, cameraSizeW:0, cameraSizeH:0,
+    showGuides:true, accentColor:'', notes:'',
+    entities:[],
+  };
   if (withFloor){
     r.entities.push({type:'platform', cx:0, cy:r.rows-1, cw:r.cols, ch:1, params:{kind:0}});
     r.entities.push({type:'spawn', cx:3, cy:r.rows-1, cw:1, ch:1, params:{}});
@@ -483,7 +659,7 @@ function newProject(){
     {type:'conveyor', cx:28, cy:27, cw:5,  ch:1, params:{direction:1, speed:190, reverse_on_channel:true}},
     {type:'talk',     cx:4,  cy:25, cw:4,  ch:2, params:{speaker:'老技师', text:'这口井最近不太稳。\n按 S 蓄力，松手就能把自己弹出去。\n按 E 继续。', radius_cells:4, one_shot:false}},
   );
-  return {v:2, tuning:defaultTuning(), rooms:[r]};
+  return {v:2, tuning:defaultTuning(), world:defaultWorld(), rooms:[r]};
 }
 
 let proj = null;
@@ -527,9 +703,11 @@ function readTuning(data, fallback){
 function readProject(data){
   if (!Array.isArray(data?.rooms) || !data.rooms.length) throw new Error('存档至少需要一个房间');
   const tuning = readTuning(data.tuning);
+  const world = readWorld(data.world);
   return {
     v:2,
     tuning,
+    world,
     rooms:data.rooms.map((room, index) => {
       if (!Array.isArray(room?.entities)) throw new Error(`房间 ${index+1} 缺少积木列表`);
       const cols = clamp(Math.round(Number(room.cols) || 48), 8, 160);
@@ -548,7 +726,7 @@ function readProject(data){
         const cx = clamp(Math.round(Number(entity.cx) || 0), 0, cols - 1);
         const cy = clamp(Math.round(Number(entity.cy) || 0), 0, rows - 1);
         const cw = def.single ? 1 : clamp(Math.round(Number(entity.cw) || 1), 1, cols - cx);
-        const ch = (def.single || def.thin || def.strip) ? 1 : clamp(Math.round(Number(entity.ch) || 1), 1, rows - cy);
+        const ch = def.single ? 1 : clamp(Math.round(Number(entity.ch) || 1), 1, rows - cy);
         const params = {...DEFAULT_PARAMS[type]};
         for (const param of def.params || []){
           const value = entity.params?.[param.k];
@@ -569,9 +747,28 @@ function readProject(data){
         return e;
       });
       const spawn = entities.find(entity => entity.type === 'spawn');
-      return {title:String(room.title || `房间${index+1}`), hint:String(room.hint || ''),
-        cols, rows, cameraMode:clamp(Math.round(Number(room.cameraMode ?? 2) || 0), 0, 3),
-        entities:entities.filter(entity => entity.type !== 'spawn' || entity === spawn)};
+      const cameraMode = clamp(Math.round(Number(room.cameraMode ?? 2) || 0), 0, 3);
+      const inheritCamera = typeof room.inheritCamera === 'boolean' ? room.inheritCamera : (cameraMode === 1 && room.cameraMode === 1 ? true : false);
+      const gapRaw = room.gapRows;
+      const gapRows = (gapRaw !== null && gapRaw !== undefined && gapRaw !== '' && Number.isFinite(Number(gapRaw)))
+        ? clamp(Math.round(Number(gapRaw)), 0, 40) : null;
+      return {
+        title:String(room.title || `房间${index+1}`),
+        hint:String(room.hint || ''),
+        cols, rows,
+        offsetX:clamp(Math.round(Number(room.offsetX) || 0), -160, 160),
+        gapRows,
+        inheritCamera,
+        cameraMode,
+        cameraCellX:clamp(Math.round(Number(room.cameraCellX) || 0), -80, 160),
+        cameraCellY:clamp(Math.round(Number(room.cameraCellY) || 0), -80, 120),
+        cameraSizeW:clamp(Math.round(Number(room.cameraSizeW) || 0), 0, 4096),
+        cameraSizeH:clamp(Math.round(Number(room.cameraSizeH) || 0), 0, 4096),
+        showGuides:room.showGuides !== false,
+        accentColor:typeof room.accentColor === 'string' ? room.accentColor : '',
+        notes:typeof room.notes === 'string' ? room.notes : '',
+        entities:entities.filter(entity => entity.type !== 'spawn' || entity === spawn),
+      };
     }),
   };
 }
@@ -620,22 +817,33 @@ function autosave(control = null){
   }, 350);
 }
 
-/* ── 房间纵向偏移（网页里把房间竖着叠起来） ─────────────────────────────── */
-function roomOffsets(){
-  const offs = [];
+/* ── 房间世界偏移（网页里把房间竖着叠起来，并支持整关横向对齐与落差设置） ─ */
+function roomLayout(){
+  const defaultGap = clamp(Math.round(Number(proj.world?.defaultGapRows ?? 2)), 0, 40);
+  const layouts = [];
   let y = 0;
-  for (const r of proj.rooms){ offs.push(y); y += r.rows + 2; }
-  return offs;
+  for (const r of proj.rooms){
+    const x0 = Math.round(Number(r.offsetX) || 0);
+    const gap = (r.gapRows !== null && r.gapRows !== undefined && r.gapRows !== '' && Number.isFinite(Number(r.gapRows)))
+      ? clamp(Math.round(Number(r.gapRows)), 0, 40) : defaultGap;
+    layouts.push({x0, y0:y, gap});
+    y += r.rows + gap;
+  }
+  return layouts;
 }
-function roomY0(i){ return roomOffsets()[i]; }
+function roomOffsets(){ return roomLayout().map(l => l.y0); }
+function roomX0(i){ return roomLayout()[i]?.x0 ?? 0; }
+function roomY0(i){ return roomLayout()[i]?.y0 ?? 0; }
 
-/* ── 实体几何（世界像素；网页世界坐标 = 每间房自己的格子 + 纵向偏移） ───── */
+/* ── 实体几何（世界像素；网页世界坐标 = 每间房自己的格子 + 房间偏移） ────── */
 function entityRect(e, roomIdx){
   const def = KINDS[e.type];
-  let x = e.cx*CELL, y = (roomY0(roomIdx) + e.cy)*CELL;
+  let x = (roomX0(roomIdx) + e.cx)*CELL, y = (roomY0(roomIdx) + e.cy)*CELL;
   let w = e.cw*CELL, h = e.ch*CELL;
-  if (def.strip) h = def.strip;
-  else if (def.thin) h = TERRAIN_STRIP[e.type] || 24;
+  if (e.ch <= 1){
+    if (def.strip) h = def.strip;
+    else if (def.thin) h = TERRAIN_STRIP[e.type] || 24;
+  }
   return {x, y, w, h};
 }
 function entityWorldCenter(e, roomIdx){
@@ -901,9 +1109,6 @@ function pistonRodRect(c, extension = c.pistonExtension){
 function compCollisionRects(c){
   switch (c.type){
     case 'damping': case 'moving_damping': return [];
-    case 'trampoline': return [{x:c.rect.x,y:c.rect.y,w:c.rect.w,h:18}];
-    case 'ice': case 'conveyor': return [{x:c.rect.x,y:c.rect.y,w:c.rect.w,h:16}];
-    case 'goal': return [{x:c.rect.x,y:c.rect.y,w:c.rect.w,h:12}];
     case 'one_way': return [oneWayRect(c)];
     case 'piston': return [c.rect, pistonRodRect(c)];
     default: return [c.rect];
@@ -1012,8 +1217,8 @@ class Sim {
     this.fDown = false; this.fHold = 0; this.fTriggered = false;
     this.lastRelease = null;
     this.activeRoom = activeRoom;
-    // 导出的场景根节点写 finish_on_dock_contact = true；网页预览跟导出保持一致。
-    this.finishOnDock = true;
+    // 导出的场景根节点写 finish_on_dock_contact；网页预览跟导出保持一致。
+    this.finishOnDock = proj.world?.finishOnDockContact !== false;
     this.fxQueue = [];
   }
   fxEvent(type, data = {}){
@@ -1138,7 +1343,7 @@ class Sim {
   placePlayer(idx = this.activeRoom){
     const C = this.tuning.cell;
     const room = proj.rooms[idx];
-    const spawn = this.spawns.find(s => s.roomIdx === idx) || {x:3*C, y:(roomY0(idx)+room.rows-1)*C};
+    const spawn = this.spawns.find(s => s.roomIdx === idx) || {x:(roomX0(idx)+3)*C, y:(roomY0(idx)+room.rows-1)*C};
     this.place(spawn.x, spawn.y - this.tuning.footHeight/2);
   }
 
@@ -1268,9 +1473,11 @@ class Sim {
     const margin = CELL*20;
     const search = {x:Math.min(from.x,target.x)-margin,y:Math.min(from.y,target.y)-margin,
       w:Math.abs(from.x-target.x)+2*margin,h:Math.abs(from.y-target.y)+2*margin};
-    const maxX = Math.max(...proj.rooms.map(room=>room.cols*CELL));
+    const layouts = roomLayout();
+    const minX = Math.min(...layouts.map(l => l.x0*CELL), from.x, target.x);
+    const maxX = Math.max(...proj.rooms.map((room,i)=>(layouts[i].x0+room.cols)*CELL), from.x, target.x);
     const last = proj.rooms.length-1;
-    const maxY = Math.max((roomY0(last)+proj.rooms[last].rows+10)*CELL,from.y,target.y);
+    const maxY = Math.max((layouts[last].y0+proj.rooms[last].rows+10)*CELL,from.y,target.y);
     const points = [from,target];
     const seen = new Set();
     for (const box of [...obstacles.boxes,...obstacles.arcs.map(arc=>arc.box)]){
@@ -1279,7 +1486,7 @@ class Sim {
         for (const y of [box.y-0.08,box.y+box.h+0.08]){
           const key = `${x},${y}`;
           const point = v(x,y);
-          if (x < body.hw || x > maxX-body.hw || y < body.hh || y > maxY
+          if (x < minX+body.hw || x > maxX-body.hw || y < body.hh || y > maxY
               || seen.has(key) || !clear(point,point)) continue;
           seen.add(key);
           points.push(point);
@@ -2664,10 +2871,11 @@ class Sim {
 
   roomAt(x, y){
     const C = this.tuning.cell;
-    const offs = roomOffsets();
+    const layouts = roomLayout();
     for (let i = 0; i < proj.rooms.length; i++){
-      const y0 = offs[i]*C, y1 = y0 + proj.rooms[i].rows*C;
-      if (x >= 0 && x < proj.rooms[i].cols*C && y >= y0 && y < y1) return i;
+      const x0 = layouts[i].x0*C, x1 = x0 + proj.rooms[i].cols*C;
+      const y0 = layouts[i].y0*C, y1 = y0 + proj.rooms[i].rows*C;
+      if (x >= x0 && x < x1 && y >= y0 && y < y1) return i;
     }
     return -1;
   }
@@ -2715,8 +2923,8 @@ function fitView(){
   const roomW = room.cols*CELL, roomH = room.rows*CELL;
   const scale = Math.min(Math.max(1, w-48)/roomW, Math.max(1, h-84)/roomH, 2.0);
   view.scale = scale;
-  view.ox = w/2 - roomW*scale/2;
-  view.oy = h/2 - (roomY0(activeRoom) + room.rows*0.5)*CELL*scale;
+  view.ox = w/2 - (roomX0(activeRoom)*CELL + roomW*0.5)*scale;
+  view.oy = h/2 - (roomY0(activeRoom)*CELL + roomH*0.5)*scale;
   const grid = document.getElementById('canvasGrid');
   if (grid) grid.textContent = `${room.cols} × ${room.rows} 格 · ${CELL} px/格 · 房间 ${activeRoom+1}/${proj.rooms.length}`;
 }
@@ -2727,10 +2935,10 @@ function cellAt(sx,sy){
   return {cx:Math.floor(wx/CELL), cy:Math.floor(wy/CELL - roomY0(0))};
 }
 function locateRow(cy){
-  const offs = roomOffsets();
+  const layouts = roomLayout();
   for (let i = 0; i < proj.rooms.length; i++){
-    const top = offs[i], bottom = top + proj.rooms[i].rows;
-    if (cy >= top && cy < bottom + (i < proj.rooms.length-1 ? 2 : 0))
+    const top = layouts[i].y0, bottom = top + proj.rooms[i].rows;
+    if (cy >= top && cy < bottom + (i < proj.rooms.length-1 ? layouts[i].gap : 0))
       return cy < bottom ? {room:i, cy:cy-top} : null;
   }
   return null;
@@ -2818,14 +3026,12 @@ function deleteSelected(hit = selected){
 function commitPaint(from, to){
   const def = KINDS[brush];
   const room = proj.rooms[activeRoom];
-  const cx1 = Math.min(from.cx,to.cx), cx2 = Math.max(from.cx,to.cx);
+  const cx1 = Math.min(from.cx,to.cx) - roomX0(activeRoom), cx2 = Math.max(from.cx,to.cx) - roomX0(activeRoom);
   const cy1 = Math.min(from.cy,to.cy), cy2 = Math.max(from.cy,to.cy);
   let cw = cx2-cx1+1, ch = cy2-cy1+1;
-  if (def.thin || def.strip) ch = 1;
   if (def.single){ cw = 1; ch = 1; }
   if (cw === 1 && ch === 1 && def.defCells && !def.fixed){
     cw = def.defCells[0]; ch = def.defCells[1];
-    if (def.thin || def.strip) ch = 1;
   }
   const cy = cy1 - roomY0(activeRoom);
   if (cx1 < 0 || cy < 0 || cx1+cw > room.cols || cy+ch > room.rows){
@@ -3007,12 +3213,14 @@ function renderInspector(){
     html += `<div class="title">${def.name}${e.type==='arc'||e.type==='talk'?'<span class="tag new">新</span>':''}</div>`;
     if (def.fixed){
       html += `<div class="insRow"><label>占格</label><span class="tag">${e.cw} × ${e.ch}</span><span class="insNote" style="margin:0;padding:2px 6px">半径模式</span></div>`;
+    } else if (def.single){
+      html += `<div class="insRow"><label>占格</label><span class="tag">1 × 1</span></div>`;
     } else {
       html += `<div class="insRow"><label>格数 宽×高</label>
-        <input type="number" data-e="cw" value="${e.cw}" min="1" max="160" style="width:58px">
-        <input type="number" data-e="ch" value="${e.ch}" min="1" max="120" style="width:58px"></div>`;
+        <input type="number" data-e="cw" value="${e.cw}" min="1" max="${room.cols - e.cx}" style="width:58px">
+        <input type="number" data-e="ch" value="${e.ch}" min="1" max="${room.rows - e.cy}" style="width:58px"></div>`;
     }
-    if (def.thin || def.strip) html += `<div class="insNote">薄条组件：高度只有一条碰撞条（地形 24 px，组件 ${def.strip||24} px），格子高按 1 处理。</div>`;
+    if (def.thin || def.strip) html += `<div class="insNote">高为 1 格时保持薄条厚度（${def.strip||TERRAIN_STRIP[e.type]||24} px）；设为 2 格及以上按整格高度（${CELL} px/格）生效。</div>`;
     if (e.type === 'spawn') html += `<div class="insNote">出生点标记指向<b>地板那一格</b>：脚底会落在这个格子的上沿。</div>`;
     if (e.type === 'trampoline') html += '<div class="insNote">踩上顶面立即弹高指定格数，保留横向惯性。正在蓄力时会打断这次蓄力。0 格关闭玩家弹射。</div>';
     for (const pd of def.params || []) html += renderParamInput(e, pd);
@@ -3074,18 +3282,32 @@ function renderParamInput(e, pd){
 function bindInspector(el){
   el.querySelectorAll('[data-e]').forEach(inp => {
     const key = inp.dataset.e;
+    const applySize = (syncInput) => {
+      if (!selected) return;
+      const room = selected.room;
+      const e = room.entities[selected.index];
+      const parsed = parseInt(inp.value, 10);
+      if (!Number.isFinite(parsed)){
+        if (syncInput) inp.value = e[key];
+        return;
+      }
+      const max = key === 'cw' ? room.cols - e.cx : room.rows - e.cy;
+      const value = clamp(parsed, 1, Math.max(1, max));
+      e[key] = value;
+      if (syncInput) inp.value = value;
+      autosave(inp);
+    };
+    if (key === 'cw' || key === 'ch'){
+      inp.addEventListener('input', () => applySize(false));
+      inp.addEventListener('change', () => applySize(true));
+      return;
+    }
     const event = (inp.type === 'text' || inp.tagName === 'TEXTAREA') ? 'input' : 'change';
     inp.addEventListener(event, () => {
       if (!selected) return;
       const room = selected.room;
       const e = room.entities[selected.index];
-      if (key === 'cw' || key === 'ch'){
-        let value = Math.max(1, parseInt(inp.value)||1);
-        if (key === 'cw') value = Math.min(value, room.cols - e.cx);
-        else value = Math.min(value, room.rows - e.cy);
-        if ((KINDS[e.type].thin || KINDS[e.type].strip) && key === 'ch') value = 1;
-        e[key] = value;
-      } else if (key === 'active'){
+      if (key === 'active'){
         e.params.active = inp.checked;
       } else {
         e.params[key] = inp.value;
@@ -3185,9 +3407,9 @@ function drawEditor(){
   const w = cv.width/(window.devicePixelRatio||1), h = cv.height/(window.devicePixelRatio||1);
   ctx.clearRect(0,0,w,h);
   ctx.fillStyle = '#080f17'; ctx.fillRect(0,0,w,h);
-  const s = view.scale, offs = roomOffsets();
+  const s = view.scale, layouts = roomLayout();
   proj.rooms.forEach((room,i) => {
-    const [rx,ry] = w2s(0, offs[i]*CELL);
+    const [rx,ry] = w2s(layouts[i].x0*CELL, layouts[i].y0*CELL);
     const rw = room.cols*CELL*s, rh = room.rows*CELL*s;
     ctx.fillStyle = i===activeRoom ? '#0c1926' : '#0a141d';
     ctx.fillRect(rx,ry,rw,rh);
@@ -3223,7 +3445,6 @@ function drawEditor(){
     const cx1 = Math.min(drag.from.cx,drag.cur.cx), cx2 = Math.max(drag.from.cx,drag.cur.cx);
     const cy1 = Math.min(drag.from.cy,drag.cur.cy), cy2 = Math.max(drag.from.cy,drag.cur.cy);
     let cw = cx2-cx1+1, ch = cy2-cy1+1;
-    if (def.thin||def.strip) ch = 1;
     if (def.single){ cw=1; ch=1; }
     const [px,py] = w2s(cx1*CELL, cy1*CELL);
     ctx.fillStyle = hexA(def.sw,0.4);
@@ -3238,7 +3459,8 @@ function drawEditor(){
   }
   if (!playing && cv._hover && brush){
     const loc = locateRow(cv._hover.cy);
-    if (loc && loc.room === activeRoom && cv._hover.cx >= 0 && cv._hover.cx < proj.rooms[activeRoom].cols){
+    const x0 = roomX0(activeRoom);
+    if (loc && loc.room === activeRoom && cv._hover.cx >= x0 && cv._hover.cx < x0 + proj.rooms[activeRoom].cols){
       const [px,py] = w2s(cv._hover.cx*CELL, (roomY0(activeRoom)+loc.cy)*CELL);
       ctx.strokeStyle = 'rgba(226,240,239,.35)';
       ctx.strokeRect(px,py,CELL*s,CELL*s);
@@ -3778,13 +4000,13 @@ function drawPlay(){
   const w = cv.width/(window.devicePixelRatio||1), h = cv.height/(window.devicePixelRatio||1);
   ctx.clearRect(0,0,w,h);
   ctx.fillStyle = '#080f17'; ctx.fillRect(0,0,w,h);
-  const s = view.scale, offs = roomOffsets();
+  const s = view.scale, layouts = roomLayout();
   ctx.save();
   const sx = playFx.shake > 0 ? (Math.random()-0.5)*playFx.shake : 0;
   const sy = (playFx.shake > 0 ? (Math.random()-0.5)*playFx.shake : 0) - playFx.lookAheadY*s;
   ctx.translate(sx, sy);
   proj.rooms.forEach((room,i) => {
-    const [rx,ry] = w2s(0, offs[i]*CELL);
+    const [rx,ry] = w2s(layouts[i].x0*CELL, layouts[i].y0*CELL);
     const rw = room.cols*CELL*s, rh = room.rows*CELL*s;
     ctx.fillStyle = i===activeRoom ? '#0c1926' : '#0a141d';
     ctx.fillRect(rx,ry,rw,rh);
@@ -4156,8 +4378,8 @@ window.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyZ'){
     e.preventDefault();
     undoEdit();
-  } else if ((e.code === 'Delete' || e.code === 'Backspace') && selected){ e.preventDefault(); deleteSelected(); }
-  else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyD' && selected){ e.preventDefault(); duplicateSelected(); }
+  } else if (!worldMode && (e.code === 'Delete' || e.code === 'Backspace') && selected){ e.preventDefault(); deleteSelected(); }
+  else if (!worldMode && (e.ctrlKey || e.metaKey) && e.code === 'KeyD' && selected){ e.preventDefault(); duplicateSelected(); }
 });
 window.addEventListener('focusout', e => {
   if (undoControl === e.target) undoControl = null;
@@ -4255,15 +4477,17 @@ function download(name, text, mime='text/plain'){
   setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
 }
 function levelName(){
+  const wt = proj.world?.title?.trim();
   const r = proj.rooms[0];
-  return (r && r.title ? r.title : '关卡').replace(/[^\w\u4e00-\u9fa5-]/g,'') || '关卡';
+  return (wt || (r && r.title ? r.title : '关卡')).replace(/[^\w\u4e00-\u9fa5-]/g,'') || '关卡';
 }
 function fmtNum(n){ return Number.isFinite(Number(n)) ? String(Number(n)) : '0'; }
 function q(s){ return JSON.stringify(String(s)); }
 
 function buildTscn(){
   const C = CELL;
-  const offs = roomOffsets();
+  const layouts = roomLayout();
+  const world = readWorld(proj.world);
   const exts = [];
   function ext(type,path){
     const found = exts.find(e=>e.path===path);
@@ -4304,17 +4528,25 @@ function buildTscn(){
     const roomName = uname('Room'+String(ri+1).padStart(2,'0'));
     const spawn = room.entities.find(e=>e.type==='spawn');
     const spawnCell = spawn ? {x:spawn.cx,y:spawn.cy} : {x:3,y:room.rows-1};
+    const lay = layouts[ri];
     nodes += `\n[node name="${roomName}" type="Node2D" parent="Level"]\n`;
     nodes += `script = ExtResource("${ROOM}")\n`;
     nodes += `room_cells = Rect2i(0, 0, ${room.cols}, ${room.rows})\n`;
     nodes += `checkpoint_cell = Vector2i(${spawnCell.x}, ${spawnCell.y})\n`;
-    if (offs[ri]) nodes += `position = Vector2(0, ${offs[ri]*C})\n`;
+    if (lay.x0 || lay.y0) nodes += `position = Vector2(${lay.x0*C}, ${lay.y0*C})\n`;
     nodes += `title = ${q(room.title||'')}\n`;
     if (room.hint) nodes += `hint = ${q(room.hint)}\n`;
-    if (Number(room.cameraMode) !== 1){
+    if (room.cameraCellX || room.cameraCellY)
+      nodes += `camera_cell = Vector2i(${Math.round(room.cameraCellX)||0}, ${Math.round(room.cameraCellY)||0})\n`;
+    if (room.inheritCamera){
+      nodes += `inherit_camera = true\n`;
+    } else {
       nodes += `inherit_camera = false\n`;
       nodes += `camera_mode = ${Number(room.cameraMode)||0}\n`;
     }
+    if (room.cameraSizeW > 0 && room.cameraSizeH > 0)
+      nodes += `camera_size_override = Vector2i(${Math.round(room.cameraSizeW)}, ${Math.round(room.cameraSizeH)})\n`;
+    if (room.showGuides === false) nodes += `show_guides = false\n`;
     nodes += '\n';
     const counters = {};
     for (const e of room.entities){
@@ -4357,7 +4589,8 @@ function buildTscn(){
 
   let out = `[gd_scene load_steps=${exts.length+1} format=3]\n\n`;
   for (const e of exts) out += `[ext_resource type="${e.type}" path="${e.path}" id="${e.id}"]\n`;
-  out += `\n[node name="Coilfall" type="Node2D"]\nscript = ExtResource("${GAME}")\nfinish_on_dock_contact = true\n`;
+  out += `\n[node name="Coilfall" type="Node2D"]\nscript = ExtResource("${GAME}")\nfinish_on_dock_contact = ${world.finishOnDockContact ? 'true' : 'false'}\n`;
+  out += `camera_mode = ${world.cameraMode}\ncamera_smoothing = ${fmtNum(world.cameraSmoothing)}\ncamera_size = Vector2i(${world.cameraWidth}, ${world.cameraHeight})\n`;
   out += `split_launch_speed = ${fmtNum(proj.tuning.splitImpulse)}\nsplit_air_speed_limit = ${fmtNum(proj.tuning.splitAirSpeedLimit)}\n`;
   out += `\n[node name="Level" type="Node2D" parent="."]\nscript = ExtResource("${LEVEL}")\n`;
   out += nodes;
@@ -4422,6 +4655,7 @@ function loadJson(){
     proj = loaded;
     activeRoom = 0; selected = null; brush = null;
     autosave(); renderAll();
+    if (worldMode) fitWorldView();
     flash('读档完成');
   });
 }
@@ -4485,7 +4719,8 @@ function loadRoomJson(){
       autosave();
       modal.classList.remove('on');
       renderAll();
-      cv.focus();
+      if (worldMode) fitWorldView();
+      else cv.focus();
       flash(`已导入：${room.title}`);
     });
   });
@@ -4495,11 +4730,11 @@ document.getElementById('btnSave').addEventListener('click', saveJson);
 document.getElementById('btnLoad').addEventListener('click', loadJson);
 document.getElementById('btnHelp').addEventListener('click', ()=>showHelp('怎么用这个工具', `
 <b>① 拼关卡</b>（左栏「积木」）
-　16 px 网格。选一个积木 → 在画布上拖拽摆放（拖多远就多大）。
+　16 px 网格。选一个积木 → 在画布上拖拽摆放（拖多远就多大，移动平台/冰面/传送带/蹦床/目标台/闸门等均可改高）。
 　圆弧轨道：拖出的框决定半径；之后在检查器改形状/凹凸/半径。
 　对话点：拖出气泡区域，检查器里写说话人和多行对话。
 　右键删除；选中后拖动 = 移动；Del 删除；Ctrl+D 复制；Ctrl+Z 撤回。
-　顶部房间条可以加房间（竖井往下叠）、复制、删除。
+　顶部房间条可以加房间（竖井往下叠）、复制、删除；点顶栏「🗺 整体关卡编排」可进入全图总览视口，拖拽排序关卡、查看整体样貌并配置整关与每关摄像机设置。
 
 <b>② 试玩</b>（顶栏 ▶）
 　<span class="key">A</span><span class="key">D</span> 移动　<span class="key">S</span> 蓄力松开发射　
@@ -4632,6 +4867,7 @@ document.getElementById('btnTemplate').addEventListener('click', () => {
     selected = null;
     document.getElementById('modal').classList.remove('on');
     autosave(); renderRoomBar(); renderInspector(); fitView();
+    if (worldMode){ renderWorldView(); fitWorldView(); }
   }));
 });
 
@@ -4664,17 +4900,929 @@ window.editorSelfTest = function(){
     blocks:pilot.blocks.length,
   };
 };
-window.__COILFALL_EDITOR = {get proj(){return proj;}, get sim(){return sim;}, buildTscn, measureJump, deriveTuning, CELL};
+window.__COILFALL_EDITOR = {
+  get proj(){return proj;}, get sim(){return sim;}, get worldMode(){return worldMode;},
+  buildTscn, measureJump, deriveTuning, CELL,
+  entityRect, roomLayout, effectiveCamera, setWorldMode, moveRoomOrder,
+};
+
+/* ============================================================================
+   游戏整体关卡编排视口（独立于单房编辑与试玩逻辑）
+   ========================================================================== */
+const CAMERA_MODES = ['跟随玩家', '固定取景', '整间房', '整关'];
+const ROOM_ACCENTS = [
+  {name:'默认青', color:''},
+  {name:'琥珀', color:'#ffb476'},
+  {name:'冰蓝', color:'#8fd7ff'},
+  {name:'翠绿', color:'#6ee7b7'},
+  {name:'玫红', color:'#fb7185'},
+  {name:'紫罗兰', color:'#c084fc'},
+];
+
+let worldMode = false;
+const worldCam = {ox:40, oy:40, scale:0.45};
+const worldOpts = {showCamera:true, showFlow:true, showGrid:false, showLabels:true};
+let worldDrag = null;
+let worldDragRoomIdx = -1;
+const worldCv = document.getElementById('worldCv');
+const worldCtx = worldCv.getContext('2d');
+
+function ensureWorldState(){
+  if (!proj.world) proj.world = defaultWorld();
+  activeRoom = clamp(activeRoom, 0, Math.max(0, proj.rooms.length - 1));
+}
+
+function effectiveCamera(room){
+  const world = readWorld(proj.world);
+  const mode = room.inheritCamera ? world.cameraMode : (Number(room.cameraMode) || 0);
+  const w = (room.cameraSizeW > 0 && room.cameraSizeH > 0) ? room.cameraSizeW : world.cameraWidth;
+  const h = (room.cameraSizeW > 0 && room.cameraSizeH > 0) ? room.cameraSizeH : world.cameraHeight;
+  return {mode, w, h, inherited: !!room.inheritCamera};
+}
+
+function worldBoundsPx(){
+  const layouts = roomLayout();
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  proj.rooms.forEach((room, i) => {
+    const lay = layouts[i];
+    const x0 = lay.x0 * CELL, y0 = lay.y0 * CELL;
+    const x1 = x0 + room.cols * CELL, y1 = y0 + room.rows * CELL;
+    minX = Math.min(minX, x0); minY = Math.min(minY, y0);
+    maxX = Math.max(maxX, x1); maxY = Math.max(maxY, y1);
+    if (worldOpts.showCamera){
+      const cam = effectiveCamera(room);
+      if (cam.mode === 1){
+        const cx0 = x0 + (room.cameraCellX || 0) * CELL;
+        const cy0 = y0 + (room.cameraCellY || 0) * CELL;
+        minX = Math.min(minX, cx0); minY = Math.min(minY, cy0);
+        maxX = Math.max(maxX, cx0 + cam.w); maxY = Math.max(maxY, cy0 + cam.h);
+      }
+    }
+  });
+  if (!Number.isFinite(minX)) return {minX:0, minY:0, maxX:768, maxY:448};
+  return {minX, minY, maxX, maxY};
+}
+
+function resizeWorldCanvas(){
+  const wrap = document.getElementById('worldCanvasWrap');
+  if (!wrap) return {w:0, h:0};
+  const w = wrap.clientWidth, h = wrap.clientHeight;
+  if (!w || !h) return {w:0, h:0};
+  const dpr = window.devicePixelRatio || 1;
+  worldCv.width = Math.round(w * dpr);
+  worldCv.height = Math.round(h * dpr);
+  worldCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return {w, h};
+}
+
+function updateWorldZoomLabel(){
+  const el = document.getElementById('worldZoomLabel');
+  if (el) el.textContent = `${Math.round(worldCam.scale * 100)}%`;
+}
+
+function fitWorldView(){
+  const {w, h} = resizeWorldCanvas();
+  if (!w || !h) return;
+  const b = worldBoundsPx();
+  const bw = Math.max(CELL * 8, b.maxX - b.minX);
+  const bh = Math.max(CELL * 6, b.maxY - b.minY);
+  const scale = clamp(Math.min((w - 84) / bw, (h - 92) / bh), 0.08, 1.4);
+  worldCam.scale = scale;
+  worldCam.ox = w / 2 - (b.minX + bw / 2) * scale;
+  worldCam.oy = h / 2 - (b.minY + bh / 2) * scale;
+  updateWorldZoomLabel();
+  drawWorldOverview();
+}
+
+function focusWorldRoom(idx = activeRoom){
+  const {w, h} = resizeWorldCanvas();
+  if (!w || !h || !proj.rooms[idx]) return;
+  const room = proj.rooms[idx];
+  const lay = roomLayout()[idx];
+  const rw = room.cols * CELL, rh = room.rows * CELL;
+  const scale = clamp(Math.min((w - 96) / rw, (h - 110) / rh), 0.12, 1.8);
+  worldCam.scale = scale;
+  worldCam.ox = w / 2 - (lay.x0 * CELL + rw / 2) * scale;
+  worldCam.oy = h / 2 - (lay.y0 * CELL + rh / 2) * scale;
+  updateWorldZoomLabel();
+  drawWorldOverview();
+}
+
+function wWorld2Screen(wx, wy){
+  return [wx * worldCam.scale + worldCam.ox, wy * worldCam.scale + worldCam.oy];
+}
+function wScreen2World(sx, sy){
+  return [(sx - worldCam.ox) / worldCam.scale, (sy - worldCam.oy) / worldCam.scale];
+}
+
+function setWorldMode(on){
+  if (on && playing) stopPlay();
+  worldMode = !!on;
+  ensureWorldState();
+  document.getElementById('main').style.display = worldMode ? 'none' : '';
+  const wv = document.getElementById('worldView');
+  wv.classList.toggle('on', worldMode);
+  const btn = document.getElementById('btnWorld');
+  btn.classList.toggle('active', worldMode);
+  btn.textContent = worldMode ? '← 返回单房编辑' : '🗺 整体关卡编排';
+  if (worldMode){
+    renderWorldView();
+    requestAnimationFrame(() => fitWorldView());
+  } else {
+    selected = null;
+    renderRoomBar(); renderInspector(); setCursor(); fitView();
+  }
+}
+
+function enterRoomFromWorld(idx){
+  activeRoom = clamp(idx, 0, proj.rooms.length - 1);
+  editorSnapshot.room = activeRoom;
+  setWorldMode(false);
+}
+
+function playRoomFromWorld(idx){
+  activeRoom = clamp(idx, 0, proj.rooms.length - 1);
+  editorSnapshot.room = activeRoom;
+  setWorldMode(false);
+  startPlay();
+}
+
+function moveRoomOrder(fromIdx, toIdx){
+  if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= proj.rooms.length || toIdx >= proj.rooms.length) return;
+  const current = proj.rooms[activeRoom];
+  const [moved] = proj.rooms.splice(fromIdx, 1);
+  proj.rooms.splice(toIdx, 0, moved);
+  activeRoom = proj.rooms.indexOf(current);
+  if (activeRoom < 0) activeRoom = toIdx;
+  selected = null;
+  autosave();
+  renderRoomBar();
+  renderWorldView();
+}
+
+function renderWorldList(){
+  const list = document.getElementById('worldRoomList');
+  const countEl = document.getElementById('worldRoomCount');
+  if (!list) return;
+  if (countEl) countEl.textContent = `${proj.rooms.length} 关`;
+  const layouts = roomLayout();
+  let html = '';
+  proj.rooms.forEach((room, i) => {
+    const cam = effectiveCamera(room);
+    const gates = room.entities.filter(e => e.type === 'gate').length;
+    const docks = room.entities.filter(e => e.type === 'dock').length;
+    const hasSpawn = room.entities.some(e => e.type === 'spawn');
+    const accent = room.accentColor || '#7ef2ce';
+    const lay = layouts[i];
+    const camLabel = cam.inherited ? `继承·${CAMERA_MODES[cam.mode]}` : CAMERA_MODES[cam.mode];
+    html += `<div class="wRoomCard ${i===activeRoom?'active':''}" draggable="true" data-wri="${i}">
+      <span class="wStripe" style="background:${accent}"></span>
+      <div class="wRoomTop">
+        <span class="wDragHandle" title="拖拽调整顺序">⋮⋮</span>
+        <span class="wIdxBadge">${i+1}</span>
+        <span class="wRoomTitle">${escapeHtml(room.title || `房间${i+1}`)}</span>
+        <span class="wRoomDims">${room.cols}×${room.rows}</span>
+      </div>
+      <div class="wChips">
+        <span class="wChip cam">📷 ${camLabel}</span>
+        ${gates ? `<span class="wChip gate">闸门×${gates}</span>` : ''}
+        ${docks ? `<span class="wChip dock">🏁 回收站</span>` : ''}
+        ${!hasSpawn ? `<span class="wChip warn">⚠ 缺出生点</span>` : ''}
+        ${lay.x0 ? `<span class="wChip">X ${lay.x0>0?'+':''}${lay.x0}格</span>` : ''}
+        ${i < proj.rooms.length-1 ? `<span class="wChip">落差 ${lay.gap}格</span>` : ''}
+      </div>
+      <div class="wCardBtns">
+        <button data-wact="up" data-wri="${i}" ${i===0?'disabled':''} title="上移一关">↑</button>
+        <button data-wact="down" data-wri="${i}" ${i===proj.rooms.length-1?'disabled':''} title="下移一关">↓</button>
+        <button data-wact="dup" data-wri="${i}" title="复制本关">复制</button>
+        <button class="danger" data-wact="del" data-wri="${i}" ${proj.rooms.length<=1?'disabled':''} title="删除本关">删</button>
+        <button class="wEditBtn" data-wact="edit" data-wri="${i}">单房编辑</button>
+      </div>
+    </div>`;
+  });
+  list.innerHTML = html;
+
+  list.querySelectorAll('.wRoomCard').forEach(card => {
+    const idx = Number(card.dataset.wri);
+    card.addEventListener('click', e => {
+      if (e.target.closest('button')) return;
+      activeRoom = idx;
+      renderWorldView();
+    });
+    card.addEventListener('dblclick', e => {
+      if (e.target.closest('button')) return;
+      enterRoomFromWorld(idx);
+    });
+    card.addEventListener('dragstart', e => {
+      worldDragRoomIdx = idx;
+      card.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', String(idx));
+    });
+    card.addEventListener('dragend', () => {
+      worldDragRoomIdx = -1;
+      list.querySelectorAll('.wRoomCard').forEach(c => c.classList.remove('dragging','dragOverTop','dragOverBot'));
+    });
+    card.addEventListener('dragover', e => {
+      if (worldDragRoomIdx < 0 || worldDragRoomIdx === idx) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      const rect = card.getBoundingClientRect();
+      const topHalf = e.clientY < rect.top + rect.height / 2;
+      card.classList.toggle('dragOverTop', topHalf);
+      card.classList.toggle('dragOverBot', !topHalf);
+    });
+    card.addEventListener('dragleave', () => {
+      card.classList.remove('dragOverTop','dragOverBot');
+    });
+    card.addEventListener('drop', e => {
+      e.preventDefault();
+      const from = worldDragRoomIdx;
+      if (from < 0 || from === idx) return;
+      const rect = card.getBoundingClientRect();
+      const topHalf = e.clientY < rect.top + rect.height / 2;
+      let target = topHalf ? idx : idx + 1;
+      if (from < target) target -= 1;
+      worldDragRoomIdx = -1;
+      moveRoomOrder(from, clamp(target, 0, proj.rooms.length - 1));
+    });
+  });
+
+  list.querySelectorAll('[data-wact]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const idx = Number(btn.dataset.wri);
+      const act = btn.dataset.wact;
+      if (act === 'up') moveRoomOrder(idx, idx - 1);
+      else if (act === 'down') moveRoomOrder(idx, idx + 1);
+      else if (act === 'edit') enterRoomFromWorld(idx);
+      else if (act === 'dup'){
+        const copy = JSON.parse(JSON.stringify(proj.rooms[idx]));
+        copy.title = (copy.title || '房间') + '·副本';
+        proj.rooms.splice(idx + 1, 0, copy);
+        activeRoom = idx + 1; selected = null;
+        autosave(); renderRoomBar(); renderWorldView();
+      } else if (act === 'del'){
+        if (proj.rooms.length <= 1){ flash('至少要留一个房间'); return; }
+        proj.rooms.splice(idx, 1);
+        activeRoom = Math.min(activeRoom, proj.rooms.length - 1); selected = null;
+        autosave(); renderRoomBar(); renderWorldView();
+      }
+    });
+  });
+}
+
+function renderWorldInspector(){
+  const el = document.getElementById('worldInspector');
+  if (!el) return;
+  ensureWorldState();
+  const world = proj.world;
+  const room = proj.rooms[activeRoom];
+  const layouts = roomLayout();
+  const totalGates = proj.rooms.reduce((n, r) => n + r.entities.filter(e => e.type === 'gate').length, 0);
+  const totalDocks = proj.rooms.reduce((n, r) => n + r.entities.filter(e => e.type === 'dock').length, 0);
+  const missingSpawns = proj.rooms.filter(r => !r.entities.some(e => e.type === 'spawn')).length;
+  const b = worldBoundsPx();
+  const spanCols = Math.round((b.maxX - b.minX) / CELL);
+  const spanRows = Math.round((b.maxY - b.minY) / CELL);
+  const camEff = effectiveCamera(room);
+
+  const spanEl = document.getElementById('worldSpanText');
+  if (spanEl) spanEl.textContent = `全图跨度 ${spanCols} × ${spanRows} 格 (${Math.round(b.maxX-b.minX)}×${Math.round(b.maxY-b.minY)} px) · 共 ${proj.rooms.length} 关`;
+
+  el.innerHTML = `
+    <div class="wCard">
+      <h4><span>🌍 整关全局设置</span><span class="tag">Godot 根节点</span></h4>
+      <div class="insRow"><label>整关名称</label><input type="text" data-wg="title" value="${escapeHtml(world.title||'')}" placeholder="留空沿用首关名"></div>
+      <div class="insRow"><label>默认镜头模式</label><select data-wg="cameraMode">
+        ${CAMERA_MODES.map((n,i)=>`<option value="${i}" ${world.cameraMode===i?'selected':''}>${n}</option>`).join('')}
+      </select></div>
+      <div class="insRow"><label>镜头平滑(秒)</label><input type="number" data-wg="cameraSmoothing" value="${world.cameraSmoothing}" min="0" max="1" step="0.01" style="width:74px"></div>
+      <div class="insRow"><label>全局视野(px)</label>
+        <input type="number" data-wg="cameraWidth" value="${world.cameraWidth}" min="160" max="4096" step="8" style="width:66px">
+        <span style="color:var(--muted)">×</span>
+        <input type="number" data-wg="cameraHeight" value="${world.cameraHeight}" min="120" max="4096" step="8" style="width:66px">
+      </div>
+      <div class="wQuickBtns">
+        <button data-wpreset="792,552">792×552 默认</button>
+        <button data-wpreset="960,540">960×540</button>
+        <button data-wpreset="1280,720">1280×720</button>
+      </div>
+      <div class="insRow"><label>默认房间落差</label><input type="number" data-wg="defaultGapRows" value="${world.defaultGapRows}" min="0" max="40" step="1" style="width:66px"><span class="unit" style="color:var(--muted);font-size:10.5px">格</span></div>
+      <div class="insRow"><label>踩回收站通关</label><input type="checkbox" data-wg="finishOnDockContact" ${world.finishOnDockContact?'checked':''}></div>
+      <div class="wStatGrid">
+        <div class="wStat"><span>全图尺寸</span><b>${spanCols}×${spanRows} 格</b></div>
+        <div class="wStat"><span>闸门 / 回收站</span><b>${totalGates} / ${totalDocks}</b></div>
+        <div class="wStat"><span>房间总数</span><b>${proj.rooms.length} 关</b></div>
+        <div class="wStat"><span>出生点检查</span><b style="color:${missingSpawns?'var(--danger)':'var(--mint)'}">${missingSpawns?`缺 ${missingSpawns} 间`:'全部就绪'}</b></div>
+      </div>
+    </div>
+
+    <div class="wCard">
+      <h4><span>🏠 第 ${activeRoom+1} 关 · 宏观与镜头</span><span class="tag">#${activeRoom+1}/${proj.rooms.length}</span></h4>
+      <div class="wQuickBtns">
+        <button class="primary" id="wBtnEnterRoom">进入单房编辑</button>
+        <button id="wBtnPlayRoom">▶ 从本房试玩</button>
+      </div>
+      <div class="wQuickBtns">
+        <button id="wBtnTop" ${activeRoom===0?'disabled':''}>置顶</button>
+        <button id="wBtnUp" ${activeRoom===0?'disabled':''}>↑ 上移</button>
+        <button id="wBtnDown" ${activeRoom===proj.rooms.length-1?'disabled':''}>↓ 下移</button>
+        <button id="wBtnBot" ${activeRoom===proj.rooms.length-1?'disabled':''}>置底</button>
+      </div>
+      <div class="insRow"><label>房间名称</label><input type="text" data-wr="title" value="${escapeHtml(room.title||'')}"></div>
+      <div class="insRow"><label>进房提示</label><input type="text" data-wr="hint" value="${escapeHtml(room.hint||'')}"></div>
+      <div class="insRow"><label>宽 × 高(格)</label>
+        <input type="number" data-wr="cols" value="${room.cols}" min="8" max="160" style="width:60px">
+        <span style="color:var(--muted)">×</span>
+        <input type="number" data-wr="rows" value="${room.rows}" min="6" max="120" style="width:60px">
+      </div>
+      <div class="insRow"><label>横向偏移(格)</label><input type="number" data-wr="offsetX" value="${room.offsetX||0}" min="-160" max="160" style="width:68px"></div>
+      <div class="insRow"><label>下方落差(格)</label><input type="number" data-wr="gapRows" value="${room.gapRows??''}" min="0" max="40" placeholder="全局(${world.defaultGapRows})" style="width:86px"></div>
+      <div class="wQuickBtns">
+        <button id="wBtnAlignPrev" ${activeRoom===0?'disabled':''}>居中对齐上一关</button>
+        <button id="wBtnResetOffset">偏移归零</button>
+      </div>
+
+      <div class="sectionTitle">📷 本关摄像机</div>
+      <div class="insRow"><label>继承全局镜头</label><input type="checkbox" data-wr="inheritCamera" ${room.inheritCamera?'checked':''}></div>
+      <div class="insRow"><label>本关镜头模式</label><select data-wr="cameraMode" ${room.inheritCamera?'disabled':''}>
+        ${CAMERA_MODES.map((n,i)=>`<option value="${i}" ${room.cameraMode===i?'selected':''}>${n}</option>`).join('')}
+      </select></div>
+      <div class="noteLine" style="margin:0 0 8px">当前生效：<b>${CAMERA_MODES[camEff.mode]}</b>（视野 ${camEff.w}×${camEff.h} px）${camEff.mode===1?'，可在左侧全图画布直接拖动黄色取景框。':''}</div>
+      <div class="insRow"><label>取景起点(格)</label>
+        <input type="number" data-wr="cameraCellX" value="${room.cameraCellX||0}" min="-80" max="160" style="width:60px" title="固定取景框左上角 X（格）">
+        <span style="color:var(--muted)">,</span>
+        <input type="number" data-wr="cameraCellY" value="${room.cameraCellY||0}" min="-80" max="120" style="width:60px" title="固定取景框左上角 Y（格）">
+      </div>
+      <div class="wQuickBtns">
+        <button id="wBtnCamSpawn">取景框对准出生点</button>
+        <button id="wBtnCamZero">起点归零</button>
+      </div>
+      <div class="insRow"><label>视野覆盖(px)</label>
+        <input type="number" data-wr="cameraSizeW" value="${room.cameraSizeW||0}" min="0" max="4096" step="8" style="width:66px" title="0 表示沿用全局视野">
+        <span style="color:var(--muted)">×</span>
+        <input type="number" data-wr="cameraSizeH" value="${room.cameraSizeH||0}" min="0" max="4096" step="8" style="width:66px" title="0 表示沿用全局视野">
+      </div>
+      <div class="insRow"><label>Godot 辅助线</label><input type="checkbox" data-wr="showGuides" ${room.showGuides!==false?'checked':''}></div>
+
+      <div class="sectionTitle">🎨 章节标识与备注</div>
+      <div class="insRow"><label>章节色标</label>
+        <div class="wSwatches">${ROOM_ACCENTS.map(a=>`<button type="button" class="wSwatch ${(room.accentColor||'')===a.color?'active':''}" data-waccent="${a.color}" title="${a.name}" style="background:${a.color||'#7ef2ce'}"></button>`).join('')}</div>
+      </div>
+      <div class="insRow" style="align-items:flex-start"><label>策划备注</label><textarea data-wr="notes" placeholder="记录本关定位、衔接节奏、难度预期…">${escapeHtml(room.notes||'')}</textarea></div>
+    </div>
+  `;
+
+  el.querySelectorAll('[data-wg]').forEach(inp => {
+    const key = inp.dataset.wg;
+    const ev = (inp.type === 'text' || inp.type === 'number') ? 'input' : 'change';
+    inp.addEventListener(ev, () => {
+      if (key === 'title') world.title = inp.value;
+      else if (key === 'finishOnDockContact') world.finishOnDockContact = inp.checked;
+      else if (key === 'cameraMode') world.cameraMode = clamp(Number(inp.value)||0, 0, 3);
+      else if (key === 'cameraSmoothing'){
+        const val = parseFloat(inp.value);
+        if (!Number.isFinite(val)) return;
+        world.cameraSmoothing = clamp(val, 0, 1);
+      } else {
+        const val = parseInt(inp.value, 10);
+        if (!Number.isFinite(val)) return;
+        if (key === 'cameraWidth') world.cameraWidth = clamp(val, 160, 4096);
+        else if (key === 'cameraHeight') world.cameraHeight = clamp(val, 120, 4096);
+        else if (key === 'defaultGapRows') world.defaultGapRows = clamp(val, 0, 40);
+      }
+      autosave(inp);
+      renderWorldList();
+      drawWorldOverview();
+      if (key === 'cameraMode') renderWorldInspector();
+    });
+  });
+
+  el.querySelectorAll('[data-wpreset]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const [pw, ph] = btn.dataset.wpreset.split(',').map(Number);
+      world.cameraWidth = pw; world.cameraHeight = ph;
+      autosave(); renderWorldView();
+    });
+  });
+
+  el.querySelectorAll('[data-wr]').forEach(inp => {
+    const key = inp.dataset.wr;
+    const ev = (inp.type === 'text' || inp.tagName === 'TEXTAREA' || inp.type === 'number') ? 'input' : 'change';
+    inp.addEventListener(ev, () => {
+      const r = proj.rooms[activeRoom];
+      if (key === 'title' || key === 'hint' || key === 'notes'){
+        r[key] = inp.value;
+        autosave(inp); renderRoomBar(); renderWorldList(); drawWorldOverview();
+        return;
+      }
+      if (key === 'inheritCamera'){
+        r.inheritCamera = inp.checked;
+        autosave(inp); renderWorldView();
+        return;
+      }
+      if (key === 'showGuides'){
+        r.showGuides = inp.checked;
+        autosave(inp); drawWorldOverview();
+        return;
+      }
+      if (key === 'cameraMode'){
+        r.cameraMode = clamp(Number(inp.value)||0, 0, 3);
+        autosave(inp); renderWorldView();
+        return;
+      }
+      if (key === 'gapRows'){
+        if (inp.value.trim() === ''){
+          r.gapRows = null;
+          autosave(inp); renderWorldList(); drawWorldOverview();
+          return;
+        }
+        const val = parseInt(inp.value, 10);
+        if (!Number.isFinite(val)) return;
+        r.gapRows = clamp(val, 0, 40);
+        autosave(inp); renderWorldList(); drawWorldOverview();
+        return;
+      }
+      const val = parseInt(inp.value, 10);
+      if (!Number.isFinite(val)) return;
+      if (key === 'cols' || key === 'rows'){
+        r[key] = clamp(val, key==='cols'?8:6, key==='cols'?160:120);
+        for (const e of r.entities){
+          e.cx = Math.min(e.cx, r.cols-1); e.cy = Math.min(e.cy, r.rows-1);
+          e.cw = Math.min(e.cw, r.cols-e.cx); e.ch = Math.min(e.ch, r.rows-e.cy);
+          if (e.type === 'arc'){
+            let radius = e.params.radius_cells;
+            radius = Number(e.params.shape)===1
+              ? Math.min(radius, Math.floor((r.cols-e.cx)/2), r.rows-e.cy)
+              : Math.min(radius, r.cols-e.cx, r.rows-e.cy);
+            e.params.radius_cells = Math.max(1,radius);
+            syncArcCells(e);
+          }
+        }
+      } else if (key === 'offsetX') r.offsetX = clamp(val, -160, 160);
+      else if (key === 'cameraCellX') r.cameraCellX = clamp(val, -80, 160);
+      else if (key === 'cameraCellY') r.cameraCellY = clamp(val, -80, 120);
+      else if (key === 'cameraSizeW') r.cameraSizeW = clamp(val, 0, 4096);
+      else if (key === 'cameraSizeH') r.cameraSizeH = clamp(val, 0, 4096);
+      autosave(inp); renderWorldList(); drawWorldOverview();
+    });
+  });
+
+  el.querySelectorAll('[data-waccent]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      proj.rooms[activeRoom].accentColor = btn.dataset.waccent;
+      autosave(); renderWorldView();
+    });
+  });
+
+  el.querySelector('#wBtnEnterRoom')?.addEventListener('click', () => enterRoomFromWorld(activeRoom));
+  el.querySelector('#wBtnPlayRoom')?.addEventListener('click', () => playRoomFromWorld(activeRoom));
+  el.querySelector('#wBtnTop')?.addEventListener('click', () => moveRoomOrder(activeRoom, 0));
+  el.querySelector('#wBtnUp')?.addEventListener('click', () => moveRoomOrder(activeRoom, activeRoom - 1));
+  el.querySelector('#wBtnDown')?.addEventListener('click', () => moveRoomOrder(activeRoom, activeRoom + 1));
+  el.querySelector('#wBtnBot')?.addEventListener('click', () => moveRoomOrder(activeRoom, proj.rooms.length - 1));
+  el.querySelector('#wBtnAlignPrev')?.addEventListener('click', () => {
+    if (activeRoom <= 0) return;
+    const prev = proj.rooms[activeRoom - 1];
+    const curr = proj.rooms[activeRoom];
+    const prevCenter = (prev.offsetX || 0) + prev.cols / 2;
+    curr.offsetX = clamp(Math.round(prevCenter - curr.cols / 2), -160, 160);
+    autosave(); renderWorldView();
+  });
+  el.querySelector('#wBtnResetOffset')?.addEventListener('click', () => {
+    proj.rooms[activeRoom].offsetX = 0;
+    proj.rooms[activeRoom].gapRows = null;
+    autosave(); renderWorldView();
+  });
+  el.querySelector('#wBtnCamSpawn')?.addEventListener('click', () => {
+    const r = proj.rooms[activeRoom];
+    const cam = effectiveCamera(r);
+    const sp = r.entities.find(e => e.type === 'spawn');
+    const sx = sp ? sp.cx : 3, sy = sp ? sp.cy : r.rows - 1;
+    r.cameraCellX = clamp(Math.round(sx - cam.w / (2 * CELL)), -80, 160);
+    r.cameraCellY = clamp(Math.round(sy - cam.h / (2 * CELL)), -80, 120);
+    autosave(); renderWorldView();
+  });
+  el.querySelector('#wBtnCamZero')?.addEventListener('click', () => {
+    proj.rooms[activeRoom].cameraCellX = 0;
+    proj.rooms[activeRoom].cameraCellY = 0;
+    autosave(); renderWorldView();
+  });
+}
+
+function drawWorldEntity(g, e, roomIdx){
+  const def = KINDS[e.type];
+  const r = entityRect(e, roomIdx);
+  const s = worldCam.scale;
+  const [px, py] = wWorld2Screen(r.x, r.y);
+  const pw = Math.max(r.w * s, 1.5), ph = Math.max(r.h * s, 1.5);
+
+  if (e.type === 'spawn'){
+    const [cx, cy] = wWorld2Screen(r.x + r.w * 0.5, r.y - 6);
+    g.fillStyle = '#7ef2ce';
+    g.beginPath(); g.arc(cx, cy, Math.max(3, 5 * s), 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(126,242,206,.6)';
+    g.strokeRect(px, py, pw, ph);
+    return;
+  }
+  if (e.type === 'arc'){
+    const rad = Math.max(1, Math.round(Number(e.params.radius_cells)||4)) * CELL;
+    const shape = Number(e.params.shape)|0;
+    const pipe = Number(e.params.mode) === 1;
+    const P = p => wWorld2Screen(r.x + p.x, r.y + p.y);
+    const poly = pts => {
+      g.beginPath();
+      pts.forEach((p, idx) => { const [x, y] = P(p); idx ? g.lineTo(x, y) : g.moveTo(x, y); });
+      g.closePath();
+    };
+    g.fillStyle = pipe ? '#172a37' : '#263f4d';
+    g.strokeStyle = '#537b8f';
+    if (shape === 1){
+      const pts = [];
+      for (let i = 0; i <= 24; i++){
+        const a = (pipe ? 0 : Math.PI) + Math.PI * i / 24;
+        pts.push(v(rad + rad * Math.cos(a), (pipe ? 0 : rad) + rad * Math.sin(a)));
+      }
+      poly(pipe ? [v(0,0), v(0,rad), v(2*rad,rad), v(2*rad,0), ...pts] : [...pts, v(rad,rad)]);
+      g.fill(); g.stroke();
+    } else {
+      const [corner, u1, u2] = arcFrame(rad, Number(e.params.orientation)|0);
+      const sweep = Math.sign(u1.x*u2.y - u1.y*u2.x) || 1;
+      const pts = [];
+      for (let i = 0; i <= 16; i++){
+        pts.push(vadd(corner, vscale(vrot(u1, Math.PI/2 * sweep * i / 16), rad)));
+      }
+      poly(pipe ? [...pts, vadd(corner, vadd(vscale(u1,rad), vscale(u2,rad)))] : [corner, ...pts]);
+      g.fill(); g.stroke();
+    }
+    return;
+  }
+  if (hasMotion(e)){
+    const tr = vscale(motionTravel(e), s);
+    g.save();
+    g.strokeStyle = 'rgba(143,215,255,.5)';
+    g.setLineDash([4, 3]);
+    g.beginPath(); g.moveTo(px + pw/2, py + ph/2); g.lineTo(px + pw/2 + tr.x, py + ph/2 + tr.y); g.stroke();
+    g.strokeRect(px + tr.x, py + tr.y, pw, ph);
+    g.restore();
+  }
+  if (e.type === 'piston'){
+    const rod = pistonRodRect({e, rect:r, pistonExtension:1});
+    const [rx, ry] = wWorld2Screen(rod.x, rod.y);
+    g.fillStyle = 'rgba(94,132,146,.42)';
+    g.fillRect(rx, ry, Math.max(rod.w * s, 1.5), Math.max(rod.h * s, 1.5));
+  }
+  const medium = isDampingMedium(e);
+  g.fillStyle = medium ? 'rgba(143,215,255,.16)' : (e.type === 'talk' ? 'rgba(68,100,117,.22)' : def.sw);
+  g.fillRect(px, py, pw, ph);
+  if (e.type === 'gate'){
+    g.strokeStyle = '#ffb476'; g.lineWidth = Math.max(1, 1.5 * s); g.strokeRect(px, py, pw, ph); g.lineWidth = 1;
+  } else if (e.type === 'dock'){
+    g.strokeStyle = '#7ef2ce'; g.strokeRect(px, py, pw, ph);
+  } else if (e.type === 'trampoline'){
+    g.fillStyle = '#7ef2ce'; g.fillRect(px, py, pw, Math.max(2, 3 * s));
+  } else if (e.type === 'moving_platform'){
+    g.fillStyle = '#8fd7ff'; g.fillRect(px, py, pw, Math.max(2, 2.5 * s));
+  } else if (e.type === 'ice'){
+    g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(px, py, pw, Math.max(1.5, 2 * s));
+  } else if (medium || e.type === 'talk'){
+    g.strokeStyle = medium ? 'rgba(143,215,255,.55)' : 'rgba(126,242,206,.45)';
+    g.strokeRect(px, py, pw, ph);
+  }
+}
+
+function drawWorldOverview(){
+  if (!worldMode) return;
+  const wrap = document.getElementById('worldCanvasWrap');
+  if (!wrap) return;
+  const w = wrap.clientWidth, h = wrap.clientHeight;
+  if (!w || !h) return;
+  const dpr = window.devicePixelRatio || 1;
+  if (worldCv.width !== Math.round(w*dpr) || worldCv.height !== Math.round(h*dpr)) resizeWorldCanvas();
+
+  const g = worldCtx;
+  g.clearRect(0, 0, w, h);
+  g.fillStyle = '#070d15';
+  g.fillRect(0, 0, w, h);
+
+  const s = worldCam.scale;
+  const layouts = roomLayout();
+
+  // 背景参考网格
+  const stepPx = CELL * 8 * s;
+  if (stepPx >= 14){
+    g.strokeStyle = 'rgba(126,242,206,0.03)';
+    g.lineWidth = 1;
+    g.beginPath();
+    const ox = ((worldCam.ox % stepPx) + stepPx) % stepPx;
+    const oy = ((worldCam.oy % stepPx) + stepPx) % stepPx;
+    for (let x = ox; x < w; x += stepPx){ g.moveTo(x, 0); g.lineTo(x, h); }
+    for (let y = oy; y < h; y += stepPx){ g.moveTo(0, y); g.lineTo(w, y); }
+    g.stroke();
+  }
+
+  // 1. 房间底板与网格
+  proj.rooms.forEach((room, i) => {
+    const lay = layouts[i];
+    const [rx, ry] = wWorld2Screen(lay.x0 * CELL, lay.y0 * CELL);
+    const rw = room.cols * CELL * s, rh = room.rows * CELL * s;
+    const accent = room.accentColor || '#7ef2ce';
+    const isSel = i === activeRoom;
+
+    g.fillStyle = isSel ? '#0e1e2c' : '#0a141e';
+    g.fillRect(rx, ry, rw, rh);
+
+    if (worldOpts.showGrid && CELL * s >= 4){
+      g.strokeStyle = 'rgba(90,190,180,0.08)';
+      g.lineWidth = 1;
+      g.beginPath();
+      const step = CELL * s >= 8 ? 1 : 4;
+      for (let c = 0; c <= room.cols; c += step){ g.moveTo(rx + c*CELL*s, ry); g.lineTo(rx + c*CELL*s, ry + rh); }
+      for (let r2 = 0; r2 <= room.rows; r2 += step){ g.moveTo(rx, ry + r2*CELL*s); g.lineTo(rx + rw, ry + r2*CELL*s); }
+      g.stroke();
+    }
+
+    // 绘制本房全部积木
+    for (const e of room.entities) drawWorldEntity(g, e, i);
+
+    // 房间外框
+    g.strokeStyle = isSel ? accent : hexA(accent, 0.36);
+    g.lineWidth = isSel ? 2.2 : 1.1;
+    g.strokeRect(rx, ry, rw, rh);
+    g.lineWidth = 1;
+
+    // 房间标题条
+    if (worldOpts.showLabels){
+      const titleText = `#${i+1} ${room.title || `房间${i+1}`}  (${room.cols}×${room.rows})`;
+      g.font = isSel ? '600 12px system-ui' : '11px system-ui';
+      const tw = g.measureText(titleText).width + 12;
+      const bx = rx, by = ry - 20;
+      g.fillStyle = isSel ? hexA(accent, 0.24) : 'rgba(16,28,40,0.88)';
+      g.fillRect(bx, by, tw, 18);
+      g.strokeStyle = isSel ? accent : hexA(accent, 0.4);
+      g.strokeRect(bx + 0.5, by + 0.5, tw - 1, 17);
+      g.fillStyle = isSel ? '#ffffff' : 'rgba(226,240,239,0.85)';
+      g.fillText(titleText, bx + 6, by + 13);
+    }
+  });
+
+  // 2. 房间衔接流向（闸门下落走廊 + 落差提示）
+  if (worldOpts.showFlow){
+    for (let i = 0; i < proj.rooms.length - 1; i++){
+      const rA = proj.rooms[i], rB = proj.rooms[i + 1];
+      const layA = layouts[i], layB = layouts[i + 1];
+      const botA = (layA.y0 + rA.rows) * CELL;
+      const topB = layB.y0 * CELL;
+      const midX = (layA.x0 + rA.cols * 0.5) * CELL;
+      const [mx, y1] = wWorld2Screen(midX, botA);
+      const [, y2] = wWorld2Screen(midX, topB);
+
+      const gates = rA.entities.filter(e => e.type === 'gate');
+      if (gates.length){
+        g.save();
+        g.strokeStyle = 'rgba(255,180,118,0.65)';
+        g.fillStyle = 'rgba(255,180,118,0.65)';
+        g.setLineDash([4, 4]);
+        for (const gate of gates){
+          const gx = (layA.x0 + gate.cx + gate.cw * 0.5) * CELL;
+          const [sx, sy1] = wWorld2Screen(gx, (layA.y0 + gate.cy) * CELL + Math.max(gate.ch * CELL, 24));
+          const [, sy2] = wWorld2Screen(gx, topB + 12);
+          g.beginPath(); g.moveTo(sx, sy1); g.lineTo(sx, sy2); g.stroke();
+          g.setLineDash([]);
+          g.beginPath(); g.moveTo(sx - 4, sy2 - 6); g.lineTo(sx + 4, sy2 - 6); g.lineTo(sx, sy2); g.closePath(); g.fill();
+          g.setLineDash([4, 4]);
+        }
+        g.restore();
+      } else {
+        const [bx] = wWorld2Screen((layB.x0 + rB.cols * 0.5) * CELL, topB);
+        g.save();
+        g.strokeStyle = 'rgba(126,242,206,0.35)';
+        g.setLineDash([4, 4]);
+        g.beginPath(); g.moveTo(mx, y1); g.lineTo(bx, y2); g.stroke();
+        g.restore();
+      }
+      if (y2 - y1 >= 8 || worldOpts.showLabels){
+        g.fillStyle = 'rgba(255,180,118,0.75)';
+        g.font = '10px Consolas,monospace';
+        g.fillText(`↓ 落差 ${layA.gap} 格`, mx + 6, (y1 + y2) * 0.5 + 3);
+      }
+    }
+  }
+
+  // 3. 摄像机取景框预览
+  if (worldOpts.showCamera){
+    proj.rooms.forEach((room, i) => {
+      const lay = layouts[i];
+      const cam = effectiveCamera(room);
+      const isSel = i === activeRoom;
+      const rx0 = lay.x0 * CELL, ry0 = lay.y0 * CELL;
+      const rw = room.cols * CELL, rh = room.rows * CELL;
+
+      if (cam.mode === 1){
+        // 固定取景框（支持在选中房间时直接拖动）
+        const cx = rx0 + (room.cameraCellX || 0) * CELL;
+        const cy = ry0 + (room.cameraCellY || 0) * CELL;
+        const [sx, sy] = wWorld2Screen(cx, cy);
+        const sw = cam.w * s, sh = cam.h * s;
+        g.save();
+        g.fillStyle = isSel ? 'rgba(255,180,118,0.07)' : 'rgba(255,180,118,0.03)';
+        g.fillRect(sx, sy, sw, sh);
+        g.strokeStyle = isSel ? '#ffb476' : 'rgba(255,180,118,0.5)';
+        g.lineWidth = isSel ? 1.8 : 1;
+        g.setLineDash([7, 4]);
+        g.strokeRect(sx, sy, sw, sh);
+        g.setLineDash([]);
+        // 四角取景角标
+        const br = Math.min(12, sw * 0.15, sh * 0.15);
+        g.lineWidth = 2;
+        for (const [bx, by, dx, dy] of [[sx,sy,1,1],[sx+sw,sy,-1,1],[sx,sy+sh,1,-1],[sx+sw,sy+sh,-1,-1]]){
+          g.beginPath(); g.moveTo(bx + dx*br, by); g.lineTo(bx, by); g.lineTo(bx, by + dy*br); g.stroke();
+        }
+        if (worldOpts.showLabels){
+          const tag = `📷 固定取景 ${cam.w}×${cam.h}`;
+          g.font = '10px Consolas,monospace';
+          const tw = g.measureText(tag).width + 8;
+          g.fillStyle = isSel ? '#ffb476' : 'rgba(255,180,118,0.75)';
+          g.fillRect(sx + 2, sy + 2, tw, 15);
+          g.fillStyle = '#0b131d';
+          g.fillText(tag, sx + 6, sy + 13);
+        }
+        g.restore();
+      } else if (cam.mode === 0){
+        // 跟随玩家：以出生点为中心预览初始视野
+        const sp = room.entities.find(e => e.type === 'spawn');
+        const spx = rx0 + (sp ? sp.cx : 3) * CELL;
+        const spy = ry0 + (sp ? sp.cy : room.rows - 1) * CELL;
+        const [sx, sy] = wWorld2Screen(spx - cam.w / 2, spy - cam.h / 2);
+        const sw = cam.w * s, sh = cam.h * s;
+        g.save();
+        g.strokeStyle = isSel ? 'rgba(143,215,255,0.85)' : 'rgba(143,215,255,0.3)';
+        g.setLineDash([4, 4]);
+        g.strokeRect(sx, sy, sw, sh);
+        if (worldOpts.showLabels && isSel){
+          g.fillStyle = 'rgba(143,215,255,0.9)';
+          g.font = '10px Consolas,monospace';
+          g.fillText(`📷 跟随视野 ${cam.w}×${cam.h}`, sx + 4, sy + 12);
+        }
+        g.restore();
+      } else if (worldOpts.showLabels){
+        const [sx, sy] = wWorld2Screen(rx0 + rw, ry0);
+        const tag = cam.mode === 2 ? '📷 整间房' : '📷 整关';
+        g.font = '10px system-ui';
+        const tw = g.measureText(tag).width + 8;
+        g.fillStyle = 'rgba(16,28,40,0.85)';
+        g.fillRect(sx - tw - 2, sy + 2, tw, 15);
+        g.fillStyle = cam.mode === 2 ? '#7ef2ce' : '#c084fc';
+        g.fillText(tag, sx - tw + 2, sy + 13);
+      }
+    });
+  }
+}
+
+function renderWorldView(){
+  if (!worldMode) return;
+  ensureWorldState();
+  renderWorldList();
+  renderWorldInspector();
+  drawWorldOverview();
+}
+
+function worldRoomAt(wx, wy){
+  const layouts = roomLayout();
+  for (let i = proj.rooms.length - 1; i >= 0; i--){
+    const lay = layouts[i], r = proj.rooms[i];
+    const x0 = lay.x0 * CELL, y0 = lay.y0 * CELL;
+    if (wx >= x0 && wx <= x0 + r.cols * CELL && wy >= y0 && wy <= y0 + r.rows * CELL) return i;
+  }
+  return -1;
+}
+
+function worldCameraBoxHit(wx, wy){
+  if (!worldOpts.showCamera) return -1;
+  const room = proj.rooms[activeRoom];
+  if (!room) return -1;
+  const cam = effectiveCamera(room);
+  if (cam.mode !== 1) return -1;
+  const lay = roomLayout()[activeRoom];
+  const cx = (lay.x0 + (room.cameraCellX || 0)) * CELL;
+  const cy = (lay.y0 + (room.cameraCellY || 0)) * CELL;
+  if (wx >= cx && wx <= cx + cam.w && wy >= cy && wy <= cy + cam.h) return activeRoom;
+  return -1;
+}
+
+worldCv.addEventListener('mousedown', e => {
+  if (!worldMode) return;
+  const rect = worldCv.getBoundingClientRect();
+  const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+  const [wx, wy] = wScreen2World(sx, sy);
+  if (e.button === 1 || e.button === 2){
+    worldDrag = {mode:'pan', sx, sy, ox:worldCam.ox, oy:worldCam.oy, moved:false};
+    worldCv.classList.add('dragging');
+    return;
+  }
+  if (e.button !== 0) return;
+  const camHit = worldCameraBoxHit(wx, wy);
+  if (camHit >= 0){
+    const r = proj.rooms[camHit];
+    worldDrag = {mode:'cam', roomIdx:camHit, wx, wy, origX:r.cameraCellX||0, origY:r.cameraCellY||0, moved:false};
+    worldCv.classList.add('dragging');
+    return;
+  }
+  const hitRoom = worldRoomAt(wx, wy);
+  worldDrag = {mode:'pan', sx, sy, ox:worldCam.ox, oy:worldCam.oy, hitRoom, moved:false};
+  worldCv.classList.add('dragging');
+});
+
+window.addEventListener('mousemove', e => {
+  if (!worldMode || !worldDrag) return;
+  const rect = worldCv.getBoundingClientRect();
+  const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+  if (worldDrag.mode === 'pan'){
+    const dx = sx - worldDrag.sx, dy = sy - worldDrag.sy;
+    if (Math.hypot(dx, dy) > 4) worldDrag.moved = true;
+    worldCam.ox = worldDrag.ox + dx;
+    worldCam.oy = worldDrag.oy + dy;
+    drawWorldOverview();
+  } else if (worldDrag.mode === 'cam'){
+    const [wx, wy] = wScreen2World(sx, sy);
+    const dcx = Math.round((wx - worldDrag.wx) / CELL);
+    const dcy = Math.round((wy - worldDrag.wy) / CELL);
+    const r = proj.rooms[worldDrag.roomIdx];
+    const nx = clamp(worldDrag.origX + dcx, -80, 160);
+    const ny = clamp(worldDrag.origY + dcy, -80, 120);
+    if (nx !== r.cameraCellX || ny !== r.cameraCellY){
+      r.cameraCellX = nx; r.cameraCellY = ny;
+      worldDrag.moved = true;
+      drawWorldOverview();
+    }
+  }
+});
+
+window.addEventListener('mouseup', () => {
+  if (!worldMode || !worldDrag) return;
+  const d = worldDrag;
+  worldDrag = null;
+  worldCv.classList.remove('dragging');
+  if (d.mode === 'cam' && d.moved){
+    autosave();
+    renderWorldInspector();
+  } else if (d.mode === 'pan' && !d.moved && d.hitRoom >= 0){
+    activeRoom = d.hitRoom;
+    renderWorldView();
+  }
+});
+
+worldCv.addEventListener('dblclick', e => {
+  if (!worldMode) return;
+  const rect = worldCv.getBoundingClientRect();
+  const [wx, wy] = wScreen2World(e.clientX - rect.left, e.clientY - rect.top);
+  const hit = worldRoomAt(wx, wy);
+  if (hit >= 0) enterRoomFromWorld(hit);
+});
+
+worldCv.addEventListener('wheel', e => {
+  if (!worldMode) return;
+  e.preventDefault();
+  const rect = worldCv.getBoundingClientRect();
+  const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+  const [wx, wy] = wScreen2World(sx, sy);
+  const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
+  worldCam.scale = clamp(worldCam.scale * factor, 0.08, 2.5);
+  worldCam.ox = sx - wx * worldCam.scale;
+  worldCam.oy = sy - wy * worldCam.scale;
+  updateWorldZoomLabel();
+  drawWorldOverview();
+}, {passive:false});
+worldCv.addEventListener('contextmenu', e => e.preventDefault());
+
+document.getElementById('btnWorld').addEventListener('click', () => setWorldMode(!worldMode));
+document.getElementById('btnWorldFitAll').addEventListener('click', () => fitWorldView());
+document.getElementById('btnWorldFocus').addEventListener('click', () => focusWorldRoom(activeRoom));
+document.getElementById('chkWorldCam').addEventListener('change', e => { worldOpts.showCamera = e.target.checked; drawWorldOverview(); });
+document.getElementById('chkWorldFlow').addEventListener('change', e => { worldOpts.showFlow = e.target.checked; drawWorldOverview(); });
+document.getElementById('chkWorldGrid').addEventListener('change', e => { worldOpts.showGrid = e.target.checked; drawWorldOverview(); });
+document.getElementById('chkWorldLabels').addEventListener('change', e => { worldOpts.showLabels = e.target.checked; drawWorldOverview(); });
+document.getElementById('worldAddRoom').addEventListener('click', () => {
+  proj.rooms.push(newRoom('房间' + (proj.rooms.length + 1)));
+  activeRoom = proj.rooms.length - 1; selected = null;
+  autosave(); renderRoomBar(); renderWorldView(); fitWorldView();
+});
+document.getElementById('worldImportRoom').addEventListener('click', loadRoomJson);
 
 /* ── 主循环（编辑态） ── */
 function editorLoop(){
-  if (!playing) drawEditor();
+  if (!playing && !worldMode) drawEditor();
   requestAnimationFrame(editorLoop);
 }
-window.addEventListener('resize', ()=>fitView());
+window.addEventListener('resize', () => {
+  if (worldMode){ resizeWorldCanvas(); drawWorldOverview(); }
+  else fitView();
+});
 
 function renderAll(){
   renderBrushPanel(); renderParamsPanel(); renderRoomBar(); renderInspector(); setCursor(); fitView();
+  if (worldMode) renderWorldView();
 }
 renderAll();
 editorLoop();
