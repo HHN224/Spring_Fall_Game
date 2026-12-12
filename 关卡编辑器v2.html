@@ -353,7 +353,15 @@
   <div id="center">
     <div id="roomBar"></div>
     <div id="canvasWrap"><canvas id="cv" aria-label="关卡画布" tabindex="0"></canvas></div>
-    <div id="canvasStatus"><span id="canvasTool"></span><span id="canvasGrid"></span></div>
+    <div id="canvasStatus">
+      <span id="canvasTool"></span>
+      <span style="display:flex;align-items:center;gap:8px;">
+        <span id="canvasGrid"></span>
+        <button id="btnZoomOut" class="miniBtn" style="padding:1px 6px;font-size:11px;" title="缩小画布">－</button>
+        <button id="btnZoomReset" class="miniBtn" style="padding:1px 7px;font-size:11px;font-family:Consolas,monospace;" title="点击重置缩放至适应当前房间">100%</button>
+        <button id="btnZoomIn" class="miniBtn" style="padding:1px 6px;font-size:11px;" title="放大画布">＋</button>
+      </span>
+    </div>
     <div id="playbar">
       <span>
         <span class="key">A</span><span class="key">D</span> 移动
@@ -3389,8 +3397,31 @@ let view = {ox:0, oy:0, scale:1};
 const PHYSICS_STEP = 1/240;
 const KEYS = {};
 let drag = null;
+let selection = new Set();
+let clipboard = null;
+let spacePan = false;
 let sim = null, rafId = null, lastTime = 0, acc = 0, editedRoom = 0, teleAt = 0;
 let playMotion = null;
+
+function syncSelection(indices){
+  const room = proj.rooms[activeRoom];
+  const valid = [];
+  if (room){
+    for (const i of indices){
+      if (Number.isInteger(i) && i >= 0 && i < room.entities.length && !valid.includes(i)) valid.push(i);
+    }
+  }
+  selection = new Set(valid);
+  selected = valid.length === 1
+    ? {room, roomIdx:activeRoom, index:valid[0], entity:room.entities[valid[0]]}
+    : null;
+}
+function clearSelection(){ syncSelection([]); }
+
+function updateEditorZoomLabel(){
+  const el = document.getElementById('btnZoomReset');
+  if (el) el.textContent = `${Math.round(view.scale * 100)}%`;
+}
 
 /* ── 视图 ── */
 function fitView(){
@@ -3408,6 +3439,18 @@ function fitView(){
   view.oy = h/2 - (roomY0(activeRoom)*CELL + roomH*0.5)*scale;
   const grid = document.getElementById('canvasGrid');
   if (grid) grid.textContent = `${room.cols} × ${room.rows} 格 · ${CELL} px/格 · 房间 ${activeRoom+1}/${proj.rooms.length}`;
+  updateEditorZoomLabel();
+}
+function zoomEditorAt(factor, sx, sy){
+  const wrap = document.getElementById('canvasWrap');
+  const w = wrap?.clientWidth || 0, h = wrap?.clientHeight || 0;
+  if (!w || !h) return;
+  const cx = sx ?? w * 0.5, cy = sy ?? h * 0.5;
+  const [wx, wy] = s2w(cx, cy);
+  view.scale = clamp(view.scale * factor, 0.2, 4.0);
+  view.ox = cx - wx * view.scale;
+  view.oy = cy - wy * view.scale;
+  updateEditorZoomLabel();
 }
 function w2s(x,y){ return [x*view.scale+view.ox, y*view.scale+view.oy]; }
 function s2w(x,y){ return [(x-view.ox)/view.scale, (y-view.oy)/view.scale]; }
@@ -3416,49 +3459,211 @@ function cellAt(sx,sy){
   return {cx:Math.floor(wx/CELL), cy:Math.floor(wy/CELL)};
 }
 
+/* ── 翻转实体与整关（自动镜像方向性组件参数） ── */
+function mirrorEntityParams(e, axis = 'h'){
+  if (!e || !e.params) return;
+  const p = e.params;
+  if (axis === 'h'){
+    if (e.type === 'conveyor') p.direction = [1, 0, 2, 3][Number(p.direction ?? 1)] ?? 1;
+    else if (e.type === 'one_way') p.solid_face = [0, 1, 3, 2][Number(p.solid_face ?? 0)] ?? 0;
+    else if (e.type === 'piston') p.axis = [0, 1, 3, 2][Number(p.axis ?? 0)] ?? 0;
+    else if (e.type === 'moving_platform' || e.type === 'moving_damping') p.travel_x = -(Number(p.travel_x) || 0);
+    else if (e.type === 'arc' && Number(p.shape) === 0) p.orientation = [1, 0, 3, 2][Number(p.orientation ?? 0)] ?? 0;
+  } else {
+    if (e.type === 'conveyor') p.direction = [0, 1, 3, 2][Number(p.direction ?? 1)] ?? 1;
+    else if (e.type === 'one_way') p.solid_face = [1, 0, 2, 3][Number(p.solid_face ?? 0)] ?? 0;
+    else if (e.type === 'piston') p.axis = [1, 0, 2, 3][Number(p.axis ?? 0)] ?? 0;
+    else if (e.type === 'moving_platform' || e.type === 'moving_damping') p.travel_y = -(Number(p.travel_y) || 0);
+    else if (e.type === 'arc' && Number(p.shape) === 0) p.orientation = [2, 3, 0, 1][Number(p.orientation ?? 0)] ?? 0;
+  }
+}
+function flipRoom(axis = 'h', roomIdx = activeRoom){
+  const room = proj.rooms[roomIdx];
+  if (!room) return;
+  for (const e of room.entities){
+    if (axis === 'h') e.cx = clamp(room.cols - e.cx - e.cw, 0, room.cols - e.cw);
+    else e.cy = clamp(room.rows - e.cy - e.ch, 0, room.rows - e.ch);
+    mirrorEntityParams(e, axis);
+  }
+  const cam = effectiveCamera(room);
+  if (cam.mode === 1){
+    if (axis === 'h') room.cameraCellX = clamp(room.cols - (room.cameraCellX || 0) - cam.cols, -80, 160);
+    else room.cameraCellY = clamp(room.rows - (room.cameraCellY || 0) - cam.rows, -80, 120);
+  }
+  if (roomIdx === activeRoom) clearSelection();
+  autosave();
+  renderInspector();
+  if (worldMode) renderWorldView();
+  flash(axis === 'h' ? '已左右翻转整关（含方向组件）' : '已上下翻转整关（含方向组件）');
+}
+function flipSelection(axis = 'h'){
+  const room = proj.rooms[activeRoom];
+  if (!room || selection.size === 0) return;
+  const idxs = [...selection];
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const idx of idxs){
+    const e = room.entities[idx];
+    if (!e) continue;
+    minX = Math.min(minX, e.cx); maxX = Math.max(maxX, e.cx + e.cw);
+    minY = Math.min(minY, e.cy); maxY = Math.max(maxY, e.cy + e.ch);
+  }
+  for (const idx of idxs){
+    const e = room.entities[idx];
+    if (!e) continue;
+    if (axis === 'h') e.cx = clamp(minX + (maxX - (e.cx + e.cw)), 0, room.cols - e.cw);
+    else e.cy = clamp(minY + (maxY - (e.cy + e.ch)), 0, room.rows - e.ch);
+    mirrorEntityParams(e, axis);
+  }
+  autosave();
+  renderInspector();
+  flash(axis === 'h' ? `已左右镜像 ${idxs.length} 个积木` : `已上下镜像 ${idxs.length} 个积木`);
+}
+
+function marqueeHits(wx1, wy1, wx2, wy2){
+  const box = {x:Math.min(wx1,wx2), y:Math.min(wy1,wy2), w:Math.abs(wx2-wx1), h:Math.abs(wy2-wy1)};
+  const room = proj.rooms[activeRoom];
+  const hits = [];
+  if (!room) return hits;
+  room.entities.forEach((e, idx) => {
+    const r = entityRect(e, activeRoom);
+    if (rectsOverlap(r, box, 0)) hits.push(idx);
+  });
+  return hits;
+}
+
 /* ── 交互 ── */
 cv.addEventListener('mousedown', e => {
   if (playing){ e.preventDefault(); return; }
   const r = cv.getBoundingClientRect();
   const sx = e.clientX-r.left, sy = e.clientY-r.top;
+  const [wx, wy] = s2w(sx, sy);
   const cell = cellAt(sx,sy);
+  if (e.button === 1 || (e.button === 0 && spacePan)){
+    e.preventDefault();
+    drag = {mode:'pan', sx, sy, ox:view.ox, oy:view.oy};
+    cv.style.cursor = 'grabbing';
+    return;
+  }
   if (e.button === 2){ eraseAt(sx,sy); return; }
   if (e.button !== 0) return;
   if (brush){
     drag = {mode:'paint', from:cell, cur:cell};
   } else {
     const hit = pickEntity(sx,sy);
-    selected = hit;
-    if (hit) drag = {mode:'move', grab:cell, orig:{cx:hit.entity.cx, cy:hit.entity.cy}, hit};
-    renderInspector();
+    if (hit){
+      if (e.shiftKey){
+        const next = new Set(selection);
+        if (next.has(hit.index)) next.delete(hit.index);
+        else next.add(hit.index);
+        syncSelection(next);
+        renderInspector();
+        return;
+      }
+      const clickedInMulti = selection.size > 1 && selection.has(hit.index);
+      if (!clickedInMulti) syncSelection([hit.index]);
+      const room = proj.rooms[activeRoom];
+      const items = [...selection].map(idx => {
+        const ent = room.entities[idx];
+        return {idx, entity:ent, cx:ent.cx, cy:ent.cy, cw:ent.cw, ch:ent.ch};
+      });
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const it of items){
+        minX = Math.min(minX, it.cx); minY = Math.min(minY, it.cy);
+        maxX = Math.max(maxX, it.cx + it.cw); maxY = Math.max(maxY, it.cy + it.ch);
+      }
+      drag = {
+        mode:'moveMulti', grab:cell, room, items,
+        minDx:-minX, maxDx:room.cols - maxX,
+        minDy:-minY, maxDy:room.rows - maxY,
+        moved:false, clickedInMulti, hitIndex:hit.index,
+      };
+      renderInspector();
+    } else {
+      // 空白处拖拽：Windows 文件管理器式批量框选
+      drag = {
+        mode:'marquee', sx, sy, curSx:sx, curSy:sy,
+        wx, wy, curWx:wx, curWy:wy,
+        additive:e.shiftKey, prevSelection:[...selection],
+      };
+      if (!e.shiftKey){ clearSelection(); renderInspector(); }
+    }
   }
 });
 cv.addEventListener('mousemove', e => {
   if (playing) return;
   const r = cv.getBoundingClientRect();
-  const cell = cellAt(e.clientX-r.left, e.clientY-r.top);
+  const sx = e.clientX-r.left, sy = e.clientY-r.top;
+  const [wx, wy] = s2w(sx, sy);
+  const cell = cellAt(sx, sy);
   if (drag){
-    if (drag.mode === 'paint') drag.cur = cell;
-    else if (drag.mode === 'move'){
-      const {entity, room} = drag.hit;
-      const e2 = drag.hit.entity;
-      entity.cx = clamp(drag.orig.cx + cell.cx - drag.grab.cx, 0, room.cols - e2.cw);
-      entity.cy = clamp(drag.orig.cy + cell.cy - drag.grab.cy, 0, room.rows - e2.ch);
+    if (drag.mode === 'pan'){
+      view.ox = drag.ox + (sx - drag.sx);
+      view.oy = drag.oy + (sy - drag.sy);
+    } else if (drag.mode === 'paint'){
+      drag.cur = cell;
+    } else if (drag.mode === 'moveMulti'){
+      const dcx = clamp(cell.cx - drag.grab.cx, drag.minDx, drag.maxDx);
+      const dcy = clamp(cell.cy - drag.grab.cy, drag.minDy, drag.maxDy);
+      if (dcx !== 0 || dcy !== 0) drag.moved = true;
+      for (const it of drag.items){
+        it.entity.cx = it.cx + dcx;
+        it.entity.cy = it.cy + dcy;
+      }
+    } else if (drag.mode === 'marquee'){
+      drag.curSx = sx; drag.curSy = sy;
+      drag.curWx = wx; drag.curWy = wy;
+      const hits = marqueeHits(drag.wx, drag.wy, wx, wy);
+      syncSelection(drag.additive ? [...drag.prevSelection, ...hits] : hits);
     }
   }
   cv._hover = cell;
 });
 window.addEventListener('mouseup', () => {
   if (playing){ drag = null; return; }
-  if (drag && drag.mode === 'paint') commitPaint(drag.from, drag.cur);
-  else if (drag && drag.mode === 'move'){ autosave(); renderInspector(); }
+  if (drag){
+    if (drag.mode === 'pan'){
+      setCursor();
+    } else if (drag.mode === 'paint'){
+      commitPaint(drag.from, drag.cur);
+    } else if (drag.mode === 'moveMulti'){
+      if (drag.moved){
+        autosave();
+        renderInspector();
+      } else if (drag.clickedInMulti){
+        syncSelection([drag.hitIndex]);
+        renderInspector();
+      }
+    } else if (drag.mode === 'marquee'){
+      const dist = Math.hypot(drag.curSx - drag.sx, drag.curSy - drag.sy);
+      if (dist >= 4){
+        const hits = marqueeHits(drag.wx, drag.wy, drag.curWx, drag.curWy);
+        syncSelection(drag.additive ? [...drag.prevSelection, ...hits] : hits);
+      } else if (!drag.additive){
+        clearSelection();
+      }
+      renderInspector();
+    }
+  }
   drag = null;
 });
+cv.addEventListener('wheel', e => {
+  if (playing || worldMode) return;
+  e.preventDefault();
+  const r = cv.getBoundingClientRect();
+  const sx = e.clientX - r.left, sy = e.clientY - r.top;
+  const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
+  zoomEditorAt(factor, sx, sy);
+}, {passive:false});
 cv.addEventListener('contextmenu', e => e.preventDefault());
+document.getElementById('btnZoomIn').addEventListener('click', () => zoomEditorAt(1.2));
+document.getElementById('btnZoomOut').addEventListener('click', () => zoomEditorAt(1 / 1.2));
+document.getElementById('btnZoomReset').addEventListener('click', () => fitView());
 
 function undoEdit(){
   if (drag){
-    if (drag.mode === 'move') Object.assign(drag.hit.entity,drag.orig);
+    if (drag.mode === 'moveMulti'){
+      for (const it of drag.items){ it.entity.cx = it.cx; it.entity.cy = it.cy; }
+    }
     drag = null;
     renderInspector();
     return;
@@ -3467,7 +3672,7 @@ function undoEdit(){
   if (!snapshot) return;
   proj = JSON.parse(snapshot.json);
   activeRoom = snapshot.room;
-  selected = null;
+  clearSelection();
   editorSnapshot = snapshot;
   undoControl = null;
   autosave();
@@ -3487,13 +3692,60 @@ function pickEntity(sx,sy){
 }
 function eraseAt(sx,sy){
   const hit = pickEntity(sx,sy);
-  if (hit) deleteSelected(hit);
+  if (hit){
+    hit.room.entities.splice(hit.index, 1);
+    clearSelection();
+    autosave(); renderInspector();
+  }
 }
-function deleteSelected(hit = selected){
-  if (!hit) return;
-  hit.room.entities.splice(hit.index,1);
-  selected = null;
+function deleteSelected(hit = null){
+  if (hit){
+    hit.room.entities.splice(hit.index, 1);
+    clearSelection();
+    autosave(); renderInspector();
+    return;
+  }
+  const room = proj.rooms[activeRoom];
+  if (!room || selection.size === 0) return;
+  const sorted = [...selection].sort((a, b) => b - a);
+  for (const idx of sorted) room.entities.splice(idx, 1);
+  clearSelection();
   autosave(); renderInspector();
+  if (sorted.length > 1) flash(`已删除 ${sorted.length} 个积木`);
+}
+function copySelectionToClipboard(){
+  const room = proj.rooms[activeRoom];
+  if (!room || selection.size === 0) return;
+  const items = [...selection].sort((a,b)=>a-b).map(i => JSON.parse(JSON.stringify(room.entities[i])));
+  clipboard = {items};
+  flash(`已复制 ${items.length} 个积木（Ctrl+V 粘贴，可跨房间）`);
+}
+function pasteClipboard(){
+  if (!clipboard || !clipboard.items.length) return;
+  const room = proj.rooms[activeRoom];
+  if (!room) return;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const e of clipboard.items){
+    minX = Math.min(minX, e.cx); minY = Math.min(minY, e.cy);
+    maxX = Math.max(maxX, e.cx + e.cw); maxY = Math.max(maxY, e.cy + e.ch);
+  }
+  const dx = (maxX + 1 <= room.cols) ? 1 : (minX - 1 >= 0 ? -1 : 0);
+  const dy = dx === 0 && maxY + 1 <= room.rows ? 1 : 0;
+  const addedIndices = [];
+  for (const orig of clipboard.items){
+    const e = JSON.parse(JSON.stringify(orig));
+    if (e.type === 'spawn'){
+      if (room.entities.some(o => o.type === 'spawn')) continue;
+    }
+    e.cw = Math.min(e.cw, room.cols);
+    e.ch = Math.min(e.ch, room.rows);
+    e.cx = clamp(e.cx + dx, 0, room.cols - e.cw);
+    e.cy = clamp(e.cy + dy, 0, room.rows - e.ch);
+    addedIndices.push(room.entities.push(e) - 1);
+  }
+  syncSelection(addedIndices);
+  autosave(); renderInspector();
+  flash(`已粘贴 ${addedIndices.length} 个积木`);
 }
 function commitPaint(from, to){
   const def = KINDS[brush];
@@ -3526,7 +3778,7 @@ function commitPaint(from, to){
   const e = {type:brush, cx:cx1, cy, cw, ch, params};
   if (e.type === 'spawn') room.entities = room.entities.filter(o => o.type !== 'spawn');
   room.entities.push(e);
-  selected = {room, roomIdx:activeRoom, index:room.entities.length-1, entity:e};
+  syncSelection([room.entities.length-1]);
   autosave(); renderInspector();
 }
 
@@ -3556,11 +3808,11 @@ function renderBrushPanel(){
   }));
 }
 function setCursor(){
-  cv.style.cursor = !playing && brush ? 'crosshair' : 'default';
+  cv.style.cursor = !playing && spacePan ? 'grab' : (!playing && brush ? 'crosshair' : 'default');
   const tool = document.getElementById('canvasTool');
   if (tool) tool.textContent = brush
-    ? `拖拽摆放 · ${KINDS[brush].name}${brush==='arc'?'（拖出的框决定半径）':''} · 右键删除 · Ctrl+Z 撤回`
-    : '选择 / 拖动积木 · 右键删除 · Ctrl+Z 撤回 · Ctrl+D 复制';
+    ? `拖拽摆放 · ${KINDS[brush].name}${brush==='arc'?'（拖出的框决定半径）':''} · 滚轮缩放 · 中键/Space拖移 · 右键删除`
+    : '空白处拖框批量多选 · Shift 加选 · 拖动整体移动 · 滚轮缩放 · 中键/Space拖移 · Ctrl+C/V/D · Del 删除';
   const grid = document.getElementById('canvasGrid');
   if (grid){
     const room = proj.rooms[activeRoom];
@@ -3633,19 +3885,20 @@ function renderRoomBar(){
   });
   html += `<button class="miniBtn" id="addRoom">＋ 房间</button>`;
   html += `<button class="miniBtn" id="dupRoom">复制本房</button>`;
+  html += `<button class="miniBtn" id="flipRoomBarH" title="左右镜像翻转当前整个房间（含传送带/活塞/单向板/圆弧/移动平台方向）">⇄ 翻转本房</button>`;
   html += `<button class="miniBtn danger" id="delRoom">删除本房</button>`;
   bar.innerHTML = html;
   for (const b of bar.querySelectorAll('button')) b.disabled = playing;
   bar.querySelector('#exportRoom').addEventListener('click', saveRoomJson);
   bar.querySelector('#importRoom').addEventListener('click', loadRoomJson);
   bar.querySelectorAll('.roomTab').forEach(t => t.addEventListener('click', () => {
-    activeRoom = Number(t.dataset.ri); selected = null;
+    activeRoom = Number(t.dataset.ri); clearSelection();
     editorSnapshot.room = activeRoom;
     renderRoomBar(); renderInspector(); fitView();
   }));
   bar.querySelector('#addRoom').addEventListener('click', () => {
     proj.rooms.push(newRoom('房间'+(proj.rooms.length+1)));
-    activeRoom = proj.rooms.length-1; selected = null;
+    activeRoom = proj.rooms.length-1; clearSelection();
     autosave(); renderRoomBar(); renderInspector(); fitView();
   });
   bar.querySelector('#dupRoom').addEventListener('click', () => {
@@ -3654,13 +3907,14 @@ function renderRoomBar(){
     copy.worldX = pos.worldX; copy.worldY = pos.worldY;
     copy.title = (copy.title || '房间') + '·副本';
     proj.rooms.splice(activeRoom+1,0,copy);
-    activeRoom += 1; selected = null;
+    activeRoom += 1; clearSelection();
     autosave(); renderRoomBar(); renderInspector(); fitView();
   });
+  bar.querySelector('#flipRoomBarH').addEventListener('click', () => flipRoom('h', activeRoom));
   bar.querySelector('#delRoom').addEventListener('click', () => {
     if (proj.rooms.length <= 1){ flash('至少要留一个房间'); return; }
     proj.rooms.splice(activeRoom,1);
-    activeRoom = Math.min(activeRoom, proj.rooms.length-1); selected = null;
+    activeRoom = Math.min(activeRoom, proj.rooms.length-1); clearSelection();
     autosave(); renderRoomBar(); renderInspector(); fitView();
   });
 }
@@ -3680,7 +3934,31 @@ function renderInspector(){
     return;
   }
   let html = '';
-  if (selected && selected.room.entities[selected.index]){
+  if (selection.size > 1){
+    const room = proj.rooms[activeRoom];
+    const counts = {};
+    for (const idx of selection){
+      const ent = room.entities[idx];
+      if (!ent) continue;
+      const name = KINDS[ent.type]?.name || ent.type;
+      counts[name] = (counts[name] || 0) + 1;
+    }
+    const summary = Object.entries(counts).map(([k,n]) => `${k}×${n}`).join('、');
+    html += `<div class="title">批量选中 ${selection.size} 个积木</div>`;
+    html += `<div class="insNote">${escapeHtml(summary)}<br>在画布上按住其中任意一项拖动即可整体平移，按 <b>Shift</b> 点击可加选/减选。</div>`;
+    html += `<div class="hintBtns">
+      <button class="primary" id="insDup">批量复制 (Ctrl+D)</button>
+      <button id="insCopy">拷贝 (Ctrl+C)</button>
+    </div>`;
+    html += `<div class="hintBtns">
+      <button id="insFlipSelH">⇄ 左右镜像选区</button>
+      <button id="insFlipSelV">⇅ 上下镜像选区</button>
+    </div>`;
+    html += `<div class="hintBtns">
+      <button class="danger" id="insDel">批量删除 (Del)</button>
+      <button id="insClearSel">取消选择 (Esc)</button>
+    </div>`;
+  } else if (selected && selected.room.entities[selected.index]){
     const e = selected.room.entities[selected.index];
     const def = KINDS[e.type];
     const room = selected.room;
@@ -3721,6 +3999,10 @@ function renderInspector(){
     html += `<div class="insRow"><label>宽 × 高(格)</label>
       <input type="number" data-r="cols" value="${r.cols}" min="8" max="160" style="width:56px">
       <input type="number" data-r="rows" value="${r.rows}" min="6" max="120" style="width:56px"></div>`;
+    html += `<div class="hintBtns">
+      <button type="button" id="insFlipRoomH" title="左右镜像翻转本关所有积木与组件方向">⇄ 左右翻转整关</button>
+      <button type="button" id="insFlipRoomV" title="上下镜像翻转本关所有积木与组件方向">⇅ 上下翻转整关</button>
+    </div>`;
     html += `<div class="sectionTitle">📷 本关摄像机</div>`;
     html += `<div class="wSegBtns">${[['整间房',2],['跟随玩家',0],['固定取景',1]].map(([name,val]) =>
       `<button type="button" data-rcam="${val}" class="${cam.mode===val?'active':''}">${name}</button>`).join('')}</div>`;
@@ -3869,20 +4151,56 @@ function bindInspector(el){
   if (del) del.addEventListener('click', ()=>deleteSelected());
   const dup = el.querySelector('#insDup');
   if (dup) dup.addEventListener('click', duplicateSelected);
+  const copyBtn = el.querySelector('#insCopy');
+  if (copyBtn) copyBtn.addEventListener('click', copySelectionToClipboard);
+  const clearBtn = el.querySelector('#insClearSel');
+  if (clearBtn) clearBtn.addEventListener('click', ()=>{ clearSelection(); renderInspector(); });
+  const flipSelH = el.querySelector('#insFlipSelH');
+  if (flipSelH) flipSelH.addEventListener('click', ()=>flipSelection('h'));
+  const flipSelV = el.querySelector('#insFlipSelV');
+  if (flipSelV) flipSelV.addEventListener('click', ()=>flipSelection('v'));
+  const flipRoomH = el.querySelector('#insFlipRoomH');
+  if (flipRoomH) flipRoomH.addEventListener('click', ()=>flipRoom('h', activeRoom));
+  const flipRoomV = el.querySelector('#insFlipRoomV');
+  if (flipRoomV) flipRoomV.addEventListener('click', ()=>flipRoom('v', activeRoom));
 }
 function duplicateSelected(){
-  if (!selected) return;
-  const room = selected.room;
-  const e = JSON.parse(JSON.stringify(selected.room.entities[selected.index]));
-  const offset = e.type === 'arc' ? e.cw : 1;
-  e.cx = Math.min(e.cx + offset, room.cols - e.cw);
-  e.cy = Math.min(e.cy, room.rows - e.ch);
-  if (e.type === 'spawn'){
-    room.entities = room.entities.filter(o=>o.type!=='spawn');
+  const room = proj.rooms[activeRoom];
+  if (!room || selection.size === 0) return;
+  if (selection.size === 1 && selected){
+    const e = JSON.parse(JSON.stringify(room.entities[selected.index]));
+    const offset = e.type === 'arc' ? e.cw : 1;
+    e.cx = Math.min(e.cx + offset, room.cols - e.cw);
+    e.cy = Math.min(e.cy, room.rows - e.ch);
+    if (e.type === 'spawn') room.entities = room.entities.filter(o=>o.type!=='spawn');
+    room.entities.push(e);
+    syncSelection([room.entities.length-1]);
+    autosave(); renderInspector();
+    return;
   }
-  room.entities.push(e);
-  selected = {room, roomIdx:activeRoom, index:room.entities.length-1, entity:e};
-  autosave(); renderInspector();
+  const idxs = [...selection].sort((a,b)=>a-b);
+  let minX = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const idx of idxs){
+    const o = room.entities[idx];
+    if (!o) continue;
+    minX = Math.min(minX, o.cx); maxX = Math.max(maxX, o.cx + o.cw); maxY = Math.max(maxY, o.cy + o.ch);
+  }
+  const dx = (maxX + 1 <= room.cols) ? 1 : (minX - 1 >= 0 ? -1 : 0);
+  const dy = (dx === 0 && maxY + 1 <= room.rows) ? 1 : 0;
+  const newIndices = [];
+  for (const idx of idxs){
+    const orig = room.entities[idx];
+    if (!orig || orig.type === 'spawn') continue;
+    const e = JSON.parse(JSON.stringify(orig));
+    e.cx = clamp(e.cx + dx, 0, room.cols - e.cw);
+    e.cy = clamp(e.cy + dy, 0, room.rows - e.ch);
+    newIndices.push(room.entities.push(e) - 1);
+  }
+  if (newIndices.length){
+    syncSelection(newIndices);
+    autosave(); renderInspector();
+    flash(`已批量复制 ${newIndices.length} 个积木`);
+  }
 }
 function flash(msg){
   const t = document.getElementById('saveState');
@@ -3928,10 +4246,51 @@ function drawEditor(){
     ctx.fillText(`${i+1}·${room.title||'房间'}  ${room.cols}×${room.rows}格${coordTag}`, rx+6, ry-6);
   });
   proj.rooms.forEach((room,i) => room.entities.forEach((e,j) =>
-    drawEntity(e,i,j, selected && selected.roomIdx===i && selected.index===j)));
+    drawEntity(e,i,j, i===activeRoom && selection.has(j))));
   proj.rooms.forEach((room,i) => room.entities.forEach(e => {
     if (e.type === 'gate' || e.type === 'breakable') drawBreakGauge(e,i);
   }));
+  // 批量多选外框提示
+  if (selection.size > 1){
+    const r0 = proj.rooms[activeRoom];
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const idx of selection){
+      const ent = r0?.entities[idx];
+      if (!ent) continue;
+      const er = entityRect(ent, activeRoom);
+      minX = Math.min(minX, er.x); minY = Math.min(minY, er.y);
+      maxX = Math.max(maxX, er.x + er.w); maxY = Math.max(maxY, er.y + er.h);
+    }
+    if (Number.isFinite(minX)){
+      const [bx1, by1] = w2s(minX, minY), [bx2, by2] = w2s(maxX, maxY);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(126,242,206,0.9)';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([5, 3]);
+      ctx.strokeRect(bx1 - 4, by1 - 4, (bx2 - bx1) + 8, (by2 - by1) + 8);
+      ctx.setLineDash([]);
+      const tag = `已选 ${selection.size} 项 · 拖动整体移动`;
+      ctx.font = '600 10.5px system-ui';
+      const tw = ctx.measureText(tag).width + 10;
+      ctx.fillStyle = 'rgba(8,24,22,0.9)';
+      ctx.fillRect(bx1 - 4, by1 - 22, tw, 16);
+      ctx.fillStyle = '#7ef2ce';
+      ctx.fillText(tag, bx1 + 1, by1 - 10);
+      ctx.restore();
+    }
+  }
+  // 批量框选矩形（Windows 文件管理器风格）
+  if (drag && drag.mode === 'marquee'){
+    const mx = Math.min(drag.sx, drag.curSx), my = Math.min(drag.sy, drag.curSy);
+    const mw = Math.abs(drag.curSx - drag.sx), mh = Math.abs(drag.curSy - drag.sy);
+    ctx.save();
+    ctx.fillStyle = 'rgba(126, 242, 206, 0.14)';
+    ctx.fillRect(mx, my, mw, mh);
+    ctx.strokeStyle = 'rgba(126, 242, 206, 0.88)';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(mx + 0.5, my + 0.5, mw, mh);
+    ctx.restore();
+  }
   // 当前房间若为「固定取景」，在单房画布也显示淡琥珀取景框，所见即所得。
   const curRoom = proj.rooms[activeRoom];
   const curCam = effectiveCamera(curRoom);
@@ -5262,17 +5621,36 @@ window.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyZ'){
     e.preventDefault();
     undoEdit();
-  } else if (!worldMode && (e.code === 'Delete' || e.code === 'Backspace') && selected){ e.preventDefault(); deleteSelected(); }
-  else if (!worldMode && (e.ctrlKey || e.metaKey) && e.code === 'KeyD' && selected){ e.preventDefault(); duplicateSelected(); }
+  } else if (!worldMode && e.code === 'Space' && !e.repeat){
+    e.preventDefault();
+    spacePan = true;
+    setCursor();
+  } else if (!worldMode && e.code === 'Escape' && selection.size > 0){
+    clearSelection(); renderInspector();
+  } else if (!worldMode && (e.code === 'Delete' || e.code === 'Backspace') && selection.size > 0){
+    e.preventDefault(); deleteSelected();
+  } else if (!worldMode && (e.ctrlKey || e.metaKey) && e.code === 'KeyD' && selection.size > 0){
+    e.preventDefault(); duplicateSelected();
+  } else if (!worldMode && (e.ctrlKey || e.metaKey) && e.code === 'KeyC' && selection.size > 0){
+    e.preventDefault(); copySelectionToClipboard();
+  } else if (!worldMode && (e.ctrlKey || e.metaKey) && e.code === 'KeyV' && clipboard){
+    e.preventDefault(); pasteClipboard();
+  } else if (!worldMode && (e.ctrlKey || e.metaKey) && e.code === 'KeyA'){
+    e.preventDefault();
+    const room = proj.rooms[activeRoom];
+    if (room){ syncSelection(room.entities.map((_, i) => i)); renderInspector(); }
+  }
 });
 window.addEventListener('focusout', e => {
   if (undoControl === e.target) undoControl = null;
 });
 window.addEventListener('keyup', e => {
   KEYS[e.code] = false;
+  if (e.code === 'Space' && spacePan){ spacePan = false; setCursor(); }
 });
 window.addEventListener('blur', () => {
   for (const k in KEYS) KEYS[k] = false;
+  if (spacePan){ spacePan = false; setCursor(); }
 });
 
 /* ============================================================================
@@ -5533,7 +5911,7 @@ function loadJson(){
     const loaded = readProject(data);
     if (playing) stopPlay();
     proj = loaded;
-    activeRoom = 0; selected = null; brush = null;
+    activeRoom = 0; clearSelection(); brush = null;
     autosave(); renderAll();
     if (worldMode) fitWorldView();
     flash('读档完成');
@@ -5597,7 +5975,7 @@ function loadRoomJson(){
       remapImportedRoomLinks(room);
       if (applyTuning) proj.tuning = imported.tuning;
       activeRoom = proj.rooms.push(room)-1;
-      selected = null;
+      clearSelection();
       autosave();
       modal.classList.remove('on');
       renderAll();
@@ -6368,7 +6746,7 @@ document.getElementById('btnTemplate').addEventListener('click', () => {
       proj.rooms.push(r);
     }
     activeRoom = proj.rooms.length-rooms.length;
-    selected = null;
+    clearSelection();
     document.getElementById('modal').classList.remove('on');
     autosave(); renderRoomBar(); renderInspector(); fitView();
     if (worldMode){ renderWorldView(); fitWorldView(); }
@@ -6406,8 +6784,10 @@ window.editorSelfTest = function(){
 };
 window.__COILFALL_EDITOR = {
   get proj(){return proj;}, get sim(){return sim;}, get worldMode(){return worldMode;}, get view(){return view;},
+  get selection(){return [...selection];},
   buildTscn, buildReleaseHtml, sortedRoomIndices, measureJump, deriveTuning, CELL,
   entityRect, roomLayout, effectiveCamera, setWorldMode, moveRoomOrder, nextRoomPlacement, updatePlayCamera,
+  flipRoom, flipSelection, syncSelection, clearSelection, duplicateSelected, deleteSelected, copySelectionToClipboard, pasteClipboard, fitView, zoomEditorAt,
 };
 
 /* ============================================================================
@@ -6531,7 +6911,7 @@ function setWorldMode(on){
     renderWorldView();
     requestAnimationFrame(() => fitWorldView());
   } else {
-    selected = null;
+    clearSelection();
     worldSnapGuides = [];
     renderRoomBar(); renderInspector(); setCursor(); fitView();
   }
@@ -6557,7 +6937,7 @@ function moveRoomOrder(fromIdx, toIdx){
   proj.rooms.splice(toIdx, 0, moved);
   activeRoom = proj.rooms.indexOf(current);
   if (activeRoom < 0) activeRoom = toIdx;
-  selected = null;
+  clearSelection();
   autosave();
   renderRoomBar();
   renderWorldView();
@@ -6704,12 +7084,12 @@ function renderWorldList(){
         copy.worldX = pos.worldX; copy.worldY = pos.worldY;
         copy.title = (copy.title || '房间') + '·副本';
         proj.rooms.splice(idx + 1, 0, copy);
-        activeRoom = idx + 1; selected = null;
+        activeRoom = idx + 1; clearSelection();
         autosave(); renderRoomBar(); renderWorldView(); focusWorldRoom(activeRoom);
       } else if (act === 'del'){
         if (proj.rooms.length <= 1){ flash('至少要留一个房间'); return; }
         proj.rooms.splice(idx, 1);
-        activeRoom = Math.min(activeRoom, proj.rooms.length - 1); selected = null;
+        activeRoom = Math.min(activeRoom, proj.rooms.length - 1); clearSelection();
         autosave(); renderRoomBar(); renderWorldView();
       }
     });
@@ -6739,6 +7119,10 @@ function renderWorldInspector(){
       <div class="wQuickBtns">
         <button class="primary" id="wBtnEnterRoom" style="flex:1">进入单房编辑</button>
         <button id="wBtnPlayRoom" style="flex:1">▶ 从本房试玩</button>
+      </div>
+      <div class="wQuickBtns">
+        <button type="button" id="wBtnFlipH" style="flex:1" title="左右镜像翻转本关所有积木与方向组件">⇄ 左右翻转</button>
+        <button type="button" id="wBtnFlipV" style="flex:1" title="上下镜像翻转本关所有积木与方向组件">⇅ 上下翻转</button>
       </div>
       <div class="insRow"><label>房间名称</label><input type="text" data-wr="title" value="${escapeHtml(room.title||'')}"></div>
       <div class="insRow"><label>宽 × 高(格)</label>
@@ -6876,6 +7260,8 @@ function renderWorldInspector(){
 
   el.querySelector('#wBtnEnterRoom')?.addEventListener('click', () => enterRoomFromWorld(activeRoom));
   el.querySelector('#wBtnPlayRoom')?.addEventListener('click', () => playRoomFromWorld(activeRoom));
+  el.querySelector('#wBtnFlipH')?.addEventListener('click', () => flipRoom('h', activeRoom));
+  el.querySelector('#wBtnFlipV')?.addEventListener('click', () => flipRoom('v', activeRoom));
   el.querySelector('#wBtnCamSpawn')?.addEventListener('click', () => {
     const r = proj.rooms[activeRoom];
     const c = effectiveCamera(r);
@@ -7402,7 +7788,7 @@ document.getElementById('chkWorldGrid').addEventListener('change', e => { worldO
 document.getElementById('chkWorldLabels').addEventListener('change', e => { worldOpts.showLabels = e.target.checked; drawWorldOverview(); });
 document.getElementById('worldAddRoom').addEventListener('click', () => {
   proj.rooms.push(newRoom('房间' + (proj.rooms.length + 1)));
-  activeRoom = proj.rooms.length - 1; selected = null;
+  activeRoom = proj.rooms.length - 1; clearSelection();
   autosave(); renderRoomBar(); renderWorldView(); fitWorldView();
 });
 document.getElementById('worldImportRoom').addEventListener('click', loadRoomJson);
