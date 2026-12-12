@@ -86,43 +86,12 @@ godot --headless --path . --script tools/build_lab_map.gd    # rebuild the lab m
 
 ## Web level editor
 
-Open [关卡编辑器v2.html](关卡编辑器v2.html) for the current Game Jam editor. It includes
-room JSON sharing, live player tuning, and Godot scene export. The export carries
-the split launch speed and the split airborne steering limit into the Godot scene.
-A standalone [gameplay test project](tools/level_editor/gameplay_regression.json)
-can be loaded with the editor's project JSON button.
+Open **[关卡编辑器v2.html](关卡编辑器v2.html)** directly in any browser (no server required) — this is the **only** official web level editor for COILFALL.
 
-### Earlier editor port
-
-`tools/level_editor/index.html` is a **single-file** level editor for the current
-runtime: drag the 16 px grid brushes, play the room at the same 240 Hz with the
-same rig (solid/gate/split/small jump/rod/arc/dialogue), then export a ready-to-run
-Godot `.tscn`.
-
-It is not a mock-up. The physics is a line-by-line JS port of
-`rig/coil_rig.gd`, `collision/*.gd` and the component scripts, and it is checked
-against the Godot build: flat-ground full charge jumps **128.815 px** (calibrated
-128.8), the standing rig is **83.93 px**, and a scripted 3-second walk matches the
-exported Godot scene within **0.6 px**, with identical charge/release/gate-break
-values. The arc track port also matches `Arc_Room`'s five arcs, including the
-semicircle.
-
-- **Brushes:** six terrain pieces + fifteen map components (all twelve jam
-  components, the goal pad, arc tracks and talk points).
-- **Playtest:** `A/D`, `S` charge, `C` retract, `Space` small hop, `F` split
-  (short press = switch control, hold = reel), `E` dialogue, `R` respawn,
-  `Shift+R` full reset.
-- **Export:** a `Coilfall → Level → Room → entities` scene that runs with F6;
-  node properties stay editable in the inspector.
-
-Open the file directly (no server), or rebuild it from `tools/level_editor/src/`:
-
-```powershell
-pwsh -File tools/level_editor/build.ps1
-```
-
-The full usage / physics-alignment notes are in
-**[tools/level_editor/README.md](tools/level_editor/README.md)**.
+- **Single-room editing & playtest (16 px / 240 Hz):** drag-to-place terrain and all map components (resizable width & height), live player tuning, single-room JSON export/import, weight pressure plate `min_mass` support, and piston/crate chain physics.
+- **World level arrangement viewport (`🗺 整体关卡编排`):** macro overview of the full shaft, drag-and-drop room reordering, per-room horizontal alignment / shaft gap, and global & per-room Godot camera configuration.
+- **Export:** exports a ready-to-run `Coilfall → Level → Room → entities` `.tscn` scene (including camera settings and split movement parameters) that runs directly in Godot with `F6`.
+- A standalone [gameplay test project](tools/level_editor/gameplay_regression.json) can be loaded with the editor's project JSON button.
 
 ## Building a release
 
@@ -190,8 +159,9 @@ Fall_Game/
 │   ├── component_test.gd   # headless behaviour tests for every component
 │   ├── screenshot.gd       # renders a scene to a PNG, for visual diffs
 │   ├── lab_tour.tscn/.gd   # screenshot driver, walks all 13 stations
-│   ├── level_editor/       # single-file web level editor + src/ + build.ps1
+│   ├── level_editor/       # gameplay_regression.json (editor regression fixture)
 │   └── release_readme.txt  # player-facing README text for the zip
+├── 关卡编辑器v2.html       # the single official web level editor & world overview tool
 ├── build/              # generated releases, gitignored
 │   ├── .gdignore       # stops build artifacts being packed into the game
 │   └── COILFALL-1.0.0-win64{,.zip}

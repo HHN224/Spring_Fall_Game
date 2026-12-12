@@ -514,7 +514,8 @@ const KINDS = {
                        {k:'threshold',label:'触发能量',min:0,max:4000,step:10,def:240},
                        {k:'latching',label:'触发后保持',type:'bool',def:true},
                        {k:'hold_time',label:'保持秒数',min:0.05,max:10,step:0.05,def:2.0},
-                       {k:'foot_only',label:'只认脚',type:'bool',def:false}]},
+                       {k:'foot_only',label:'只认脚',type:'bool',def:false},
+                       {k:'min_mass',label:'最小承重（0=不挑）',min:0,max:10,step:0.05,def:0}]},
   pushable:   {name:'可移动物块',group:'comp', sw:'#b08254', desc:'可以推的箱子', scene:'components/可移动物块/pushable_block.tscn', defCells:[1,1],
                params:[{k:'mass',label:'质量',min:0.25,max:5,step:0.05,def:1.0},
                        {k:'friction',label:'摩擦',min:0,max:3000,step:20,def:1400},
@@ -1108,11 +1109,11 @@ function pistonAxisDir(c){
     default: return v(0,-1);
   }
 }
-function pistonRodRect(c, extension = c.pistonExtension){
+function pistonRodRect(c, extension = c.pistonExtension, minThickness = 2){
   const r = c.rect;
   const dir = pistonAxisDir(c);
   const travel = Math.max(Number(c.e.params.stroke)||12,1)*CELL*Math.max(extension||0,0);
-  const t = Math.max(travel,2);
+  const t = Math.max(travel, minThickness);
   if (Math.abs(dir.y) > 0.5){
     const width = Math.min(r.w,46);
     const x = r.x + r.w*0.5 - width*0.5;
@@ -1297,8 +1298,8 @@ class Sim {
       active:p.active !== false, active0:p.active !== false, retired:false,
       channel:String(p.channel || ''), clock:0,
       broken:false, respawnLeft:0, cracks:0, hitFlash:0, shatterT:0, shattered:false,
-      triggered:false, pressed:0, releaseLeft:0, flash:0,
-      pistonExtension:0, pistonLastExtension:0, pistonCycle:0, pistonPowered:false,
+      triggered:false, pressed:0, releaseLeft:0, flash:0, weightLoad:0,
+      pistonExtension:0, pistonLastExtension:0, pistonTarget:0, pistonCycle:0, pistonPowered:false,
       flipped:false, squash:0, firedAt:-99, lit:false, near:false, talked:false,
       occupancy:0, meter:null,
     };
@@ -1320,9 +1321,9 @@ class Sim {
       c.clock = 0;
       c.broken = false; c.respawnLeft = 0; c.cracks = 0; c.hitFlash = 0;
       c.shatterT = 0; c.shattered = false;
-      c.triggered = false; c.pressed = 0; c.releaseLeft = 0; c.flash = 0;
+      c.triggered = false; c.pressed = 0; c.releaseLeft = 0; c.flash = 0; c.weightLoad = 0;
       c.flipped = false; c.squash = 0; c.firedAt = -99; c.lit = false;
-      c.near = false; c.talked = false; c.pistonLastExtension = 0; c.meter = null;
+      c.near = false; c.talked = false; c.pistonLastExtension = 0; c.pistonTarget = 0; c.meter = null;
       if (c.motion){
         Object.assign(c.motion,{progress:0,target:1,wait:0,powered:false});
         c.rect = {...c.motion.home};
@@ -2484,7 +2485,7 @@ class Sim {
     return first;
   }
 
-  blockSolids(exclude, includeBlocks = true){
+  blockSolids(exclude, includeBlocks = true, includePistonRods = true){
     const rects = [];
     for (const s of this.terrain){
       if (s.gate >= 0 && s.gate < this.broken) continue;
@@ -2493,6 +2494,7 @@ class Sim {
     for (const c of this.comps){
       if (c === exclude || c.type === 'one_way' || !this.blocksBodies(c)) continue;
       if (c.type === 'arc'){ rects.push(c.rect); continue; }
+      if (c.type === 'piston' && !includePistonRods){ rects.push(c.rect); continue; }
       rects.push(...compCollisionRects(c));
     }
     if (includeBlocks){
@@ -2601,10 +2603,12 @@ class Sim {
         const advance = this.moveBlockChain(b,v(Math.sign(dx),0),Math.abs(dx),b,null,dt);
         b.vx = Math.sign(dx)*advance/dt;
       }
-      const solids = this.blockSolids(b);
+      // 活塞杆不参与通用纵向吸附（防止水平推箱时把箱子瞬移到杆顶），改由下方扫掠接住上下接触。
+      const solids = this.blockSolids(b, true, false);
       const dy = b.vy*dt;
       const fallSpeed = b.vy;
       if (dy !== 0){
+        const prevY = b.y;
         const stop = this.oneWayStop(b,v(0,dy));
         b.y += dy*(stop?.time ?? 1);
         if (stop){
@@ -2626,6 +2630,27 @@ class Sim {
             b.vy = 0;
           }
         }
+        for (const c of this.comps){
+          if (c.type !== 'piston' || !c.active || c.retired || c.pistonExtension <= 0) continue;
+          const rod = pistonRodRect(c);
+          if (b.x + b.w <= rod.x + 0.001 || b.x >= rod.x + rod.w - 0.001) continue;
+          if (dy > 0){
+            const footPrev = prevY + b.h, footNow = b.y + b.h;
+            if (footPrev <= rod.y + 1 && footNow >= rod.y){
+              b.y = rod.y - b.h;
+              b.vy = 0;
+              b.grounded = true;
+              b.landedSpeed = Math.max(fallSpeed, b.landedSpeed);
+              b.landedAt = v(b.x + b.w*0.5, rod.y);
+            }
+          } else {
+            const headPrev = prevY, headNow = b.y;
+            if (headPrev >= rod.y + rod.h - 1 && headNow <= rod.y + rod.h){
+              b.y = rod.y + rod.h;
+              b.vy = 0;
+            }
+          }
+        }
       }
       if (!b.grounded){
         const probe = {x:b.x,y:b.y+1,w:b.w,h:b.h};
@@ -2635,6 +2660,19 @@ class Sim {
             b.landedSpeed = Math.max(b.landedSpeed, Math.abs(b.vy));
             b.landedAt = v(b.x+b.w*0.5, rect.y);
             break;
+          }
+        }
+        if (!b.grounded){
+          for (const c of this.comps){
+            if (c.type !== 'piston' || !c.active || c.retired || c.pistonExtension <= 0) continue;
+            const rod = pistonRodRect(c);
+            if (b.x + b.w <= rod.x + 0.001 || b.x >= rod.x + rod.w - 0.001) continue;
+            if (Math.abs(b.y + b.h - rod.y) <= 1){
+              b.grounded = true;
+              b.landedSpeed = Math.max(b.landedSpeed, Math.abs(b.vy));
+              b.landedAt = v(b.x + b.w*0.5, rod.y);
+              break;
+            }
           }
         }
       }
@@ -2777,26 +2815,34 @@ class Sim {
     if (!c.active) return;
     const p = c.e.params;
     c.pistonLastExtension = c.pistonExtension;
+    const prevTarget = Number.isFinite(c.pistonTarget) ? c.pistonTarget : c.pistonExtension;
     const period = Math.max(Number(p.period ?? 2.4), 0.05);
+    let targetExt;
     if (Number(p.mode) === 2){
       c.pistonCycle = moveToward(c.pistonCycle, c.pistonPowered ? 1 : 0, dt/period);
-      c.pistonExtension = smoothStep(c.pistonCycle);
+      targetExt = smoothStep(c.pistonCycle);
     } else {
       if (Number(p.mode) === 0) c.pistonCycle = ((c.pistonCycle + dt/period)%1+1)%1;
       else if (c.pistonPowered) c.pistonCycle = Math.min(1, c.pistonCycle+dt/period);
       const raw = 1-Math.abs(2*c.pistonCycle-1);
       const dwell = Number(p.dwell ?? 0.15);
       const k = clamp((raw-dwell*0.5)/Math.max(1-dwell,0.05), 0, 1);
-      c.pistonExtension = smoothStep(k);
+      targetExt = smoothStep(k);
     }
+    c.pistonTarget = targetExt;
     const stroke = Math.max(Number(p.stroke)||12,1)*CELL;
-    if (c.pistonExtension > c.pistonLastExtension){
-      const oldLength = Math.max(c.pistonLastExtension*stroke,2);
-      const advance = c.pistonExtension*stroke-oldLength;
+    if (targetExt < prevTarget - 1e-6){
+      // 缩回阶段只跟随收缩，不向外弹回推箱子（保持连续杆长）。
+      c.pistonExtension = Math.min(c.pistonExtension, targetExt);
+    } else if (targetExt > c.pistonExtension + 1e-6){
+      const oldLength = c.pistonExtension * stroke;
+      const desired = targetExt * stroke - oldLength;
+      const maxStep = Math.max((targetExt - prevTarget) * stroke, stroke * dt / period * 2.5, 2);
+      const advance = Math.min(desired, maxStep);
       if (advance > 0){
-        const origin = pistonRodRect(c,c.pistonLastExtension);
-        const allowed = this.moveBlockChain(origin,pistonAxisDir(c),advance,null,c);
-        c.pistonExtension = (oldLength+allowed)/stroke;
+        const origin = pistonRodRect(c, c.pistonExtension, 0);
+        const allowed = this.moveBlockChain(origin, pistonAxisDir(c), advance, null, c);
+        c.pistonExtension = clamp((oldLength + allowed) / stroke, 0, 1);
       }
     }
     const speed = Math.abs(c.pistonExtension-c.pistonLastExtension)/Math.max(dt,1e-4)*stroke;
@@ -2829,6 +2875,7 @@ class Sim {
     const p = c.e.params;
     c.pressed = moveToward(c.pressed, 0, dt*2.5);
     c.flash = moveToward(c.flash, 0, dt*3);
+    c.weightLoad = 0;
     const mode = Number(p.trigger_mode ?? 0);
     if (mode === 1 && c.active && this.weightPressed(c)){
       if (!c.triggered){
@@ -2853,23 +2900,29 @@ class Sim {
       }
     }
   }
+  /* 重量模式：把压在板面上的所有质量加起来，和「最小承重」比较。
+     玩家脚 1.35 / 头 1.0，箱子按自身 mass（默认 1）累加；min_mass = 0 时保持旧行为。 */
   weightPressed(c){
     const r = c.rect;
+    const need = Math.max(0, Number(c.e.params.min_mass ?? 0));
+    let load = 0;
     const bodies = [this.rig.foot];
     if (!c.e.params.foot_only) bodies.push(this.rig.head);
     for (const body of bodies){
       const bottom = body.pos.y + body.hh;
       if (Math.abs(bottom-r.y) > 4) continue;
       if (body.pos.x-body.hw >= r.x+r.w || body.pos.x+body.hw <= r.x) continue;
-      return true;
+      load += Number(body.mass ?? 1);
     }
     for (const b of this.blocks){
       if (!b.active || b.frozen) continue;
       if (Math.abs(b.y+b.h-r.y) > 6) continue;
       if (b.x+b.w <= r.x || b.x >= r.x+r.w) continue;
-      return true;
+      load += Number(b.mass ?? 1);
     }
-    return false;
+    c.weightLoad = load;
+    if (load <= 0) return false;
+    return load >= need;
   }
 
   /* ── 对话 ── */
@@ -3804,12 +3857,19 @@ function drawComponent(e, def, px, py, pw, ph, runtime, rect){
       break;
     case 'impact_plate': {
       const pressed = !!runtime?.triggered;
+      const weightMode = Number(e.params.trigger_mode ?? 0) === 1;
       ctx.fillStyle = pressed ? '#7ef2ce' : '#365651';
       const inset = Math.min(4,pw*0.12);
       ctx.fillRect(px+inset, py+(pressed?7:3), Math.max(0,pw-2*inset), Math.max(0,ph-10));
       if (pw >= 44){
         ctx.fillStyle = pressed ? '#0d3028' : '#e2f0ef';
-        ctx.fillText(pressed ? '通电' : '踩踏', px+inset+3, py+ph*0.66);
+        let label = pressed ? '通电' : '踩踏';
+        if (weightMode){
+          const need = Number(e.params.min_mass ?? 0);
+          const load = Number(runtime?.weightLoad ?? 0);
+          label = need > 0 ? `${load.toFixed(1)}/${need.toFixed(1)}` : `${load.toFixed(1)}`;
+        }
+        ctx.fillText(label, px+inset+3, py+ph*0.66);
       }
       break;
     }
