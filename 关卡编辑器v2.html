@@ -540,7 +540,7 @@ const KINDS = {
                        {k:'reverse_on_channel',label:'通道反转',type:'bool',def:true}]},
   damping:{name:'缓冲介质',group:'comp',sw:'#3f6f88',desc:'可穿过，减少动量',
     scene:'components/缓冲介质/damping_medium.tscn',defCells:[4,3],params:DAMPING_PARAMS},
-  moving_platform:{name:'移动平台',group:'comp',sw:'#416985',desc:'沿轨迹载人和箱子',
+  moving_platform:{name:'移动平台',group:'comp',sw:'#416985',desc:'沿轨迹穿墙，可载人和推箱',
     scene:'components/移动平台/moving_platform.tscn',strip:10,defCells:[4,1],params:MOTION_PARAMS},
   moving_damping:{name:'移动缓冲块',group:'comp',sw:'#7ed7cf',desc:'可穿过的移动缓冲区',
     scene:'components/缓冲介质/moving_damping_medium.tscn',defCells:[4,3],params:[...MOTION_PARAMS,...DAMPING_PARAMS]},
@@ -1328,6 +1328,7 @@ class Sim {
     if (hasMotion(c)) c.motion = {
       home:{...rect}, travel:motionTravel(e), progress:0, target:1, wait:0, powered:false,
     };
+    if (c.type === 'moving_platform') c.passingRiders = new Set();
     if (c.type === 'goal') this.goals.push(c);
     return c;
   }
@@ -1335,6 +1336,7 @@ class Sim {
   resetComponents(){
     for (const c of this.comps){
       c.active = c.active0;
+      c.passingRiders?.clear();
       c.retired = false;
       c.clock = 0;
       c.broken = false; c.respawnLeft = 0; c.cracks = 0; c.hitFlash = 0;
@@ -2495,14 +2497,14 @@ class Sim {
     return first;
   }
 
-  blockSolids(exclude, includeBlocks = true, includePistonRods = true){
+  blockSolids(exclude,{includeBlocks=true,includePistonRods=true,movingBlock=exclude}={}){
     const rects = [];
     for (const s of this.terrain){
       if (s.gate >= 0 && s.gate < this.broken) continue;
       rects.push(s.rect);
     }
     for (const c of this.comps){
-      if (c === exclude || c.type === 'one_way' || !this.blocksBodies(c)) continue;
+      if (c === exclude || c.type === 'one_way' || c.passingRiders?.has(movingBlock) || !this.blocksBodies(c)) continue;
       if (c.type === 'arc'){ rects.push(c.rect); continue; }
       if (c.type === 'piston' && !includePistonRods){ rects.push(c.rect); continue; }
       rects.push(...compCollisionRects(c));
@@ -2514,9 +2516,14 @@ class Sim {
     }
     return rects;
   }
-  moveBlockChain(origin, dir, distance, driver = null, piston = null, dt = 0){
-    const solids = this.blockSolids(piston,false);
-    if (piston) solids.push(piston.rect);
+  solidTravel(rect,dir,distance,solids){
+    let travel = distance;
+    for (const solid of solids) travel = Math.min(travel,forwardGap(rect,solid,dir));
+    const stop = this.oneWayStop(rect,vscale(dir,travel));
+    return travel*(stop?.time ?? 1);
+  }
+
+  moveBlockChain(origin,dir,distance,{driver=null,source=null,dt=0,skipAtOrigin=null}={}){
     const queue = [{block:driver,rect:origin,gap:0}];
     const gaps = new Map([[driver,0]]);
     let limit = distance;
@@ -2526,13 +2533,13 @@ class Sim {
       if (gap >= limit) break;
       if (gap > gaps.get(block)) continue;
       if (block){
-        for (const solid of solids) limit = Math.min(limit,gap+forwardGap(rect,solid,dir));
-        const travel = limit-gap;
-        const stop = this.oneWayStop(rect,vscale(dir,travel));
-        if (stop) limit = gap+travel*stop.time;
+        const solids = this.blockSolids(source,{includeBlocks:false,movingBlock:block});
+        if (source?.type === 'piston') solids.push(source.rect);
+        limit = gap+this.solidTravel(rect,dir,limit-gap,solids);
       }
       for (const other of this.blocks){
         if (!other.active || other === block) continue;
+        if (!block && skipAtOrigin?.has(other)) continue;
         const entry = gap+forwardGap(rect,other,dir);
         if (entry >= limit) continue;
         if (other.frozen) limit = entry;
@@ -2542,7 +2549,7 @@ class Sim {
         }
       }
     }
-    if (driver && gaps.size>1){
+    if (driver && !source && gaps.size>1){
       const driverMass = Math.max(driver.mass,0.25);
       let mass = driverMass, resistance = 0, firstContact = limit;
       for (const [block,gap] of gaps){
@@ -2567,7 +2574,7 @@ class Sim {
   surfaceBelow(block){
     const bottom = block.y+block.h;
     for (const c of this.comps){
-      if (!c.active || c.retired || c.type === 'pushable' || c.type === 'one_way') continue;
+      if (!c.active || c.retired || c.type === 'pushable' || c.type === 'one_way' || c.passingRiders?.has(block)) continue;
       if (c.type === 'arc'){
         if (Math.abs(c.rect.y+c.rect.h-bottom) <= 4 && block.x+block.w >= c.rect.x && block.x <= c.rect.x+c.rect.w)
           return {};
@@ -2610,11 +2617,11 @@ class Sim {
       b.landedSpeed = 0;
       const dx = b.vx*dt;
       if (dx !== 0){
-        const advance = this.moveBlockChain(b,v(Math.sign(dx),0),Math.abs(dx),b,null,dt);
+        const advance = this.moveBlockChain(b,v(Math.sign(dx),0),Math.abs(dx),{driver:b,dt});
         b.vx = Math.sign(dx)*advance/dt;
       }
       // 活塞杆不参与通用纵向吸附（防止水平推箱时把箱子瞬移到杆顶），改由下方扫掠接住上下接触。
-      const solids = this.blockSolids(b, true, false);
+      const solids = this.blockSolids(b,{includePistonRods:false});
       const dy = b.vy*dt;
       const fallSpeed = b.vy;
       if (dy !== 0){
@@ -2694,7 +2701,7 @@ class Sim {
     if (energy < 20){ b.landedSpeed = 0; return; }
     const bottom = b.y+b.h;
     for (const c of this.comps){
-      if (!c.active || c.retired || c.type === 'pushable') continue;
+      if (!c.active || c.retired || c.type === 'pushable' || c.passingRiders?.has(b)) continue;
       if (c.type === 'one_way' && (Number(c.e.params.solid_face)|0) !== 0) continue;
       const rects = c.type === 'arc' ? [c.rect] : compCollisionRects(c);
       let hitRect = null;
@@ -2777,18 +2784,23 @@ class Sim {
 
   tickMotion(c,dt){
     const {motion,e} = c;
+    for (const b of c.passingRiders ?? []){
+      if (!b.active || !rectsOverlap(c.rect,b,0.0001)) c.passingRiders.delete(b);
+    }
     const p = e.params;
     const automatic = Number(p.movement_mode ?? 0) === 0;
     const length = vlen(motion.travel);
     motion.wait = Math.max(0,motion.wait-dt);
     if (length === 0 || motion.wait > 0) return;
     const target = automatic ? motion.target : Number(motion.powered);
-    const progress = moveToward(motion.progress,target,Number(p.move_speed ?? 96)*dt/length);
-    if (progress === motion.progress) return;
+    const desired = moveToward(motion.progress,target,Number(p.move_speed ?? 96)*dt/length);
+    if (desired === motion.progress) return;
+    const displacement = vscale(motion.travel,desired-motion.progress);
+    const fraction = c.type === 'moving_platform' ? this.carryPlatform(c,displacement) : 1;
+    if (fraction === 0) return;
+    const progress = lerp(motion.progress,desired,fraction);
     const offset = vscale(motion.travel,progress);
-    const next = {...motion.home,x:motion.home.x+offset.x,y:motion.home.y+offset.y};
-    if (c.type === 'moving_platform' && !this.carryPlatform(c,next)) return;
-    c.rect = next;
+    c.rect = {...motion.home,x:motion.home.x+offset.x,y:motion.home.y+offset.y};
     motion.progress = progress;
     if (automatic && progress === target){
       motion.target = 1-target;
@@ -2796,29 +2808,36 @@ class Sim {
     }
   }
 
-  carryPlatform(c,next){
+  carryPlatform(c,displacement){
     const {rect} = c;
-    const shift = v(next.x-rect.x,next.y-rect.y);
-    const {head,foot,split,reelPlan,arcCharge} = this.rig;
+    const distance = vlen(displacement), dir = vscale(displacement,1/distance);
     const onTop = (box,vy) => vy >= -0.01 && Math.abs(box.y+box.h-rect.y) <= 0.75
       && box.x < rect.x+rect.w && box.x+box.w > rect.x;
+    const riders = new Map();
+    for (const b of this.blocks){
+      if (b.active && !b.frozen && onTop(b,b.vy) && !c.passingRiders.has(b)) riders.set(b,v(b.x,b.y));
+    }
+    const skipAtOrigin = new Set([...riders.keys(),...c.passingRiders]);
+    const allowed = this.moveBlockChain(rect,dir,distance,{source:c,skipAtOrigin});
+    const nextRect = {...rect,x:rect.x+allowed*dir.x,y:rect.y+allowed*dir.y};
+    // A blocked rider can be left behind while the deck continues along its route.
+    for (const [b,start] of riders){
+      const moved = vdot(vsub(v(b.x,b.y),start),dir);
+      if (moved < allowed) this.moveBlockChain(b,dir,allowed-moved,{driver:b,source:c});
+      if (rectsOverlap(nextRect,b,0.0001)) c.passingRiders.add(b);
+    }
+    const {head,foot,split,reelPlan,arcCharge} = this.rig;
     const footRides = !reelPlan && !arcCharge && !isStuck(foot) && onTop(bodyRect(foot),foot.vel.y);
     const headRides = !reelPlan && !isStuck(head) && (split ? onTop(bodyRect(head),head.vel.y) : footRides);
-    const riders = this.blocks.filter(b=>b.active && !b.frozen && onTop(b,b.vy));
-    const solids = this.blockSolids(c).filter(box=>!riders.includes(box));
-    const shifted = r => ({...r,x:r.x+shift.x,y:r.y+shift.y});
-    const clear = (box, obstacles) => !obstacles.some(other=>rectsOverlap(
-      {x:box.x+0.005,y:box.y+0.005,w:box.w-0.01,h:box.h-0.01},other));
-    const oneWays = this.comps.filter(c=>c.type === 'one_way' && this.blocksBodies(c)).map(oneWayRect);
-    const clearRider = box => clear(shifted(box),solids) && (this.oneWayStop(box,shift)?.time ?? 1) >= 1;
-    if (!clear(next,solids) || !clear(next,oneWays)
-        || !(footRides ? clearRider(bodyRect(foot)) : clear(next,[bodyRect(foot)]))
-        || !(headRides ? clearRider(bodyRect(head)) : clear(next,[bodyRect(head)]))
-        || !riders.every(clearRider)) return false;
-    if (footRides) foot.pos = vadd(foot.pos,shift);
-    if (headRides) head.pos = vadd(head.pos,shift);
-    for (const b of riders){ b.x += shift.x; b.y += shift.y; }
-    return true;
+    if (allowed > 0 && (footRides || headRides)){
+      const solids = this.blockSolids(c);
+      const footTravel = footRides ? this.solidTravel(bodyRect(foot),dir,allowed,solids) : allowed;
+      const headTravel = headRides ? this.solidTravel(bodyRect(head),dir,allowed,solids) : allowed;
+      const jointTravel = Math.min(footTravel,headTravel);
+      if (footRides) foot.pos = vadd(foot.pos,vscale(dir,split ? footTravel : jointTravel));
+      if (headRides) head.pos = vadd(head.pos,vscale(dir,split ? headTravel : jointTravel));
+    }
+    return allowed/distance;
   }
 
   tickPiston(c, dt){
@@ -2851,7 +2870,7 @@ class Sim {
       const advance = Math.min(desired, maxStep);
       if (advance > 0){
         const origin = pistonRodRect(c, c.pistonExtension, 0);
-        const allowed = this.moveBlockChain(origin, pistonAxisDir(c), advance, null, c);
+        const allowed = this.moveBlockChain(origin,pistonAxisDir(c),advance,{source:c});
         c.pistonExtension = clamp((oldLength + allowed) / stroke, 0, 1);
       }
     }
@@ -2986,21 +3005,33 @@ class Sim {
 }
 
 function forwardGap(mine,obstacle,dir){
-  const along = dir.x ? 'x' : 'y', size = dir.x ? 'w' : 'h';
-  const side = dir.x ? 'y' : 'x', width = dir.x ? 'h' : 'w';
-  if (Math.min(mine[side]+mine[width],obstacle[side]+obstacle[width])
-      <= Math.max(mine[side],obstacle[side])+0.0001) return Infinity;
-  const sign = dir[along], forward = sign > 0;
-  const far = rect => sign*(rect[along]+(forward ? rect[size] : 0));
-  if (far(obstacle) <= far(mine)+0.0001) return Infinity;
-  return Math.max(0,far(obstacle)-obstacle[size]-far(mine));
+  let enter = -Infinity, exit = Infinity, ahead = 0;
+  for (const [axis,size] of [['x','w'],['y','h']]){
+    const velocity = dir[axis];
+    const near = obstacle[axis]-mine[axis]-mine[size];
+    const far = obstacle[axis]+obstacle[size]-mine[axis];
+    if (velocity === 0){
+      if (near >= -0.0001 || far <= 0.0001) return Infinity;
+      continue;
+    }
+    const entry = (velocity > 0 ? near : far)/velocity;
+    if (entry > enter){
+      enter = entry;
+      ahead = velocity > 0 ? far-mine[size] : -near-mine[size];
+    }
+    exit = Math.min(exit,(velocity > 0 ? far : near)/velocity);
+  }
+  // Touching only at a corner, or moving out of an existing overlap, cannot push a box.
+  return ahead > 0.0001 && exit > Math.max(enter,0) ? Math.max(enter,0) : Infinity;
 }
 
 function verticalBlockOverlap(b,rect){
   return b.x < rect.x+rect.w-0.001 && b.x+b.w > rect.x+0.001
-    && b.y < rect.y+rect.h && b.y+b.h > rect.y;
+    && b.y < rect.y+rect.h-0.0001 && b.y+b.h > rect.y+0.0001;
 }
-function rectsOverlap(a,b){ return a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y; }
+function rectsOverlap(a,b,skin=0){
+  return a.x < b.x+b.w-skin && a.x+a.w > b.x+skin && a.y < b.y+b.h-skin && a.y+a.h > b.y+skin;
+}
 function compCenter(c){ return v(c.rect.x+c.rect.w*0.5, c.rect.y+c.rect.h*0.5); }
 /* ============================================================================
    编辑器 UI / 绘制 / 试玩 / 导出
