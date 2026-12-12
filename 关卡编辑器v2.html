@@ -195,6 +195,41 @@
     color:#ffe99f; font-family:Consolas,monospace; font-size:13.5px;
   }
   .playWinCard .btnRow{display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:10px;}
+  #playPauseOverlay{
+    position:absolute; inset:0; z-index:32; display:none; align-items:center; justify-content:center;
+    background:radial-gradient(circle at center, rgba(6,13,22,0.62), rgba(4,9,16,0.9));
+    backdrop-filter:blur(5px);
+  }
+  #playPauseOverlay.on{display:flex;}
+  .playPauseCard{
+    width:min(520px, 92%); max-height:86%; overflow:auto;
+    background:rgba(12,23,34,0.95); border:1px solid var(--line);
+    border-radius:14px; padding:20px 24px; box-shadow:0 22px 64px rgba(0,0,0,0.65); text-align:center;
+  }
+  .playPauseCard h2{font-size:20px; color:#fff; margin-bottom:4px;}
+  .playPauseCard .sub{color:var(--muted); font-size:12px; margin-bottom:12px;}
+  .playPauseCard .btnRow{display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-bottom:14px;}
+  .kbWrap{
+    margin-top:10px; padding:10px 12px; text-align:left;
+    background:rgba(6,13,21,0.72); border:1px solid var(--line); border-radius:10px;
+  }
+  .kbHead{display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; gap:8px;}
+  .kbHead span{font-size:12px; color:var(--mint); font-weight:600;}
+  .kbGrid{display:grid; grid-template-columns:repeat(auto-fill, minmax(195px, 1fr)); gap:6px;}
+  .kbRow{
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+    background:rgba(16,30,44,0.65); border:1px solid var(--line); border-radius:7px; padding:5px 8px;
+  }
+  .kbRow .kbName{font-size:12px; color:var(--white);}
+  .kbRow .kbAlt{font-size:10px; color:var(--muted); margin-left:4px;}
+  .kbBtn{
+    min-width:66px; padding:3px 9px; font-family:Consolas,monospace; font-size:11.5px;
+    text-align:center; border-radius:5px;
+  }
+  .kbBtn.listening{
+    border-color:var(--mint); color:var(--mint); background:rgba(126,242,206,0.2);
+    box-shadow:0 0 0 2px rgba(126,242,206,0.25);
+  }
   .playRoomGrid{
     display:grid; grid-template-columns:repeat(auto-fill, minmax(100px, 1fr)); gap:4px;
     max-height:170px; overflow:auto; margin-top:6px;
@@ -390,6 +425,7 @@
   <button id="btnExportTscn">导出 Godot 关卡 (.tscn)</button>
   <button id="btnSave">存档 JSON</button>
   <button id="btnLoad">读档 JSON</button>
+  <button id="btnKeybinds" title="自定义试玩操作键位（同步保存）">⌨ 键位</button>
   <button id="btnHelp">?</button>
   <div class="spacer"></div>
   <span class="pill" title="项目所有碰撞/网格常量都是 16 px；物理按 240 Hz 步进">网格 <b>16 px</b> · 物理 <b>240 Hz</b></span>
@@ -425,9 +461,30 @@
         <button id="btnPlayRespawn" class="playHudBtn" title="本关重生（R），已通关房间状态保留">↻ 重生</button>
         <button id="btnPlayMute" class="playHudBtn" title="静音开关">🔊</button>
         <button id="btnPlayFullscreen" class="playHudBtn" title="全屏试玩（与打包正式版一致视野）">⛶</button>
+        <button id="btnPlayPause" class="playHudBtn" title="暂停菜单与键位设置">⏸ 暂停/键位</button>
         <button id="btnPlayExit" class="playHudBtn" title="返回编辑器（Esc）">■ 返回编辑</button>
       </div>
       <div id="playToast"></div>
+      <div id="playPauseOverlay">
+        <div class="playPauseCard">
+          <h2>⏸ 试玩暂停 · 键位设置</h2>
+          <div class="sub" id="playPauseInfo"></div>
+          <div class="btnRow">
+            <button id="btnPlayResume" class="primary">▶ 继续试玩 (Esc)</button>
+            <button id="btnPlayPauseNext" class="amber">⏭ 下一关 (N)</button>
+            <button id="btnPlayPauseRespawn">↻ 本关重生 (R)</button>
+            <button id="btnPlayPauseReset">⟲ 整图重置</button>
+            <button id="btnPlayPauseExit">■ 返回编辑</button>
+          </div>
+          <div class="kbWrap">
+            <div class="kbHead">
+              <span>⌨ 自定义键位（点击按键后按新键，Esc 取消）</span>
+              <button id="btnPlayResetKeys" class="miniBtn">↺ 恢复默认</button>
+            </div>
+            <div id="playKeybindGrid" class="kbGrid"></div>
+          </div>
+        </div>
+      </div>
       <div id="playWinOverlay">
         <div class="playWinCard">
           <div class="winBadge">✦</div>
@@ -451,7 +508,7 @@
       </span>
     </div>
     <div id="playbar">
-      <span style="color:var(--muted);">
+      <span id="playbarHints" style="color:var(--muted);">
         <span class="key">N</span> 下一关
         <span class="key">R</span> 本关重生
         <span class="key">Shift+R</span> 整图重置
@@ -942,6 +999,97 @@ function sortedRoomIndices(project = proj){
     return a - b;
   });
 }
+
+/* ── 自定义键位系统（编辑器试玩与生成正式版共用） ─────────────────────────── */
+const KEYBIND_STORAGE_KEY = 'coilfall_keybinds_v1';
+const KEYBIND_DEFS = [
+  {action:'left',    label:'向左移动',    def:'KeyA',  alt:'ArrowLeft'},
+  {action:'right',   label:'向右移动',    def:'KeyD',  alt:'ArrowRight'},
+  {action:'charge',  label:'蓄力 / 发射', def:'KeyS',  alt:'ArrowDown'},
+  {action:'jump',    label:'小跳',        def:'Space'},
+  {action:'retract', label:'收杆',        def:'KeyC'},
+  {action:'split',   label:'分体 / 收回', def:'KeyF'},
+  {action:'talk',    label:'对话 / 交互', def:'KeyE'},
+  {action:'respawn', label:'本关重生',    def:'KeyR'},
+  {action:'next',    label:'跳到下一关',  def:'KeyN'},
+];
+const DEFAULT_KEYBINDS = Object.fromEntries(KEYBIND_DEFS.map(d => [d.action, d.def]));
+const KEYBINDS = {...DEFAULT_KEYBINDS};
+
+function loadKeybinds(){
+  try {
+    const raw = localStorage.getItem(KEYBIND_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return;
+    for (const d of KEYBIND_DEFS){
+      if (typeof parsed[d.action] === 'string' && parsed[d.action].trim()){
+        KEYBINDS[d.action] = parsed[d.action].trim();
+      }
+    }
+  } catch {}
+}
+function saveKeybinds(){
+  try { localStorage.setItem(KEYBIND_STORAGE_KEY, JSON.stringify(KEYBINDS)); } catch {}
+}
+function resetKeybinds(){
+  Object.assign(KEYBINDS, DEFAULT_KEYBINDS);
+  saveKeybinds();
+}
+function setKeybind(action, code){
+  if (!Object.prototype.hasOwnProperty.call(DEFAULT_KEYBINDS, action)) return {changed:false};
+  if (!code || code === 'Escape' || code === 'Unidentified') return {changed:false};
+  const prev = KEYBINDS[action];
+  if (prev === code) return {changed:false};
+  let swappedWith = null;
+  for (const d of KEYBIND_DEFS){
+    if (d.action !== action && KEYBINDS[d.action] === code){
+      KEYBINDS[d.action] = prev;
+      swappedWith = d.label;
+      break;
+    }
+  }
+  KEYBINDS[action] = code;
+  saveKeybinds();
+  return {changed:true, swappedWith};
+}
+function keyCodeLabel(code){
+  if (!code) return '未绑定';
+  if (code.startsWith('Key') && code.length === 4) return code.slice(3);
+  if (code.startsWith('Digit') && code.length === 6) return code.slice(5);
+  if (code.startsWith('Numpad')) return 'Num' + code.slice(6);
+  const map = {
+    Space:'Space', ArrowLeft:'←', ArrowRight:'→', ArrowUp:'↑', ArrowDown:'↓',
+    ShiftLeft:'L-Shift', ShiftRight:'R-Shift', ControlLeft:'L-Ctrl', ControlRight:'R-Ctrl',
+    AltLeft:'L-Alt', AltRight:'R-Alt', Tab:'Tab', Enter:'Enter', Backspace:'Back',
+    Minus:'-', Equal:'=', BracketLeft:'[', BracketRight:']', Backslash:'\\',
+    Semicolon:';', Quote:"'", Comma:',', Period:'.', Slash:'/', Backquote:'`',
+  };
+  return map[code] || code;
+}
+function isAltFallbackActive(action){
+  const def = KEYBIND_DEFS.find(d => d.action === action);
+  if (!def?.alt) return false;
+  // 只有当方向键没有被手动绑定到其他动作时，才保留方向键作为默认备用键
+  return !KEYBIND_DEFS.some(d => KEYBINDS[d.action] === def.alt);
+}
+function actionForKeyCode(code){
+  for (const d of KEYBIND_DEFS){
+    if (KEYBINDS[d.action] === code) return d.action;
+  }
+  for (const d of KEYBIND_DEFS){
+    if (d.alt && d.alt === code && isAltFallbackActive(d.action)) return d.action;
+  }
+  return null;
+}
+function isActionHeld(keys, action){
+  if (!keys) return false;
+  if (keys[KEYBINDS[action]] || keys[action]) return true;
+  const def = KEYBIND_DEFS.find(d => d.action === action);
+  if (def?.alt && isAltFallbackActive(action) && keys[def.alt]) return true;
+  return false;
+}
+loadKeybinds();
 /* @RELEASE_BLOCK:CORE_END */
 
 try {
@@ -2431,9 +2579,9 @@ class Sim {
     const previousSplitOffset = rig?.split ? vsub(rig.head.pos,rig.foot.pos) : null;
     this.tickComponents(dt);
     this.tickBlocks(dt);
-    const steer = (keys.KeyA||keys.ArrowLeft ? -1 : 0) + (keys.KeyD||keys.ArrowRight ? 1 : 0);
-    const hold = !!(keys.KeyS||keys.ArrowDown);
-    const retract = !!(keys.KeyC);
+    const steer = (isActionHeld(keys, 'left') ? -1 : 0) + (isActionHeld(keys, 'right') ? 1 : 0);
+    const hold = isActionHeld(keys, 'charge');
+    const retract = isActionHeld(keys, 'retract');
     this.rigStep(dt, steer, hold, retract, previousSplitOffset);
     this.refreshTalkTarget();
     this.springBlocked = Math.max(0, this.springBlocked - dt);
@@ -4286,9 +4434,10 @@ function renderInspector(){
     el.innerHTML = `<div class="title">正在试玩 · 第 ${stepNo}/${proj.rooms.length} 关</div>
       <div class="insNote"><b>${escapeHtml(room.title||'')}</b>${room.hint ? `<br>${escapeHtml(room.hint)}` : ''}</div>
       <div class="hintBtns">
-        <button id="playNextBtn" class="amber">⏭ 下一关 · N</button>
-        <button id="restartPlay">↻ 重生 · R</button>
-        <button id="restartFull">⟲ 整图重置 · Shift+R</button>
+        <button id="playNextBtn" class="amber">⏭ 下一关 · ${escapeHtml(keyCodeLabel(KEYBINDS.next))}</button>
+        <button id="restartPlay">↻ 重生 · ${escapeHtml(keyCodeLabel(KEYBINDS.respawn))}</button>
+        <button id="restartFull">⟲ 整图重置 · Shift+${escapeHtml(keyCodeLabel(KEYBINDS.respawn))}</button>
+        <button id="openPlayKeys">⌨ 键位设置</button>
       </div>
       <div class="sectionTitle">快捷跳关（地图从上到下）</div>
       <div class="playRoomGrid">${jumpBtns}</div>
@@ -4296,6 +4445,7 @@ function renderInspector(){
     el.querySelector('#playNextBtn').addEventListener('click',()=>{ skipNextPlayRoom(); cv.focus(); });
     el.querySelector('#restartPlay').addEventListener('click',()=>{ sim.respawn(false); updatePlayCamera(0, true); updatePlayHud(); cv.focus(); });
     el.querySelector('#restartFull').addEventListener('click',()=>{ resetPlayFull(); cv.focus(); });
+    el.querySelector('#openPlayKeys').addEventListener('click',()=>{ setPlayPaused(true); });
     el.querySelectorAll('[data-play-jump]').forEach(btn => btn.addEventListener('click', () => {
       skipToPlayRoom(Number(btn.dataset.playJump), true);
       cv.focus();
@@ -5625,12 +5775,13 @@ function drawPlayHud(){
   if (sim.rig?.split && !sim.dialogOpen){
     const pv = sim.reelPreview;
     if (pv){
+      const sk = keyCodeLabel(KEYBINDS.split);
       const cfg = pv.status === 'reeling'
         ? {text:'⇄ 正在沿路径收回下半身…', fg:'#ffb476', border:'rgba(255,180,118,0.75)', bg:'rgba(26,18,10,0.86)'}
         : pv.status === 'ready'
-        ? {text:'F  路径畅通 · 按 F 收回下半身', fg:'#7ef2ce', border:'rgba(126,242,206,0.72)', bg:'rgba(7,22,20,0.86)'}
+        ? {text:`${sk}  路径畅通 · 按 ${sk} 收回下半身`, fg:'#7ef2ce', border:'rgba(126,242,206,0.72)', bg:'rgba(7,22,20,0.86)'}
         : pv.status === 'airborne'
-        ? {text:'◌  路径畅通 · 落地后按 F 收回', fg:'#8fd7ff', border:'rgba(143,215,255,0.48)', bg:'rgba(9,19,28,0.82)'}
+        ? {text:`◌  路径畅通 · 落地后按 ${sk} 收回`, fg:'#8fd7ff', border:'rgba(143,215,255,0.48)', bg:'rgba(9,19,28,0.82)'}
         : {
             text: pv.reason === 'space' ? '✕  空间不足，无法合体' : '✕  路径被隔断，无法收回',
             fg: sim.rig.reelBlocked > 0 ? '#ff8b87' : '#f27874',
@@ -5687,7 +5838,7 @@ function drawPlayHud(){
   if (sim.talkTarget && !sim.dialogOpen){
     const c = sim.talkTarget;
     const [tx,ty] = w2s(c.rect.x+c.rect.w/2, c.rect.y);
-    const text = `E  和「${c.e.params.speaker||'旁白'}」对话`;
+    const text = `${keyCodeLabel(KEYBINDS.talk)}  和「${c.e.params.speaker||'旁白'}」对话`;
     ctx.font='12px system-ui';
     const tw = ctx.measureText(text).width+18;
     ctx.fillStyle='rgba(6,20,16,.82)'; ctx.fillRect(tx-tw/2, ty-38, tw, 24);
@@ -5706,7 +5857,7 @@ function drawPlayHud(){
     wrapped.forEach((line,i)=>ctx.fillText(line, bx+16, by+48+i*17));
     ctx.fillStyle='#8fa9b3'; ctx.font='11px system-ui';
     const last = sim.dialogIndex+1 >= sim.dialogLines.length;
-    ctx.fillText(`E ${last?'收起':'继续'}  ·  ${sim.dialogIndex+1}/${sim.dialogLines.length}`, bx+16, by+bh-14);
+    ctx.fillText(`${keyCodeLabel(KEYBINDS.talk)} ${last?'收起':'继续'}  ·  ${sim.dialogIndex+1}/${sim.dialogLines.length}`, bx+16, by+bh-14);
   }
 }
 
@@ -5818,6 +5969,9 @@ function updatePlayCamera(dt, instant = false){
 
 let playElapsed = 0;
 let playWinDismissed = false;
+let playPaused = false;
+let rebindingAction = null;
+let rebindingTarget = null; // 'pause' | 'modal'
 let playToastTimer = null;
 
 function formatPlayTime(sec){
@@ -5833,6 +5987,100 @@ function showPlayToast(msg){
   el.textContent = msg;
   el.classList.add('on');
   playToastTimer = setTimeout(() => el.classList.remove('on'), 1900);
+}
+function renderEditorKeybindGrid(gridEl, targetMode){
+  if (!gridEl) return;
+  gridEl.innerHTML = KEYBIND_DEFS.map(d => {
+    const active = rebindingAction === d.action;
+    const altHint = d.alt && isAltFallbackActive(d.action) ? `<span class="kbAlt">/ ${escapeHtml(keyCodeLabel(d.alt))}</span>` : '';
+    const txt = active ? '请按新键…' : escapeHtml(keyCodeLabel(KEYBINDS[d.action]));
+    return `<div class="kbRow">
+      <span class="kbName">${escapeHtml(d.label)}${altHint}</span>
+      <button class="kbBtn ${active ? 'listening' : ''}" data-bind-action="${d.action}">${txt}</button>
+    </div>`;
+  }).join('');
+  gridEl.querySelectorAll('[data-bind-action]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const act = btn.dataset.bindAction;
+      rebindingAction = rebindingAction === act ? null : act;
+      rebindingTarget = rebindingAction ? targetMode : null;
+      renderEditorKeybindGrid(gridEl, targetMode);
+    });
+  });
+}
+function refreshKeybindLabels(){
+  const tk = keyCodeLabel(KEYBINDS.talk);
+  const nk = keyCodeLabel(KEYBINDS.next);
+  const rk = keyCodeLabel(KEYBINDS.respawn);
+  const talkBtn = document.getElementById('btnPlayTalk');
+  const nextBtn = document.getElementById('btnPlayNext');
+  const respBtn = document.getElementById('btnPlayRespawn');
+  const pNext = document.getElementById('btnPlayPauseNext');
+  const pResp = document.getElementById('btnPlayPauseRespawn');
+  const hints = document.getElementById('playbarHints');
+  if (talkBtn){ talkBtn.textContent = `💬 对话 (${tk})`; talkBtn.title = `靠近角色时按 ${tk} 对话`; }
+  if (nextBtn){ nextBtn.textContent = `⏭ 下一关 (${nk})`; nextBtn.title = `跳过当前房间，直接前往下一关（快捷键 ${nk}）`; }
+  if (respBtn){ respBtn.textContent = `↻ 重生 (${rk})`; respBtn.title = `本关重生（${rk}），已通关房间状态保留`; }
+  if (pNext) pNext.textContent = `⏭ 下一关 (${nk})`;
+  if (pResp) pResp.textContent = `↻ 本关重生 (${rk})`;
+  if (hints){
+    hints.innerHTML = `<span class="key">${escapeHtml(nk)}</span> 下一关
+      <span class="key">${escapeHtml(rk)}</span> 本关重生
+      <span class="key">Shift+${escapeHtml(rk)}</span> 整图重置
+      <span class="key">Esc</span> 返回编辑`;
+  }
+  if (playing) renderInspector();
+}
+function setPlayPaused(on){
+  if (!playing) return;
+  playPaused = !!on;
+  rebindingAction = null;
+  rebindingTarget = null;
+  for (const k in KEYS) KEYS[k] = false;
+  const ov = document.getElementById('playPauseOverlay');
+  if (ov) ov.classList.toggle('on', playPaused);
+  if (playPaused){
+    const order = sortedRoomIndices(proj);
+    const stepNo = Math.max(1, order.indexOf(activeRoom) + 1);
+    const info = document.getElementById('playPauseInfo');
+    if (info) info.textContent = `当前位置：第 ${stepNo}/${proj.rooms.length} 关 · ${proj.rooms[activeRoom]?.title || ''} · 用时 ${formatPlayTime(playElapsed)}`;
+    refreshKeybindLabels();
+    renderEditorKeybindGrid(document.getElementById('playKeybindGrid'), 'pause');
+  } else {
+    lastTime = performance.now();
+    cv.focus();
+  }
+}
+function openKeybindModal(){
+  if (playing){ setPlayPaused(!playPaused); return; }
+  rebindingAction = null;
+  rebindingTarget = null;
+  const box = document.getElementById('modalBox');
+  box.innerHTML = `<h3>⌨ 自定义操作键位</h3>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">点击任意按键后按键盘新键即可修改（冲突会自动交换，Esc 取消），编辑器试玩与导出的正式版会自动同步。</div>
+    <div class="kbWrap">
+      <div class="kbHead">
+        <span>游戏操作键位</span>
+        <button id="btnModalResetKeys" class="miniBtn">↺ 恢复默认</button>
+      </div>
+      <div id="modalKeybindGrid" class="kbGrid"></div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+      <button id="btnModalCloseKeys" class="primary">完成</button>
+    </div>`;
+  document.getElementById('modal').classList.add('on');
+  renderEditorKeybindGrid(box.querySelector('#modalKeybindGrid'), 'modal');
+  box.querySelector('#btnModalResetKeys').addEventListener('click', () => {
+    rebindingAction = null; rebindingTarget = null;
+    resetKeybinds();
+    renderEditorKeybindGrid(box.querySelector('#modalKeybindGrid'), 'modal');
+    refreshKeybindLabels();
+    flash('已恢复默认键位');
+  });
+  box.querySelector('#btnModalCloseKeys').addEventListener('click', () => {
+    rebindingAction = null; rebindingTarget = null;
+    document.getElementById('modal').classList.remove('on');
+  });
 }
 function updatePlayHud(){
   if (!playing || !proj.rooms[activeRoom]) return;
@@ -5911,7 +6159,11 @@ function startPlay(){
   playCam.ready = false;
   playElapsed = 0;
   playWinDismissed = false;
+  playPaused = false;
+  rebindingAction = null;
+  rebindingTarget = null;
   document.getElementById('playWinOverlay')?.classList.remove('on');
+  document.getElementById('playPauseOverlay')?.classList.remove('on');
   for (const k in KEYS) KEYS[k] = false;
   document.body.classList.add('playing');
   document.getElementById('btnPlay').textContent = '■ 返回编辑 · Esc';
@@ -5921,6 +6173,7 @@ function startPlay(){
   sim = new Sim();
   sim.build();
   sim.startAt(activeRoom);
+  refreshKeybindLabels();
   renderRoomBar(); renderInspector(); setCursor(); updatePlayCamera(0, true); updatePlayHud();
   cv.focus();
   lastTime = performance.now(); acc = 0; teleAt = 0;
@@ -5929,7 +6182,7 @@ function startPlay(){
     if (!playing) return;
     let dt = Math.min((now-lastTime)/1000, 0.05);
     lastTime = now;
-    if (sim.dialogOpen){ acc = 0; }
+    if (playPaused || sim.dialogOpen){ acc = 0; }
     else {
       if (!sim.completed) playElapsed += dt;
       if (playFx.hitstop > 0){
@@ -5997,6 +6250,9 @@ function startPlay(){
 }
 function stopPlay(){
   playing = false;
+  playPaused = false;
+  rebindingAction = null;
+  rebindingTarget = null;
   if (document.fullscreenElement === document.getElementById('canvasWrap')){
     document.exitFullscreen?.().catch(()=>{});
   }
@@ -6004,6 +6260,7 @@ function stopPlay(){
   cancelAnimationFrame(rafId);
   document.body.classList.remove('playing');
   document.getElementById('playWinOverlay')?.classList.remove('on');
+  document.getElementById('playPauseOverlay')?.classList.remove('on');
   document.getElementById('playToast')?.classList.remove('on');
   for (const id of ['btnTemplate','btnLoad','btnExportTscn','btnExportGame']) document.getElementById(id).disabled = false;
   document.getElementById('btnPlay').textContent = '▶ 试玩当前房间';
@@ -6030,6 +6287,20 @@ document.getElementById('btnPlayFullscreen').addEventListener('click', ()=>{
   cv.focus();
 });
 document.getElementById('btnPlayExit').addEventListener('click', ()=>{ if (playing) stopPlay(); });
+document.getElementById('btnPlayPause').addEventListener('click', ()=>{ if (playing) setPlayPaused(!playPaused); });
+document.getElementById('btnKeybinds').addEventListener('click', openKeybindModal);
+document.getElementById('btnPlayResume').addEventListener('click', ()=>{ setPlayPaused(false); });
+document.getElementById('btnPlayPauseNext').addEventListener('click', ()=>{ skipNextPlayRoom(); setPlayPaused(false); });
+document.getElementById('btnPlayPauseRespawn').addEventListener('click', ()=>{ if (playing && sim){ sim.respawn(false); updatePlayCamera(0, true); updatePlayHud(); } setPlayPaused(false); });
+document.getElementById('btnPlayPauseReset').addEventListener('click', ()=>{ resetPlayFull(); setPlayPaused(false); });
+document.getElementById('btnPlayPauseExit').addEventListener('click', ()=>{ if (playing) stopPlay(); });
+document.getElementById('btnPlayResetKeys').addEventListener('click', ()=>{
+  rebindingAction = null; rebindingTarget = null;
+  resetKeybinds();
+  renderEditorKeybindGrid(document.getElementById('playKeybindGrid'), 'pause');
+  refreshKeybindLabels();
+  showPlayToast('已恢复默认键位');
+});
 document.getElementById('btnPlayWinReplay').addEventListener('click', ()=>{
   if (!playing || !sim) return;
   const order = sortedRoomIndices(proj);
@@ -6105,28 +6376,56 @@ function updateTele(){
 
 /* ── 键盘 ── */
 window.addEventListener('keydown', e => {
+  if (rebindingAction){
+    e.preventDefault();
+    e.stopPropagation();
+    const act = rebindingAction;
+    const tgt = rebindingTarget;
+    rebindingAction = null;
+    rebindingTarget = null;
+    if (e.code !== 'Escape'){
+      const def = KEYBIND_DEFS.find(d => d.action === act);
+      const res = setKeybind(act, e.code);
+      if (res.changed){
+        const msg = res.swappedWith
+          ? `「${def?.label}」已改为 ${keyCodeLabel(e.code)}（与「${res.swappedWith}」互换）`
+          : `「${def?.label}」已改为 ${keyCodeLabel(e.code)}`;
+        if (playing) showPlayToast(msg);
+        else flash(msg);
+      }
+      refreshKeybindLabels();
+    }
+    if (tgt === 'pause') renderEditorKeybindGrid(document.getElementById('playKeybindGrid'), 'pause');
+    else if (tgt === 'modal') renderEditorKeybindGrid(document.getElementById('modalKeybindGrid'), 'modal');
+    return;
+  }
   const modal = document.getElementById('modal');
   if (e.code === 'Escape' && modal.classList.contains('on')){ modal.classList.remove('on'); return; }
-  if (e.code === 'Escape' && playing){ stopPlay(); return; }
+  if (e.code === 'Escape' && playing){
+    if (playPaused){ setPlayPaused(false); return; }
+    stopPlay();
+    return;
+  }
   if (modal.classList.contains('on')) return;
   if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
   if (playing){
+    if (playPaused) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const gameKeys = ['KeyA','KeyD','KeyS','KeyC','ArrowLeft','ArrowRight','ArrowDown','Space','KeyF','KeyE','KeyR','KeyN'];
-    if (gameKeys.includes(e.code)){
+    const action = actionForKeyCode(e.code);
+    if (action){
       e.preventDefault();
       if (e.repeat) return;
-      // 对话打开时物理冻结，只接受 E（和 Esc）；与正式版 / game.gd 一致。
-      if (sim.dialogOpen && e.code !== 'KeyE') return;
-      if (e.code === 'KeyN'){ skipNextPlayRoom(); return; }
-      if (e.code === 'KeyR'){
+      // 对话打开时物理冻结，只接受对话键（和 Esc）；与正式版 / game.gd 一致。
+      if (sim.dialogOpen && action !== 'talk') return;
+      if (action === 'next'){ skipNextPlayRoom(); return; }
+      if (action === 'respawn'){
         if (e.shiftKey) resetPlayFull();
         else { sim.respawn(false); updatePlayCamera(0, true); updatePlayHud(); }
         return;
       }
-      if (e.code === 'KeyF'){ sim.fKeyDown(); return; }
-      if (e.code === 'Space'){ sim.smallJump(); return; }
-      if (e.code === 'KeyE'){ triggerPlayTalk(); return; }
+      if (action === 'split'){ sim.fKeyDown(); return; }
+      if (action === 'jump'){ sim.smallJump(); return; }
+      if (action === 'talk'){ triggerPlayTalk(); return; }
       KEYS[e.code] = true;
     }
     return;
@@ -6179,7 +6478,7 @@ function measureJump(tuning){
   const standing = foot.pos.y+foot.hh-(head.pos.y-head.hh);
   const restSpan = vdist(head.pos,foot.pos);
   for (let i=0;i<Math.ceil(1/(pilot.tuning.chargeRate*PHYSICS_STEP))+1;i++)
-    pilot.step(PHYSICS_STEP,{KeyS:true});
+    pilot.step(PHYSICS_STEP,{charge:true});
   const charge = pilot.rig.charge;
   let height = 0, headClearance = 0;
   for (let i=0;i<Math.ceil((fullJumpSpeed/gravity+0.25)/PHYSICS_STEP);i++){
@@ -6646,6 +6945,27 @@ function buildReleaseHtml(opts = {}, scriptSource = null){
     text-overflow:ellipsis; white-space:nowrap;
   }
   .roomGrid button.cur{border-color:var(--mint); color:var(--mint); background:rgba(126,242,206,0.14);}
+  .kbWrap{
+    margin-top:14px; padding:10px 12px; text-align:left;
+    background:rgba(6,13,21,0.72); border:1px solid var(--line); border-radius:10px;
+  }
+  .kbHead{display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; gap:8px;}
+  .kbHead span{font-size:12px; color:var(--mint); font-weight:600;}
+  .kbGrid{display:grid; grid-template-columns:repeat(auto-fill, minmax(195px, 1fr)); gap:6px;}
+  .kbRow{
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+    background:rgba(16,30,44,0.65); border:1px solid var(--line); border-radius:7px; padding:5px 8px;
+  }
+  .kbRow .kbName{font-size:12px; color:var(--ink);}
+  .kbRow .kbAlt{font-size:10px; color:var(--muted); margin-left:4px;}
+  .kbBtn{
+    min-width:66px; padding:3px 9px; font-family:Consolas,monospace; font-size:11.5px;
+    text-align:center; border-radius:5px;
+  }
+  .kbBtn.listening{
+    border-color:var(--mint); color:var(--mint); background:rgba(126,242,206,0.2);
+    box-shadow:0 0 0 2px rgba(126,242,206,0.25);
+  }
   .winBadge{font-size:34px; margin-bottom:6px;}
   .winTime{
     display:inline-block; margin:6px 0 14px; padding:4px 14px; border-radius:999px;
@@ -6696,7 +7016,15 @@ function buildReleaseHtml(opts = {}, scriptSource = null){
       ${enableNextLevel ? '<button id="btnPauseNext" class="nextBtn">⏭ 下一关 (N)</button>' : ''}
       <button id="btnPauseRespawn">↻ 本关重生 (R)</button>
       <button id="btnPauseReset">⟲ 从头开始</button>
+      <button id="btnPauseKeys">⌨ 键位设置</button>
       <button id="btnPauseFs">⛶ 全屏</button>
+    </div>
+    <div id="keybindWrap" class="kbWrap" style="display:none;">
+      <div class="kbHead">
+        <span>⌨ 自定义键位（点击按键后按新键，Esc 取消）</span>
+        <button id="btnResetKeys" style="padding:3px 9px;font-size:11.5px;">↺ 恢复默认</button>
+      </div>
+      <div id="keybindGrid" class="kbGrid"></div>
     </div>
     <div id="roomPickerWrap" style="display:none; margin-top:14px;">
       <div style="font-size:12px; color:var(--muted); text-align:left;">快捷跳关（按地图从上到下顺序）</div>
@@ -6750,6 +7078,8 @@ let runElapsed = 0;
 let lastTime = performance.now();
 let acc = 0;
 let toastTimer = null;
+let rebindingAction = null;
+let keybindPanelOpen = false;
 
 function formatTime(sec){
   const s = Math.max(0, sec);
@@ -6764,6 +7094,45 @@ function showToast(msg){
   el.textContent = msg;
   el.classList.add('on');
   toastTimer = setTimeout(() => el.classList.remove('on'), 1900);
+}
+function refreshKeybindUiLabels(){
+  const tk = keyCodeLabel(KEYBINDS.talk);
+  const nk = keyCodeLabel(KEYBINDS.next);
+  const rk = keyCodeLabel(KEYBINDS.respawn);
+  const talkBtn = document.getElementById('btnTalkHud');
+  const nextBtn = document.getElementById('btnNextLevel');
+  const respBtn = document.getElementById('btnRespawn');
+  const pNext = document.getElementById('btnPauseNext');
+  const pResp = document.getElementById('btnPauseRespawn');
+  if (talkBtn){ talkBtn.textContent = '💬 对话 (' + tk + ')'; talkBtn.title = '靠近角色时按 ' + tk + ' 对话'; }
+  if (nextBtn){ nextBtn.textContent = '⏭ 下一关 (' + nk + ')'; nextBtn.title = '跳过当前房间，直接前往下一关（快捷键 ' + nk + '）'; }
+  if (respBtn){ respBtn.textContent = '↻ 重生 (' + rk + ')'; respBtn.title = '本关重生（' + rk + '）'; }
+  if (pNext) pNext.textContent = '⏭ 下一关 (' + nk + ')';
+  if (pResp) pResp.textContent = '↻ 本关重生 (' + rk + ')';
+}
+function renderKeybinds(){
+  const wrap = document.getElementById('keybindWrap');
+  const grid = document.getElementById('keybindGrid');
+  const btnKeys = document.getElementById('btnPauseKeys');
+  if (!wrap || !grid) return;
+  wrap.style.display = keybindPanelOpen ? '' : 'none';
+  if (btnKeys) btnKeys.classList.toggle('primary', keybindPanelOpen);
+  if (!keybindPanelOpen) return;
+  const defs = KEYBIND_DEFS.filter(d => d.action !== 'next' || RELEASE_CONFIG.enableNextLevel);
+  grid.innerHTML = defs.map(d => {
+    const active = rebindingAction === d.action;
+    const altHint = d.alt && isAltFallbackActive(d.action) ? '<span class="kbAlt">/ ' + escapeHtml(keyCodeLabel(d.alt)) + '</span>' : '';
+    const txt = active ? '请按新键…' : escapeHtml(keyCodeLabel(KEYBINDS[d.action]));
+    return '<div class="kbRow"><span class="kbName">' + escapeHtml(d.label) + altHint + '</span>'
+      + '<button class="kbBtn ' + (active ? 'listening' : '') + '" data-bind-action="' + d.action + '">' + txt + '</button></div>';
+  }).join('');
+  grid.querySelectorAll('[data-bind-action]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const act = btn.dataset.bindAction;
+      rebindingAction = rebindingAction === act ? null : act;
+      renderKeybinds();
+    });
+  });
 }
 function updateHud(){
   const pos = ROOM_ORDER.indexOf(activeRoom);
@@ -6845,6 +7214,7 @@ function startGame(){
   document.getElementById('pauseOverlay').classList.remove('on');
   document.getElementById('hudTop').style.display = 'flex';
   if (RELEASE_CONFIG.enableNextLevel) document.getElementById('btnNextLevel').style.display = '';
+  refreshKeybindUiLabels();
   initSim(START_ROOM);
   cv.focus();
 }
@@ -6852,6 +7222,7 @@ function startGame(){
 function setPaused(on){
   if (gameState === 'title') return;
   gameState = on ? 'paused' : 'playing';
+  rebindingAction = null;
   for (const k in KEYS) KEYS[k] = false;
   const overlay = document.getElementById('pauseOverlay');
   overlay.classList.toggle('on', on);
@@ -6859,6 +7230,8 @@ function setPaused(on){
     const ord = ROOM_ORDER.indexOf(activeRoom) + 1;
     document.getElementById('pauseRoomInfo').textContent =
       '当前位置：第 ' + ord + '/' + proj.rooms.length + ' 关 · ' + (proj.rooms[activeRoom]?.title || '') + ' · 用时 ' + formatTime(runElapsed);
+    refreshKeybindUiLabels();
+    renderKeybinds();
     renderRoomPicker();
   } else {
     lastTime = performance.now();
@@ -6897,6 +7270,18 @@ document.getElementById('btnResume').addEventListener('click', () => setPaused(f
 document.getElementById('btnPauseNext')?.addEventListener('click', () => { skipNextRoom(); setPaused(false); });
 document.getElementById('btnPauseRespawn').addEventListener('click', () => { if (sim){ sim.respawn(false); updatePlayCamera(0, true); } setPaused(false); });
 document.getElementById('btnPauseReset').addEventListener('click', () => { runElapsed = 0; initSim(START_ROOM); setPaused(false); });
+document.getElementById('btnPauseKeys').addEventListener('click', () => {
+  keybindPanelOpen = !keybindPanelOpen;
+  rebindingAction = null;
+  renderKeybinds();
+});
+document.getElementById('btnResetKeys').addEventListener('click', () => {
+  rebindingAction = null;
+  resetKeybinds();
+  renderKeybinds();
+  refreshKeybindUiLabels();
+  showToast('已恢复默认键位');
+});
 document.getElementById('btnPauseFs').addEventListener('click', toggleFullscreen);
 document.getElementById('btnWinReplay').addEventListener('click', () => { runElapsed = 0; initSim(START_ROOM); gameState = 'playing'; cv.focus(); });
 document.getElementById('btnWinContinue').addEventListener('click', () => {
@@ -6907,6 +7292,24 @@ document.getElementById('btnWinContinue').addEventListener('click', () => {
 });
 
 window.addEventListener('keydown', e => {
+  if (rebindingAction){
+    e.preventDefault();
+    e.stopPropagation();
+    const act = rebindingAction;
+    rebindingAction = null;
+    if (e.code !== 'Escape'){
+      const def = KEYBIND_DEFS.find(d => d.action === act);
+      const res = setKeybind(act, e.code);
+      if (res.changed){
+        showToast(res.swappedWith
+          ? '「' + (def?.label || act) + '」已改为 ' + keyCodeLabel(e.code) + '（与「' + res.swappedWith + '」互换）'
+          : '「' + (def?.label || act) + '」已改为 ' + keyCodeLabel(e.code));
+      }
+      refreshKeybindUiLabels();
+    }
+    renderKeybinds();
+    return;
+  }
   if (gameState === 'title'){
     if (e.code === 'Enter' || e.code === 'Space'){ e.preventDefault(); startGame(); }
     return;
@@ -6919,20 +7322,20 @@ window.addEventListener('keydown', e => {
   }
   if (gameState !== 'playing') return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  const gameKeys = ['KeyA','KeyD','KeyS','KeyC','ArrowLeft','ArrowRight','ArrowDown','Space','KeyF','KeyE','KeyR','KeyN'];
-  if (!gameKeys.includes(e.code)) return;
+  const action = actionForKeyCode(e.code);
+  if (!action) return;
   e.preventDefault();
   if (e.repeat) return;
-  if (sim.dialogOpen && e.code !== 'KeyE') return;
-  if (e.code === 'KeyN' && RELEASE_CONFIG.enableNextLevel){ skipNextRoom(); return; }
-  if (e.code === 'KeyR'){
+  if (sim.dialogOpen && action !== 'talk') return;
+  if (action === 'next' && RELEASE_CONFIG.enableNextLevel){ skipNextRoom(); return; }
+  if (action === 'respawn'){
     if (e.shiftKey){ runElapsed = 0; initSim(START_ROOM); }
     else { sim.respawn(false); updatePlayCamera(0, true); }
     return;
   }
-  if (e.code === 'KeyF'){ sim.fKeyDown(); return; }
-  if (e.code === 'Space'){ sim.smallJump(); return; }
-  if (e.code === 'KeyE'){
+  if (action === 'split'){ sim.fKeyDown(); return; }
+  if (action === 'jump'){ sim.smallJump(); return; }
+  if (action === 'talk'){
     if (sim.dialogOpen) sim.advanceDialog();
     else if (sim.talkTarget){
       for (const k in KEYS) KEYS[k] = false;
@@ -7018,7 +7421,8 @@ window.__COILFALL_RELEASE = {
   get activeRoom(){ return activeRoom; },
   get roomOrder(){ return ROOM_ORDER; },
   get gameState(){ return gameState; },
-  startGame, skipNextRoom, skipToRoom, setPaused, initSim,
+  get keybinds(){ return {...KEYBINDS}; },
+  startGame, skipNextRoom, skipToRoom, setPaused, initSim, setKeybind, resetKeybinds, keyCodeLabel,
 };
 ${closeScript}
 </body>
@@ -7273,7 +7677,8 @@ window.__COILFALL_EDITOR = {
   buildTscn, buildReleaseHtml, sortedRoomIndices, measureJump, deriveTuning, CELL,
   entityRect, roomLayout, effectiveCamera, setWorldMode, moveRoomOrder, nextRoomPlacement, updatePlayCamera,
   flipRoom, flipSelection, syncSelection, clearSelection, duplicateSelected, deleteSelected, copySelectionToClipboard, pasteClipboard, fitView, zoomEditorAt,
-  startPlay, stopPlay, skipToPlayRoom, skipNextPlayRoom, resetPlayFull,
+  startPlay, stopPlay, skipToPlayRoom, skipNextPlayRoom, resetPlayFull, setPlayPaused,
+  get keybinds(){return {...KEYBINDS};}, setKeybind, resetKeybinds, keyCodeLabel,
 };
 
 /* ============================================================================
