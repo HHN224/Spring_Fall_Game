@@ -980,7 +980,7 @@ function compDeepestContact(c, body, skin=0){
 function makeBody(x, y, width, height, mass){
   return {
     pos:v(x,y), vel:v(0,0), hw:width/2, hh:height/2, mass, grounded:false,
-    previousBottom:y+height/2, trampolineRise:false, groundDriving:false,
+    previousBottom:y+height/2, trampolineRise:false,
     speedScale:1, carried:v(0,0), drag:0, gscale:1, surface:'',
     contactNormal:v(0,0), support:false, supportNormal:v(0,0), supportTilts:false, supportContact:null, arcSupport:null,
     stuck:null, stuckPoint:v(0,0), stuckNormal:v(0,0), stickCool:0, pullTime:0, stickHold:210,
@@ -1151,7 +1151,7 @@ class Sim {
       facing:1, releaseGlow:0,
       rod:false, rodLength:t.standSpan, extending:false, launching:false, smallJumpRecovery:null,
       split:false, control:0, reelPlan:null, reelBlocked:0,
-      postureUp:v(0,-1), arcCharge:null, radialLaunch:false,
+      postureUp:v(0,-1), arcCharge:null, radialLaunch:false, radialFlight:false,
     };
     this.lastRelease = null;
     this.fDown = false; this.fHold = 0; this.fTriggered = false;
@@ -1211,12 +1211,12 @@ class Sim {
     const axis = vlen(span) > 1e-4 ? vnorm(span) : vscale(rig.postureUp,-1);
     rig.split = true;
     rig.head.trampolineRise = rig.foot.trampolineRise = false;
+    rig.radialFlight = false;
     rig.airSlamming = false;
     rig.control = 1;
     rig.smallJumpRecovery = null;
     rig.charging = false; rig.charge = 0; rig.rod = false; rig.arcCharge = null;
     for (const [body, direction] of [[rig.head,-1], [rig.foot,1]]){
-      body.groundDriving = false;
       this.releaseBody(body, 0.18, 'split');
       const target = direction*this.tuning.splitImpulse/body.mass;
       body.vel = vadd(body.vel, vscale(axis, target-vdot(body.vel,axis)));
@@ -1350,7 +1350,6 @@ class Sim {
     for (const body of [rig.head,rig.foot]){
       body.vel = v(0,0); body.grounded = false; body.support = false; body.arcSupport = null;
       body.supportContact = null;
-      body.groundDriving = false;
     }
     rig.reelPlan = null; rig.split = false;
     rig.charging = false; rig.charge = 0; rig.releaseGlow = 0; rig.tucked = false;
@@ -1559,13 +1558,11 @@ class Sim {
   }
 
   driveOnSurface(body, normal, steer, companion = null){
-    // 松键只结束由方向键启动的地面移动。
-    if (steer === 0 && !body.groundDriving) return;
-    body.groundDriving = steer !== 0;
+    if (steer === 0) return;
     const tangent = v(-normal.y,normal.x);
     const speed = vdot(body.vel,tangent);
     const limit = this.tuning.walkSpeed * body.speedScale;
-    const target = steer && speed*steer > limit ? speed : steer*limit;
+    const target = speed*steer > limit ? speed : steer*limit;
     body.vel = vadd(body.vel,vscale(tangent,target-speed));
     if (companion && !isStuck(companion)){
       const companionSpeed = vdot(companion.vel,tangent);
@@ -1580,6 +1577,7 @@ class Sim {
     const launch = vscale(normal,Math.min(speed,maxX,maxY));
     rig.head.vel = {...launch}; rig.foot.vel = {...launch};
     rig.radialLaunch = true;
+    rig.radialFlight = true;
   }
 
   applyJumpImpact(body, energy){
@@ -1685,7 +1683,6 @@ class Sim {
 
     const upperControl = rig.split && rig.control === 1;
     const footSteer = upperControl ? 0 : steer;
-    (upperControl ? rig.foot : rig.head).groundDriving = false;
     if (rig.split){
       if (upperControl){
         if (rig.head.grounded){
@@ -1792,6 +1789,10 @@ class Sim {
       for (const body of [rig.head,rig.foot]) body.vel.y += t.gravity*body.gscale*dt;
 
     if (steer !== 0) rig.facing = Math.sign(steer);
+    // 圆弧弹射沿发射方向飞行，玩家重新转向后恢复普通的松键急停。
+    if (rig.airSlamming || (!radialLaunch && steer !== 0)) rig.radialFlight = false;
+    const stopHead = !rig.radialFlight && (steer === 0 || (rig.split && !upperControl));
+    const stopFoot = !rig.radialFlight && footSteer === 0;
     const curved = rig.foot.support && rig.foot.supportTilts
       && vlen(rig.foot.supportNormal) > 0 && Math.abs(rig.foot.supportNormal.x) > 0.001;
     if (rig.airSlamming){
@@ -1809,6 +1810,10 @@ class Sim {
       if (!rig.split && !isStuck(rig.head)) rig.head.vel.x += (speed-rig.foot.vel.x)*0.55;
       rig.foot.vel.x = speed;
     }
+
+    // 只停自身横向速度。重力、弹射的竖直速度和支撑面的运送照常处理。
+    if (stopHead) rig.head.vel.x = 0;
+    if (stopFoot) rig.foot.vel.x = 0;
 
     const wasFootGrounded = rig.foot.grounded;
     const wasHeadGrounded = rig.head.grounded;
@@ -1867,6 +1872,11 @@ class Sim {
         if (!isStuck(body) && !(rig.arcCharge && body === rig.foot)) this.collide(body,false);
       }
     }
+    // 弹簧约束和接触投影可能重新产生横向速度。
+    if (stopHead) rig.head.vel.x = 0;
+    if (stopFoot) rig.foot.vel.x = 0;
+    if (!radialLaunch && rig.foot.support && vdot(rig.foot.vel,rig.foot.supportNormal) <= 0)
+      rig.radialFlight = false;
     if (rig.foot.grounded || rig.head.grounded || rig.foot.support || rig.head.support || rig.launching)
       rig.airSlamming = false;
   }
@@ -4438,7 +4448,7 @@ document.getElementById('btnHelp').addEventListener('click', ()=>showHelp('怎�
 
 <b>② 试玩</b>（顶栏 ▶）
 　<span class="key">A</span><span class="key">D</span> 移动　<span class="key">S</span> 蓄力松开发射　
-　地面方向键即按即走，松开即停。
+　地面方向键即按即走，松开方向键会停下横移，分体后只移动受控的一半。
 　<span class="key">C</span> 收杆　<span class="key">Space</span> 小跳　
 　<span class="key">F</span> 分体并控制上身（短按切换 / 长按合体）　<span class="key">E</span> 对话　
 　<span class="key">R</span> 重生　<span class="key">Shift+R</span> 整关重置
