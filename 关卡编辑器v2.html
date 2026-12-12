@@ -1151,7 +1151,7 @@ class Sim {
       facing:1, releaseGlow:0,
       rod:false, rodLength:t.standSpan, extending:false, launching:false, smallJumpRecovery:null,
       split:false, control:0, reelPlan:null, reelBlocked:0,
-      postureUp:v(0,-1), arcCharge:null, radialLaunch:false, radialFlight:false,
+      postureUp:v(0,-1), arcCharge:null, radialLaunch:false,
     };
     this.lastRelease = null;
     this.fDown = false; this.fHold = 0; this.fTriggered = false;
@@ -1211,7 +1211,6 @@ class Sim {
     const axis = vlen(span) > 1e-4 ? vnorm(span) : vscale(rig.postureUp,-1);
     rig.split = true;
     rig.head.trampolineRise = rig.foot.trampolineRise = false;
-    rig.radialFlight = false;
     rig.airSlamming = false;
     rig.control = 1;
     rig.smallJumpRecovery = null;
@@ -1558,11 +1557,10 @@ class Sim {
   }
 
   driveOnSurface(body, normal, steer, companion = null){
-    if (steer === 0) return;
     const tangent = v(-normal.y,normal.x);
     const speed = vdot(body.vel,tangent);
     const limit = this.tuning.walkSpeed * body.speedScale;
-    const target = speed*steer > limit ? speed : steer*limit;
+    const target = steer === 0 ? 0 : (speed*steer > limit ? speed : steer*limit);
     body.vel = vadd(body.vel,vscale(tangent,target-speed));
     if (companion && !isStuck(companion)){
       const companionSpeed = vdot(companion.vel,tangent);
@@ -1577,7 +1575,6 @@ class Sim {
     const launch = vscale(normal,Math.min(speed,maxX,maxY));
     rig.head.vel = {...launch}; rig.foot.vel = {...launch};
     rig.radialLaunch = true;
-    rig.radialFlight = true;
   }
 
   applyJumpImpact(body, energy){
@@ -1682,16 +1679,7 @@ class Sim {
     this.tickSticky(dt, steer);
 
     const upperControl = rig.split && rig.control === 1;
-    const footSteer = upperControl ? 0 : steer;
     if (rig.split){
-      if (upperControl){
-        if (rig.head.grounded){
-          const normal = rig.head.support ? rig.head.supportNormal : v(0,-1);
-          this.driveOnSurface(rig.head,normal,steer);
-        } else {
-          rig.head.vel.x = this.airSteer(rig.head.vel.x,steer,t.splitAirSpeedLimit,dt);
-        }
-      }
       rig.charging = false; rig.charge = 0; rig.tucked = false;
     } else {
       const headStuck = isStuck(rig.head), footStuck = isStuck(rig.foot);
@@ -1789,31 +1777,67 @@ class Sim {
       for (const body of [rig.head,rig.foot]) body.vel.y += t.gravity*body.gscale*dt;
 
     if (steer !== 0) rig.facing = Math.sign(steer);
-    // 圆弧弹射沿发射方向飞行，玩家重新转向后恢复普通的松键急停。
-    if (rig.airSlamming || (!radialLaunch && steer !== 0)) rig.radialFlight = false;
-    const stopHead = !rig.radialFlight && (steer === 0 || (rig.split && !upperControl));
-    const stopFoot = !rig.radialFlight && footSteer === 0;
-    const curved = rig.foot.support && rig.foot.supportTilts
-      && vlen(rig.foot.supportNormal) > 0 && Math.abs(rig.foot.supportNormal.x) > 0.001;
-    if (rig.airSlamming){
+    const isCurved = body => body.support && body.supportTilts
+      && vlen(body.supportNormal) > 0 && Math.abs(body.supportNormal.x) > 0.001;
+    const stopGroundedBody = (body, bodySteer) =>
+      !radialLaunch && !isStuck(body) && body.grounded && !isCurved(body) && bodySteer === 0;
+
+    let holdHeadStopped = false;
+    let holdFootStopped = false;
+
+    if (rig.split){
+      const headSteer = upperControl ? steer : 0;
+      const footSteer = upperControl ? 0 : steer;
+      for (const [body, bodySteer] of [[rig.head, headSteer], [rig.foot, footSteer]]){
+        if (isStuck(body)) continue;
+        if (isCurved(body)){
+          if (bodySteer !== 0) this.driveOnSurface(body, body.supportNormal, bodySteer);
+        } else if (body.grounded){
+          const normal = (body.support && vlen(body.supportNormal) > 0) ? body.supportNormal : v(0,-1);
+          this.driveOnSurface(body, normal, bodySteer);
+        } else {
+          body.vel.x = this.airSteer(body.vel.x, bodySteer, t.splitAirSpeedLimit, dt);
+        }
+      }
+      holdHeadStopped = stopGroundedBody(rig.head, headSteer);
+      holdFootStopped = stopGroundedBody(rig.foot, footSteer);
+    } else if (rig.airSlamming){
       rig.head.vel.x = 0;
       rig.foot.vel.x = 0;
     } else if (rig.arcCharge){
       rig.foot.pos = {...rig.arcCharge.pos};
       rig.foot.vel = v(0,0);
-    } else if (!radialLaunch && (rig.foot.grounded || curved) && !isStuck(rig.foot)){
-      const normal = rig.foot.support ? rig.foot.supportNormal : v(0,-1);
-      if (!upperControl) this.driveOnSurface(rig.foot,normal,steer,rig.split ? null : rig.head);
+    } else if (!radialLaunch && (rig.foot.grounded || isCurved(rig.foot)) && !isStuck(rig.foot)){
+      const curved = isCurved(rig.foot);
+      const normal = (rig.foot.support && vlen(rig.foot.supportNormal) > 0) ? rig.foot.supportNormal : v(0,-1);
+      if (curved){
+        if (steer !== 0) this.driveOnSurface(rig.foot, rig.foot.supportNormal, steer, rig.head);
+      } else {
+        this.driveOnSurface(rig.foot, normal, steer, steer !== 0 ? rig.head : null);
+        if (steer === 0){
+          // 脚部在平地急停；上身消除横向惯性并平顺回正到脚上方，不反推脚部滑动。
+          if (!isStuck(rig.head)){
+            const latErr = rig.foot.pos.x - rig.head.pos.x;
+            rig.head.vel.x = (rig.foot.vel.y < -1 || Math.abs(latErr) < 0.05) ? 0 : clamp(latErr * 18, -120, 120);
+          }
+          holdFootStopped = true;
+        }
+      }
+    } else if (!radialLaunch && rig.head.grounded && !isCurved(rig.head) && !isStuck(rig.head)){
+      const normal = (rig.head.support && vlen(rig.head.supportNormal) > 0) ? rig.head.supportNormal : v(0,-1);
+      this.driveOnSurface(rig.head, normal, steer, steer !== 0 ? rig.foot : null);
+      if (steer === 0){
+        if (!isStuck(rig.foot)){
+          const latErr = rig.head.pos.x - rig.foot.pos.x;
+          rig.foot.vel.x = (rig.head.vel.y < -1 || Math.abs(latErr) < 0.05) ? 0 : clamp(latErr * 18, -120, 120);
+        }
+        holdHeadStopped = true;
+      }
     } else if (!radialLaunch){
-      const limit = rig.split ? t.splitAirSpeedLimit : t.airSteerSpeedLimit;
-      const speed = this.airSteer(rig.foot.vel.x,footSteer,limit,dt);
-      if (!rig.split && !isStuck(rig.head)) rig.head.vel.x += (speed-rig.foot.vel.x)*0.55;
+      const speed = this.airSteer(rig.foot.vel.x, steer, t.airSteerSpeedLimit, dt);
+      if (!isStuck(rig.head)) rig.head.vel.x += (speed - rig.foot.vel.x) * 0.55;
       rig.foot.vel.x = speed;
     }
-
-    // 只停自身横向速度。重力、弹射的竖直速度和支撑面的运送照常处理。
-    if (stopHead) rig.head.vel.x = 0;
-    if (stopFoot) rig.foot.vel.x = 0;
 
     const wasFootGrounded = rig.foot.grounded;
     const wasHeadGrounded = rig.head.grounded;
@@ -1872,11 +1896,9 @@ class Sim {
         if (!isStuck(body) && !(rig.arcCharge && body === rig.foot)) this.collide(body,false);
       }
     }
-    // 弹簧约束和接触投影可能重新产生横向速度。
-    if (stopHead) rig.head.vel.x = 0;
-    if (stopFoot) rig.foot.vel.x = 0;
-    if (!radialLaunch && rig.foot.support && vdot(rig.foot.vel,rig.foot.supportNormal) <= 0)
-      rig.radialFlight = false;
+    // 弹簧约束或半身相撞可能给地面静止的一半带来微弱横速，落地无输入时保持停稳。
+    if (holdHeadStopped && rig.head.grounded) rig.head.vel.x = 0;
+    if (holdFootStopped && rig.foot.grounded) rig.foot.vel.x = 0;
     if (rig.foot.grounded || rig.head.grounded || rig.foot.support || rig.head.support || rig.launching)
       rig.airSlamming = false;
   }
@@ -4448,7 +4470,7 @@ document.getElementById('btnHelp').addEventListener('click', ()=>showHelp('怎�
 
 <b>② 试玩</b>（顶栏 ▶）
 　<span class="key">A</span><span class="key">D</span> 移动　<span class="key">S</span> 蓄力松开发射　
-　地面方向键即按即走，松开方向键会停下横移，分体后只移动受控的一半。
+　地面方向键即按即走、松开即停（分体后地面未控半身也会停稳），空中保留横向惯性。
 　<span class="key">C</span> 收杆　<span class="key">Space</span> 小跳　
 　<span class="key">F</span> 分体并控制上身（短按切换 / 长按合体）　<span class="key">E</span> 对话　
 　<span class="key">R</span> 重生　<span class="key">Shift+R</span> 整关重置
