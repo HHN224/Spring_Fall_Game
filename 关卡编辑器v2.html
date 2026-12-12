@@ -240,7 +240,7 @@
         <span class="key">S</span> 蓄力→松开发射
         <span class="key">C</span> 收杆
         <span class="key">Space</span> 小跳
-        <span class="key">F</span> 分体控上身 · 短按切换 / 长按合体
+        <span class="key">F</span> 分体控上身 · 短按切换 / 落地后长按合体 · 上身碰下身上沿自动合体
         <span class="key">E</span> 对话
         <span class="key">R</span> 重生
         <span class="key">Shift+R</span> 整关重置
@@ -1185,7 +1185,7 @@ class Sim {
     this.fDown = true; this.fHold = 0;
     if (!this.rig.split){
       this.fTriggered = true;
-      this.toggleSplit();
+      this.splitRig();
     }
   }
   fKeyUp(){
@@ -1199,14 +1199,13 @@ class Sim {
     this.fHold += dt;
     if (this.fHold >= this.tuning.splitHoldTime){
       this.fTriggered = true;
-      this.toggleSplit();
+      this.startReel();
     }
   }
 
-  toggleSplit(){
+  splitRig(){
     const rig = this.rig;
-    if (!rig) return false;
-    if (rig.split) return this.startReel();
+    if (!rig || rig.split) return false;
     const span = vsub(rig.foot.pos, rig.head.pos);
     const axis = vlen(span) > 1e-4 ? vnorm(span) : vscale(rig.postureUp,-1);
     rig.split = true;
@@ -1226,7 +1225,8 @@ class Sim {
 
   startReel(){
     const rig = this.rig, t = this.tuning;
-    const anchor = rig.control === 0 ? rig.foot : rig.head;
+    const anchor = this.controlledBody();
+    if (!(anchor.grounded || anchor.support) || vdot(anchor.vel,anchor.supportNormal) > 0.01) return false;
     const moving = anchor === rig.foot ? rig.head : rig.foot;
     const anchoredAtFoot = anchor === rig.foot;
     for (const length of [t.standSpan,Math.max(t.minLength,t.rodRetract)]){
@@ -1350,6 +1350,36 @@ class Sim {
       body.vel = v(0,0); body.grounded = false; body.support = false; body.arcSupport = null;
       body.supportContact = null;
     }
+    this.finishMerge(length);
+  }
+
+  tryContactMerge(previousOffset){
+    const {head,foot} = this.rig;
+    const offset = vsub(head.pos,foot.pos);
+    const top = -head.hh-foot.hh;
+    if (previousOffset.y > top || offset.y < top || offset.y <= previousOffset.y) return;
+    // Sweep in relative coordinates so side hits and fast crossings are distinguished.
+    const time = (top-previousOffset.y)/(offset.y-previousOffset.y);
+    if (Math.abs(lerp(previousOffset.x,offset.x,time)) >= head.hw+foot.hw) return;
+
+    for (const span of [this.tuning.standSpan,-top]){
+      const target = vadd(foot.pos,v(0,-span));
+      if (!this.clearBodyPath(head,target) || this.sightBlocked(target,foot.pos)
+          || !this.reelEndpointClear(head,target) || !this.reelEndpointClear(foot,foot.pos)) continue;
+      const velocity = this.centerVelocity();
+      this.releaseBody(head,0.18,'reel');
+      head.pos = target;
+      head.vel = velocity; foot.vel = {...velocity};
+      head.grounded = false; head.support = false; head.arcSupport = null;
+      head.supportContact = null;
+      this.finishMerge(span);
+      return;
+    }
+  }
+
+  finishMerge(length){
+    const rig = this.rig;
+    rig.reelBlocked = 0;
     rig.reelPlan = null; rig.split = false;
     rig.charging = false; rig.charge = 0; rig.releaseGlow = 0; rig.tucked = false;
     rig.rod = false; rig.extending = false; rig.launching = false;
@@ -1617,13 +1647,15 @@ class Sim {
 
   /* ── 一帧 ── */
   step(dt, keys = KEYS){
-    this.tickFHold(dt);
+    const rig = this.rig;
+    const previousSplitOffset = rig?.split ? vsub(rig.head.pos,rig.foot.pos) : null;
     this.tickComponents(dt);
     this.tickBlocks(dt);
     const steer = (keys.KeyA||keys.ArrowLeft ? -1 : 0) + (keys.KeyD||keys.ArrowRight ? 1 : 0);
     const hold = !!(keys.KeyS||keys.ArrowDown);
     const retract = !!(keys.KeyC);
-    this.rigStep(dt, steer, hold, retract);
+    this.rigStep(dt, steer, hold, retract, previousSplitOffset);
+    this.tickFHold(dt);
     this.refreshTalkTarget();
     this.springBlocked = Math.max(0, this.springBlocked - dt);
   }
@@ -1653,7 +1685,7 @@ class Sim {
     return clamp(vx+steer*440*dt,-cap,cap)*(1-0.25*dt);
   }
 
-  rigStep(dt, steer, hold, retract){
+  rigStep(dt, steer, hold, retract, previousSplitOffset){
     const t = this.tuning, rig = this.rig;
     if (!rig) return;
     // 进入蹦床时已按住的蓄力键要先松开，才会开始下一次蓄力。
@@ -1889,6 +1921,7 @@ class Sim {
       const energy = 0.5 * rig.head.mass * preHeadVy * preHeadVy / GRAV_ENERGY;
       this.fxEvent('land', {x:rig.head.pos.x, y:rig.head.pos.y + rig.head.hh, vy:preHeadVy, energy, isHead:true});
     }
+    if (previousSplitOffset) this.tryContactMerge(previousSplitOffset);
     for (let pass = 0; pass < 4; pass++){
       this.separateBodies();
       if (!rig.split) this.constrainRod();
@@ -4472,8 +4505,9 @@ document.getElementById('btnHelp').addEventListener('click', ()=>showHelp('怎�
 　<span class="key">A</span><span class="key">D</span> 移动　<span class="key">S</span> 蓄力松开发射　
 　地面方向键即按即走、松开即停（分体后地面未控半身也会停稳），空中保留横向惯性。
 　<span class="key">C</span> 收杆　<span class="key">Space</span> 小跳　
-　<span class="key">F</span> 分体并控制上身（短按切换 / 长按合体）　<span class="key">E</span> 对话　
+　<span class="key">F</span> 分体并控制上身（短按切换 / 落地后长按合体）　<span class="key">E</span> 对话　
 　<span class="key">R</span> 重生　<span class="key">Shift+R</span> 整关重置
+　分体后，上半身碰到下半身的上沿就会自动合体，空中也可以。
 　地板上的力度条常亮，金色占比越大越难砸碎，绿色是可破碎区间，红线是上限。
 　撞击后出现短暂指针，标出这次的力度。
 　移动平台和移动缓冲块的位移以放置点为起点。开关模式与压力板共用通道，
@@ -4570,7 +4604,7 @@ const TEMPLATES = {
       {type:'platform', cx:0, cy:23, cw:21, ch:1, params:{kind:0}},
       {type:'platform', cx:27, cy:23, cw:21, ch:1, params:{kind:0}},
       {type:'spawn', cx:3, cy:23, cw:1, ch:1, params:{}},
-      {type:'talk', cx:8, cy:19, cw:4, ch:2, params:{speaker:'老技师', text:'中间是断口。\n按 F 分离并控制上半身，短按 F 切换控制。\n长按 F 把另一半收回来。', radius_cells:4}},
+      {type:'talk', cx:8, cy:19, cw:4, ch:2, params:{speaker:'老技师', text:'中间是断口。\n按 F 分离并控制上半身，短按 F 切换控制。\n落地后长按 F 收回另一半。上半身碰到下半身的上沿也会合体。', radius_cells:4}},
       {type:'sticky', cx:20, cy:16, cw:3, ch:1, params:{}},
       {type:'one_way', cx:25, cy:17, cw:4, ch:1, params:{}},
       {type:'goal', cx:34, cy:23, cw:2, ch:1, params:{}},
