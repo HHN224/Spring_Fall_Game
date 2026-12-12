@@ -3144,7 +3144,16 @@ class Sim {
     const ri = this.roomAt(rig.head.pos.x, rig.head.pos.y);
     if (ri >= 0 && ri !== f.passedRoom){
       f.passedRoom = ri;
-      this.finalePassToast = {title: proj.rooms[ri]?.title || `房间${ri+1}`, idx: ri, age: 0};
+      const order = sortedRoomIndices(proj);
+      const ord = order.indexOf(ri);
+      const stepNo = ord >= 0 ? ord + 1 : ri + 1;
+      this.finalePassToast = {
+        title: proj.rooms[ri]?.title || `房间${stepNo}`,
+        idx: ri,
+        orderNo: stepNo,
+        total: proj.rooms.length,
+        age: 0,
+      };
     }
     f.trailTimer += dt;
     if (f.trailTimer >= 0.025){
@@ -5851,7 +5860,9 @@ function drawPlayHud(){
   if (sim.finalePassToast){
     const toast = sim.finalePassToast;
     const alpha = toast.age < 0.18 ? toast.age / 0.18 : (toast.age > 1.3 ? clamp((1.8 - toast.age) / 0.5, 0, 1) : 1);
-    const text = `↑ 飞跃 · 第 ${toast.idx + 1} 关 · ${toast.title}`;
+    const stepNo = toast.orderNo ?? (sortedRoomIndices(proj).indexOf(toast.idx) + 1 || toast.idx + 1);
+    const total = toast.total ?? proj.rooms.length;
+    const text = `↑ 飞跃 · 第 ${stepNo} / ${total} 关`;
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.font = 'bold 13px system-ui';
@@ -6413,7 +6424,9 @@ function updateTele(){
   if (!tele) return;
   const body = sim.controlledBody();
   const fallSpeed = sim.impactSpeedFor(body,v(0,-1),Math.max(body.vel.y,0));
-  tele.innerHTML = `房间 <b>${activeRoom+1}</b>·${escapeHtml(proj.rooms[activeRoom].title||'')}
+  const order = sortedRoomIndices(proj);
+  const stepNo = Math.max(1, order.indexOf(activeRoom) + 1);
+  tele.innerHTML = `第 <b>${stepNo}/${proj.rooms.length}</b> 关·${escapeHtml(proj.rooms[activeRoom].title||'')}
     &nbsp;闸门 <b>${sim.broken}/${sim.gates.length}</b>
     ${goalsAll?`&nbsp;目标 <b>${goalsLit}/${goalsAll}</b>`:''}
     &nbsp;伸缩杆 <b>${span}px</b>
