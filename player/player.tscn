@@ -6,39 +6,57 @@
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_g1dw6"]
 resource_local_to_scene = true
-radius = 13.0
+radius = 3.5
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_yw30f"]
 resource_local_to_scene = true
-radius = 16.0
+radius = 4.0
 
 [node name="Player" type="Node2D" unique_id=557551809]
 script = ExtResource("1_view")
+head_width = 14.0
+head_height = 7.0
+foot_width = 14.0
+foot_height = 8.0
+stand_height = 20.0
+crouch_height = 13.0
+air_max_extension = 12.0
+jump_height = 84.0
+jump_power = 1.0
+jump_calibration = 0.765
+rod_retract_length = 6.5
+split_impulse = 420.0
+gravity = 960.0
+ground_extend_speed = 100.0
+slam_force = 1160.0
+charge_rate = 3.0
+walk_speed = 235.0
+ground_accel = 1000.0
+ground_brake = 3200.0
 
 [node name="Visual" type="Node2D" parent="." unique_id=1019608829]
 
 [node name="Outline" type="Line2D" parent="Visual" unique_id=191271620]
-points = PackedVector2Array(0, -44, -10.5, -41.25, 10.5, -38.5, -10.5, -35.75, 10.5, -33, -10.5, -30.25, 10.5, -27.5, -10.5, -24.75, 10.5, -22, -10.5, -19.25, 10.5, -16.5, -10.5, -13.75, 0, -11)
+points = PackedVector2Array(0, -11, -10.5, -11.416667, 10.5, -11.833333, -10.5, -12.25, 10.5, -12.666667, -10.5, -13.083333, 10.5, -13.5, -10.5, -13.916666, 10.5, -14.333334, -10.5, -14.75, 10.5, -15.166666, -10.5, -15.583334, 0, -16)
 width = 7.0
 default_color = Color(0.031, 0.078, 0.114, 1)
 joint_mode = 2
 
 [node name="Coil" type="Line2D" parent="Visual" unique_id=1756678393]
-points = PackedVector2Array(0, -44, -10.5, -41.25, 10.5, -38.5, -10.5, -35.75, 10.5, -33, -10.5, -30.25, 10.5, -27.5, -10.5, -24.75, 10.5, -22, -10.5, -19.25, 10.5, -16.5, -10.5, -13.75, 0, -11)
+points = PackedVector2Array(0, -11, -10.5, -11.416667, 10.5, -11.833333, -10.5, -12.25, 10.5, -12.666667, -10.5, -13.083333, 10.5, -13.5, -10.5, -13.916666, 10.5, -14.333334, -10.5, -14.75, 10.5, -15.166666, -10.5, -15.583334, 0, -16)
 width = 4.0
 default_color = Color(0.49, 0.95, 0.81, 1)
 joint_mode = 2
 script = ExtResource("2_coil")
 
 [node name="Head" type="Node2D" parent="Visual" unique_id=47830816]
-position = Vector2(0, -55)
-scale = Vector2(1.2222664, 0.8072474)
+position = Vector2(0, -12.5)
 
 [node name="Art" type="Node2D" parent="Visual/Head" unique_id=1571630437]
 rotation = 3.1415927
 script = ExtResource("3_art")
 color = Color(0.851, 0.969, 0.929, 1)
-size = Vector2(26, 26)
+size = Vector2(14, 7)
 shape = 1
 centered = true
 
@@ -48,13 +66,12 @@ centered = true
 shape = SubResource("CircleShape2D_g1dw6")
 
 [node name="Foot" type="Node2D" parent="Visual" unique_id=1309497169]
-scale = Vector2(1.1594467, -0.8494084)
 
 [node name="Art" type="Node2D" parent="Visual/Foot" unique_id=672797166]
 rotation = 3.1415927
 script = ExtResource("3_art")
 color = Color(0.678, 0.792, 0.78, 1)
-size = Vector2(32, 32)
+size = Vector2(14, 8)
 shape = 1
 centered = true
 

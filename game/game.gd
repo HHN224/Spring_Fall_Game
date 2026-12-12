@@ -539,6 +539,27 @@ func _reel_intersects(body: Rig.Body, at: Vector2, rect: Rect2) -> bool:
 	return at.distance_squared_to(closest) < pow(maxf(body.radius - 0.02, 0.0), 2.0)
 
 
+## 点是否被固体占据（收回完成时挑选「整副身体」的落点用）。
+func _space_blocked(pos: Vector2, radius: float) -> bool:
+	var r2 := radius * radius
+	for solid in terrain:
+		var gate: int = solid.gate
+		if gate >= 0 and gate < broken:
+			continue
+		var rect: Rect2 = solid.rect
+		if pos.distance_squared_to(pos.clamp(rect.position, rect.end)) < r2:
+			return true
+	for component in components:
+		if not is_instance_valid(component) or not component.active:
+			continue
+		if component.is_dynamic() or not component.blocks_bodies():
+			continue
+		for rect: Rect2 in component.collision_rects():
+			if pos.distance_squared_to(pos.clamp(rect.position, rect.end)) < r2:
+				return true
+	return false
+
+
 func _advance(dt: float, steer: float, hold: bool, retract: bool) -> void:
 	_tick_f_hold(dt)
 	if not completed:
@@ -550,6 +571,7 @@ func _advance(dt: float, steer: float, hold: bool, retract: bool) -> void:
 	elif rig.foot.grounded and absf(rig.foot.vel.y) < 1.0:
 		free_fall = true
 	rig.sight_blocked = _sight_blocked
+	rig.space_blocked = _space_blocked
 	rig.step(dt, steer, hold, retract, _on_action, _collide)
 	if not rig.last_release.is_empty():
 		_report_release(rig.last_release)
