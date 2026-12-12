@@ -159,6 +159,7 @@ var charge := 0.0
 var facing := 1.0
 var release_glow := 0.0
 var air_release := false
+var _air_slamming := false
 ## Set by the level: Callable(body, from, to) -> Vector2, clamps a body move so
 ## the spring cannot be pulled through a fully solid platform.
 var spring_block := Callable()
@@ -271,6 +272,7 @@ func place(at: Vector2, supported: bool) -> void:
 	charge = 0.0
 	release_glow = 0.0
 	air_release = false
+	_air_slamming = false
 	posture_up = Vector2.UP
 	facing = 1.0
 	last_release = {}
@@ -350,6 +352,7 @@ func toggle_split() -> bool:
 	var span := foot.pos - head.pos
 	var axis := span.normalized() if span.length_squared() > 0.000001 else -posture_up
 	split = true
+	_air_slamming = false
 	charging = false
 	charge = 0.0
 	rod = false
@@ -645,12 +648,12 @@ func impact_speed(normal: Vector2, contact_speed: float) -> float:
 func _release_air_slam() -> void:
 	var load := sqrt(charge)
 	var add_down := maxf(0.0, launch_impulse * 0.48 * load - center_velocity().y)
-	var axis := -posture_up.normalized()
 	var total_mass := head.mass + foot.mass
 	var recoil := 220.0 * load * (1.0 + foot.mass / head.mass)
-	var extra := maxf(0.0, recoil - (foot.vel - head.vel).dot(axis))
-	head.vel += Vector2.DOWN * add_down - axis * (extra * foot.mass / total_mass)
-	foot.vel += Vector2.DOWN * add_down + axis * (extra * head.mass / total_mass)
+	var extra := maxf(0.0, recoil - (foot.vel.y - head.vel.y))
+	head.vel = Vector2(0.0, head.vel.y + add_down - extra * foot.mass / total_mass)
+	foot.vel = Vector2(0.0, foot.vel.y + add_down + extra * head.mass / total_mass)
+	_air_slamming = true
 
 
 func _split_air_steer(vx: float, steer: float, dt: float) -> float:
@@ -743,7 +746,7 @@ func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, 
 			# goes into the free end. The panel's tension limit is what lets go
 			# afterwards, which is what makes this a springboard rather than a
 			# normal launch.
-			# 释放方向 = 当前身体轴线（曲面支撑时姿态伺服已把轴线对齐到
+			# 有支撑时的释放方向 = 当前身体轴线（曲面支撑时姿态伺服已把轴线对齐到
 			# 接触法线，所以水平地面 released 向上、斜弧斜向、近垂直弧面
 			# 近似水平、倒置时向下）；原速度不清空，切向动量保留。
 			release_glow = 0.20
@@ -843,7 +846,11 @@ func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, 
 		facing = signf(steer)
 	var curved := (foot.support and foot.support_tilts
 		and foot.support_normal != Vector2.ZERO and absf(foot.support_normal.x) > 0.001)
-	if foot.grounded and not foot.is_stuck():
+	if _air_slamming:
+		# 倾斜姿态的弹簧力也会带来横向速度，每步移动前都要清零。
+		head.vel.x = 0.0
+		foot.vel.x = 0.0
+	elif foot.grounded and not foot.is_stuck():
 		var normal := foot.support_normal if (foot.support and
 			foot.support_normal != Vector2.ZERO) else Vector2.UP
 		if curved:
@@ -866,7 +873,7 @@ func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, 
 		foot.vel.x = _split_air_steer(foot.vel.x, steer, dt)
 	else:
 		foot.vel.x = (foot.vel.x + steer * 440.0 * dt) * (1.0 - 0.25 * dt)
-	if not split and not head.grounded and not head.is_stuck():
+	if not _air_slamming and not split and not head.grounded and not head.is_stuck():
 		head.vel.x += steer * 200.0 * dt
 
 	_measuring_air_impact = not (split or head.grounded or foot.grounded or head.support
@@ -918,6 +925,8 @@ func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, 
 		for body: Body in [head, foot]:
 			if not body.is_stuck():
 				collide.call(body, false)
+	if foot.grounded or head.grounded or foot.support or head.support:
+		_air_slamming = false
 
 
 ## Sticky panels pin one body in place. Three ways out: peel off a wall by

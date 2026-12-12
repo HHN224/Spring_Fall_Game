@@ -1138,7 +1138,7 @@ class Sim {
     this.rig = {
       head:makeBody(x, y-t.standSpan, t.headWidth, t.headHeight, t.headMass),
       foot:makeBody(x, y, t.footWidth, t.footHeight, t.footMass),
-      charging:false, charge:0, tucked:false,
+      charging:false, charge:0, tucked:false, airSlamming:false,
       facing:1, releaseGlow:0,
       rod:false, rodLength:t.standSpan, extending:false, launching:false, smallJumpRecovery:null,
       split:false, control:0, reelPlan:null, reelBlocked:0,
@@ -1201,6 +1201,7 @@ class Sim {
     const span = vsub(rig.foot.pos, rig.head.pos);
     const axis = vlen(span) > 1e-4 ? vnorm(span) : vscale(rig.postureUp,-1);
     rig.split = true;
+    rig.airSlamming = false;
     rig.control = 1;
     rig.smallJumpRecovery = null;
     rig.charging = false; rig.charge = 0; rig.rod = false; rig.arcCharge = null;
@@ -1621,18 +1622,18 @@ class Sim {
   }
 
   releaseAirSlam(){
-    const {head,foot,charge,postureUp} = this.rig;
+    const {head,foot,charge} = this.rig;
     const load = Math.sqrt(charge);
     const falling = this.centerVelocity().y;
     const target = this.tuning.launchImpulse*this.tuning.jumpPower*0.48*load;
     const addDown = Math.max(0,target-falling);
-    // 反冲沿身体轴线。两端的反冲动量相抵，已有的伸展速度不会重复叠加。
-    const axis = vscale(vnorm(postureUp),-1);
+    // 两端沿世界竖直方向反冲，反冲动量相抵。
     const recoil = 220*load*(1+foot.mass/head.mass);
-    const extra = Math.max(0,recoil-vdot(vsub(foot.vel,head.vel),axis));
+    const extra = Math.max(0,recoil-(foot.vel.y-head.vel.y));
     const total = head.mass+foot.mass;
-    head.vel = vsub(vadd(head.vel,v(0,addDown)),vscale(axis,extra*foot.mass/total));
-    foot.vel = vadd(vadd(foot.vel,v(0,addDown)),vscale(axis,extra*head.mass/total));
+    head.vel = v(0,head.vel.y+addDown-extra*foot.mass/total);
+    foot.vel = v(0,foot.vel.y+addDown+extra*head.mass/total);
+    this.rig.airSlamming = true;
   }
 
   centerVelocity(){
@@ -1773,7 +1774,10 @@ class Sim {
     const beforeTraction = {...rig.foot.vel};
     const curved = rig.foot.support && rig.foot.supportTilts
       && vlen(rig.foot.supportNormal) > 0 && Math.abs(rig.foot.supportNormal.x) > 0.001;
-    if (rig.arcCharge){
+    if (rig.airSlamming){
+      rig.head.vel.x = 0;
+      rig.foot.vel.x = 0;
+    } else if (rig.arcCharge){
       rig.foot.pos = {...rig.arcCharge.pos};
       rig.foot.vel = v(0,0);
     } else if (!radialLaunch && rig.foot.grounded && !isStuck(rig.foot)){
@@ -1796,7 +1800,7 @@ class Sim {
       rig.foot.vel.x = this.airSteer(rig.foot.vel.x,footSteer,limit,dt);
     }
     // 55% 水平速度同步传递给上身：跑动/急停时头有轻微 1~2px 自然惯性后倾，但高度纹丝不动且不往反方向弹
-    if (!rig.split && !rig.arcCharge && !isStuck(rig.head)){
+    if (!rig.airSlamming && !rig.split && !rig.arcCharge && !isStuck(rig.head)){
       const dv = vsub(rig.foot.vel, beforeTraction);
       rig.head.vel = vadd(rig.head.vel, v(dv.x * 0.55, dv.y));
     }
@@ -1853,6 +1857,8 @@ class Sim {
         if (!isStuck(body) && !(rig.arcCharge && body === rig.foot)) this.collide(body,false);
       }
     }
+    if (rig.foot.grounded || rig.head.grounded || rig.foot.support || rig.head.support || rig.launching)
+      rig.airSlamming = false;
   }
 
   /* ── 弹簧不能拽穿实体方块 ── */

@@ -59,6 +59,7 @@ func _process(_delta: float) -> bool:
 func _run_all() -> void:
 	_normalize_test_player()
 	_web_reference()
+	_vertical_air_slam()
 	_sticky()
 	_trampoline()
 	_one_way()
@@ -1627,6 +1628,49 @@ func _web_reference() -> void:
 		stable = stable and reference_rig.head.vel.is_finite() and reference_rig.foot.vel.is_finite()
 		stable = stable and reference_rig.head.pos.distance_to(reference_rig.foot.pos) <= reference_rig.MAX_LENGTH + 1.0
 	_check("45-second fixed-step physics stays finite and connected", stable)
+	reference_rig = null
+
+
+func _vertical_air_slam() -> void:
+	print("\n[+] vertical air slam")
+	reference_rig = RigScript.new()
+	reference_rects.clear()
+	for steer in [-1.0, 1.0]:
+		reference_rig.place(Vector2(120, 200), false)
+		reference_rig.posture_up = Vector2.UP.rotated(0.5 * steer)
+		reference_rig.head.pos = reference_rig.foot.pos + reference_rig.posture_up * 34.0
+		reference_rig.head.vel = Vector2(780.0 * steer, 900.0)
+		reference_rig.foot.vel = Vector2(850.0 * steer, 900.0)
+		reference_rig.charge = 1.0
+		reference_rig.charging = true
+		var mass: float = reference_rig.head.mass + reference_rig.foot.mass
+		var start_x: float = (reference_rig.head.pos.x * reference_rig.head.mass
+			+ reference_rig.foot.pos.x * reference_rig.foot.mass) / mass
+		_reference_step(1, steer)
+		_check("tilted slam clears sideways speed immediately",
+			absf(reference_rig.head.vel.x) < 0.001 and absf(reference_rig.foot.vel.x) < 0.001)
+		_reference_step(23, steer)
+		var end_x: float = (reference_rig.head.pos.x * reference_rig.head.mass
+			+ reference_rig.foot.pos.x * reference_rig.foot.mass) / mass
+		_check("held steering cannot move the center of mass sideways during a slam",
+			absf(end_x - start_x) < 0.001 and absf(reference_rig.center_velocity().x) < 0.001,
+			"horizontal displacement %.3f px" % (end_x - start_x))
+		_check("a vertical slam preserves a faster existing fall",
+			reference_rig.center_velocity().y >= 900.0)
+
+	reference_rects.assign([Rect2(-10000, 350, 20000, 30)])
+	reference_rig.place(Vector2(120, 260), false)
+	reference_rig.charge = 1.0
+	reference_rig.charging = true
+	_reference_step(1, 1.0)
+	var airborne_steps := 0
+	while airborne_steps < 120 and not reference_rig.foot.grounded:
+		_reference_step(1, 1.0)
+		airborne_steps += 1
+	_check("slam reaches the floor vertically while holding right",
+		reference_rig.foot.grounded and absf(reference_rig.foot.pos.x - 120.0) < 0.001)
+	_reference_step(24, 1.0)
+	_check("steering resumes after the slam lands", reference_rig.foot.pos.x > 122.0)
 	reference_rig = null
 
 
