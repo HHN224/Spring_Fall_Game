@@ -327,6 +327,7 @@
   <button id="btnWorld" class="amber" title="查看地图全貌、拖拽编排关卡顺序、配置整关与每关摄像机设置">🗺 整体关卡编排</button>
   <button id="btnTemplate">模板</button>
   <div class="sep"></div>
+  <button id="btnExportGame" class="primary" title="将当前整张地图打包成独立可玩的完整游戏 (.html)，自带一键下一关">🎮 生成当前完整游戏</button>
   <button id="btnExportTscn">导出 Godot 关卡 (.tscn)</button>
   <button id="btnSave">存档 JSON</button>
   <button id="btnLoad">读档 JSON</button>
@@ -419,6 +420,7 @@
    固定 240 Hz 步进。方形碰撞盒保持直立，伸缩杆在圆弧上有限度地跟随法线。
    ========================================================================== */
 
+/* @RELEASE_BLOCK:CORE_START */
 const CELL = 16;
 const GRAV_ENERGY = 1000.0;
 const SAVE_KEY = 'coilfall_level_editor_v2_spring_feel';
@@ -830,6 +832,7 @@ function readProject(data){
     }),
   };
 }
+/* @RELEASE_BLOCK:CORE_END */
 
 try {
   const saved = localStorage.getItem(SAVE_KEY) ?? localStorage.getItem('coilfall_level_editor_v2');
@@ -875,6 +878,7 @@ function autosave(control = null){
   }, 350);
 }
 
+/* @RELEASE_BLOCK:SIM_START */
 /* ── 房间自由 2D 网格布局（房间可像组件一样在整张大地图上自由拖动吸附） ──── */
 function roomLayout(){
   return proj.rooms.map(r => ({
@@ -3372,6 +3376,7 @@ function rectsOverlap(a,b,skin=0){
   return a.x < b.x+b.w-skin && a.x+a.w > b.x+skin && a.y < b.y+b.h-skin && a.y+a.h > b.y+skin;
 }
 function compCenter(c){ return v(c.rect.x+c.rect.w*0.5, c.rect.y+c.rect.h*0.5); }
+/* @RELEASE_BLOCK:SIM_END */
 /* ============================================================================
    编辑器 UI / 绘制 / 试玩 / 导出
    ========================================================================== */
@@ -3969,6 +3974,7 @@ function drawEditor(){
   }
 }
 
+/* @RELEASE_BLOCK:RENDER_START */
 function drawEntity(e, roomIdx, index, isSel, runtime){
   const def = KINDS[e.type];
   const r = runtime?.motion ? runtime.rect : entityRect(e,roomIdx);
@@ -4385,7 +4391,7 @@ function drawBlockShape(px,py,pw,ph,e,runtime){
    ========================================================================== */
 /* ── 试玩打击感与视觉反馈（纯表现层，不改变物理） ──────────────────────── */
 const playFx = {
-  hitstop: 0, shake: 0, bootSquash: 0, lookAheadY: 0,
+  hitstop: 0, shake: 0, bootSquash: 0, lookAheadY: 0, muted: false,
   particles: [], popups: [], rings: [], audioCtx: null,
 };
 function energyTierColor(energy){
@@ -4505,6 +4511,7 @@ function drawEnergyPopups(){
   ctx.textBaseline = 'alphabetic';
 }
 function playTone(freq, dur, wave='sine', gain=0.032, endRatio=0.5){
+  if (playFx.muted) return;
   try {
     if (!playFx.audioCtx) playFx.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     if (playFx.audioCtx.state === 'suspended') playFx.audioCtx.resume();
@@ -4596,20 +4603,25 @@ function drawPlay(){
   const sx = playFx.shake > 0 ? (Math.random()-0.5)*playFx.shake : 0;
   const sy = (playFx.shake > 0 ? (Math.random()-0.5)*playFx.shake : 0) - playFx.lookAheadY*s;
   ctx.translate(sx, sy);
+  const isRelease = typeof RELEASE_MODE !== 'undefined' && RELEASE_MODE;
   proj.rooms.forEach((room,i) => {
     const [rx,ry] = w2s(layouts[i].x0*CELL, layouts[i].y0*CELL);
     const rw = room.cols*CELL*s, rh = room.rows*CELL*s;
+    if (rx + rw < -160 || rx > w + 160 || ry + rh < -160 || ry > h + 160) return;
     ctx.fillStyle = i===activeRoom ? '#0c1926' : '#0a141d';
     ctx.fillRect(rx,ry,rw,rh);
-    ctx.strokeStyle = 'rgba(90,190,180,0.045)'; ctx.lineWidth=1;
+    ctx.strokeStyle = isRelease ? 'rgba(90,190,180,0.024)' : 'rgba(90,190,180,0.045)'; ctx.lineWidth=1;
     ctx.beginPath();
-    for (let c=0;c<=room.cols;c++){ ctx.moveTo(rx+c*CELL*s,ry); ctx.lineTo(rx+c*CELL*s,ry+rh); }
-    for (let r2=0;r2<=room.rows;r2++){ ctx.moveTo(rx,ry+r2*CELL*s); ctx.lineTo(rx+rw,ry+r2*CELL*s); }
+    const step = isRelease ? 4 : 1;
+    for (let c=0;c<=room.cols;c+=step){ ctx.moveTo(rx+c*CELL*s,ry); ctx.lineTo(rx+c*CELL*s,ry+rh); }
+    for (let r2=0;r2<=room.rows;r2+=step){ ctx.moveTo(rx,ry+r2*CELL*s); ctx.lineTo(rx+rw,ry+r2*CELL*s); }
     ctx.stroke();
-    ctx.strokeStyle = i===activeRoom ? 'rgba(115,242,206,.55)' : 'rgba(115,242,206,.18)';
+    ctx.strokeStyle = i===activeRoom ? (isRelease ? 'rgba(115,242,206,.24)' : 'rgba(115,242,206,.55)') : 'rgba(115,242,206,.12)';
     ctx.strokeRect(rx,ry,rw,rh);
-    ctx.fillStyle = 'rgba(115,242,206,.6)'; ctx.font='12px system-ui';
-    ctx.fillText(room.title||'', rx+6, ry-6);
+    if (!isRelease){
+      ctx.fillStyle = 'rgba(115,242,206,.6)'; ctx.font='12px system-ui';
+      ctx.fillText(room.title||'', rx+6, ry-6);
+    }
   });
   if (!sim){ ctx.restore(); return; }
   proj.rooms.forEach((room,i) => room.entities.forEach(e => {
@@ -4924,7 +4936,7 @@ function drawPlayHud(){
     ctx.restore();
     ctx.textAlign = 'left';
   }
-  if (sim.completed){
+  if (sim.completed && !(typeof RELEASE_MODE !== 'undefined' && RELEASE_MODE)){
     const isFinale = !!sim.finaleBanner;
     const headline = sim.finaleBanner || '已抵达回收站';
     const boxW = Math.max(320, Math.min(480, headline.length * 22 + 80));
@@ -5072,6 +5084,7 @@ function updatePlayCamera(dt, instant = false){
   view.ox = w * 0.5 - playCam.cx * scale;
   view.oy = h * 0.5 - playCam.cy * scale;
 }
+/* @RELEASE_BLOCK:RENDER_END */
 
 function startPlay(){
   editedRoom = activeRoom;
@@ -5083,7 +5096,7 @@ function startPlay(){
   document.getElementById('btnPlay').textContent = '■ 返回编辑 · Esc';
   document.getElementById('btnPlay').classList.remove('primary');
   document.getElementById('playbar').classList.add('on');
-  for (const id of ['btnTemplate','btnLoad','btnExportTscn']) document.getElementById(id).disabled = true;
+  for (const id of ['btnTemplate','btnLoad','btnExportTscn','btnExportGame']) document.getElementById(id).disabled = true;
   sim = new Sim();
   sim.build();
   sim.startAt(activeRoom);
@@ -5154,7 +5167,7 @@ function stopPlay(){
   activeRoom = editedRoom;
   cancelAnimationFrame(rafId);
   document.body.classList.remove('playing');
-  for (const id of ['btnTemplate','btnLoad','btnExportTscn']) document.getElementById(id).disabled = false;
+  for (const id of ['btnTemplate','btnLoad','btnExportTscn','btnExportGame']) document.getElementById(id).disabled = false;
   document.getElementById('btnPlay').textContent = '▶ 试玩当前房间';
   document.getElementById('btnPlay').classList.add('primary');
   document.getElementById('playbar').classList.remove('on');
@@ -5592,6 +5605,642 @@ function loadRoomJson(){
     });
   });
 }
+function sortedRoomIndices(project = proj){
+  const rooms = project?.rooms || [];
+  return rooms.map((_, i) => i).sort((a, b) => {
+    const ra = rooms[a], rb = rooms[b];
+    const dy = (Math.round(Number(ra.worldY) || 0)) - (Math.round(Number(rb.worldY) || 0));
+    if (dy !== 0) return dy;
+    const dx = (Math.round(Number(ra.worldX) || 0)) - (Math.round(Number(rb.worldX) || 0));
+    if (dx !== 0) return dx;
+    return a - b;
+  });
+}
+
+function extractReleaseBlock(src, name){
+  const startTag = `/* @RELEASE_BLOCK:${name}_START */`;
+  const endTag = `/* @RELEASE_BLOCK:${name}_END */`;
+  const s = src.indexOf(startTag);
+  const e = src.indexOf(endTag, s >= 0 ? s + startTag.length : 0);
+  if (s < 0 || e < 0) throw new Error(`缺少发布引擎代码块：${name}`);
+  return src.slice(s + startTag.length, e).trim();
+}
+
+function buildReleaseHtml(opts = {}, scriptSource = null){
+  const rawScript = scriptSource ?? document.querySelector('script')?.textContent ?? '';
+  const coreCode = extractReleaseBlock(rawScript, 'CORE');
+  const simCode = extractReleaseBlock(rawScript, 'SIM');
+  const renderCode = extractReleaseBlock(rawScript, 'RENDER');
+
+  const safeProj = JSON.parse(JSON.stringify(proj));
+  if (typeof opts.finishOnDockContact === 'boolean'){
+    safeProj.world = {...readWorld(safeProj.world), finishOnDockContact: opts.finishOnDockContact};
+  }
+  const order = sortedRoomIndices(safeProj);
+  const startRoomIdx = Number.isInteger(opts.startRoomIdx) && opts.startRoomIdx >= 0 && opts.startRoomIdx < safeProj.rooms.length
+    ? opts.startRoomIdx : (order[0] ?? 0);
+  const gameTitle = String(opts.title || safeProj.world?.title || safeProj.rooms[startRoomIdx]?.title || 'COILFALL').trim() || 'COILFALL';
+  const enableNextLevel = opts.enableNextLevel !== false;
+  const enableRoomPicker = opts.enableRoomPicker !== false;
+
+  const payload = {
+    title: gameTitle,
+    startRoomIdx,
+    enableNextLevel,
+    enableRoomPicker,
+    proj: safeProj,
+  };
+  const payloadJson = JSON.stringify(payload)
+    .replace(/</g, '\\u003c')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+
+  const closeScript = '<' + '/script>';
+  return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${escapeHtml(gameTitle)} · COILFALL</title>
+<style>
+  :root{
+    --bg:#060c13; --panel:rgba(12,23,34,0.92); --line:#21394a;
+    --ink:#e4f2f0; --muted:#8fa9b3; --mint:#7ef2ce; --amber:#ffb476; --gold:#ffd466; --danger:#ff6e69;
+  }
+  *{box-sizing:border-box; margin:0; padding:0; user-select:none;}
+  html,body{width:100%; height:100%; overflow:hidden; background:var(--bg); color:var(--ink);
+    font:13px/1.45 "Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;}
+  #canvasWrap{position:fixed; inset:0; background:#070e16;}
+  #cv{display:block; width:100%; height:100%; outline:none;}
+  button{
+    background:rgba(16,30,44,0.88); color:var(--ink); border:1px solid var(--line);
+    border-radius:7px; padding:6px 12px; font:inherit; cursor:pointer;
+    transition:border-color .14s, background .14s, transform .08s;
+  }
+  button:hover{border-color:var(--mint); background:rgba(22,42,58,0.94);}
+  button:active{transform:translateY(1px);}
+  button.primary{background:rgba(126,242,206,0.16); border-color:var(--mint); color:var(--mint); font-weight:600;}
+  button.primary:hover{background:rgba(126,242,206,0.26);}
+  button.nextBtn{background:rgba(255,180,118,0.16); border-color:var(--amber); color:#ffd2a3; font-weight:600;}
+  button.nextBtn:hover{background:rgba(255,180,118,0.28); border-color:#ffd466; color:#fff2cf;}
+  button.gold{background:rgba(255,212,102,0.18); border-color:var(--gold); color:#ffe99f; font-weight:700;}
+  button.gold:hover{background:rgba(255,212,102,0.3);}
+
+  #hudTop{
+    position:fixed; top:12px; left:14px; right:14px; z-index:20;
+    display:flex; align-items:center; gap:8px; pointer-events:none;
+  }
+  #hudTop > *{pointer-events:auto;}
+  .hudPill{
+    display:inline-flex; align-items:center; gap:8px;
+    background:rgba(8,16,25,0.82); border:1px solid var(--line); border-radius:999px;
+    padding:5px 12px; backdrop-filter:blur(6px); font-size:12px;
+  }
+  .hudPill .idx{color:var(--mint); font-weight:700; font-family:Consolas,monospace;}
+  .hudPill .name{color:var(--ink); font-weight:600; max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .hudPill .timer{color:var(--muted); font-family:Consolas,monospace; font-size:11.5px; padding-left:6px; border-left:1px solid var(--line);}
+  .hudSpacer{flex:1; pointer-events:none!important;}
+  .hudBtn{padding:5px 10px; font-size:12px; border-radius:999px; backdrop-filter:blur(6px);}
+
+  #toast{
+    position:fixed; top:58px; left:50%; transform:translateX(-50%) translateY(-8px);
+    z-index:25; pointer-events:none; opacity:0; transition:opacity .2s, transform .2s;
+    background:rgba(10,22,32,0.92); border:1px solid var(--mint); color:var(--mint);
+    border-radius:999px; padding:5px 16px; font-size:12.5px; font-weight:600;
+    box-shadow:0 6px 24px rgba(0,0,0,0.45);
+  }
+  #toast.on{opacity:1; transform:translateX(-50%) translateY(0);}
+
+  #keyHint{
+    position:fixed; bottom:10px; right:14px; z-index:15; pointer-events:none;
+    background:rgba(8,16,25,0.68); border:1px solid rgba(33,57,74,0.7); border-radius:8px;
+    padding:4px 10px; font-size:11px; color:var(--muted);
+  }
+  #keyHint kbd{
+    display:inline-block; padding:0 4px; margin:0 2px; border-radius:3px;
+    background:rgba(126,242,206,0.12); border:1px solid rgba(126,242,206,0.32);
+    color:var(--ink); font:600 10.5px Consolas,monospace;
+  }
+
+  .overlay{
+    position:fixed; inset:0; z-index:40; display:none; align-items:center; justify-content:center;
+    background:radial-gradient(circle at center, rgba(6,13,22,0.58), rgba(4,9,16,0.88));
+    backdrop-filter:blur(5px);
+  }
+  .overlay.on{display:flex;}
+  .card{
+    width:min(520px, 92vw); max-height:86vh; overflow:auto;
+    background:var(--panel); border:1px solid var(--line); border-radius:14px;
+    padding:26px 28px; box-shadow:0 22px 64px rgba(0,0,0,0.65); text-align:center;
+  }
+  .brandTag{
+    display:inline-flex; align-items:center; gap:6px; font-size:11px; letter-spacing:.14em;
+    color:var(--mint); text-transform:uppercase; padding:3px 10px; border-radius:999px;
+    border:1px solid rgba(126,242,206,0.35); background:rgba(126,242,206,0.08); margin-bottom:10px;
+  }
+  .card h1{font-size:30px; letter-spacing:.04em; color:#fff; margin-bottom:6px;}
+  .card .sub{color:var(--muted); font-size:13px; margin-bottom:18px;}
+  .ctrlGrid{
+    display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; text-align:left;
+    background:rgba(6,13,21,0.68); border:1px solid var(--line); border-radius:10px;
+    padding:12px 14px; margin:0 auto 18px; font-size:12px; color:#c8dedc;
+  }
+  .ctrlGrid b{color:var(--mint); font-family:Consolas,monospace; margin-right:6px;}
+  .btnRow{display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:10px;}
+  .btnBig{padding:10px 26px; font-size:15px; border-radius:10px;}
+  .roomGrid{
+    display:grid; grid-template-columns:repeat(auto-fill, minmax(112px, 1fr)); gap:6px;
+    max-height:220px; overflow:auto; margin-top:14px; padding:10px;
+    background:rgba(6,13,21,0.68); border:1px solid var(--line); border-radius:10px; text-align:left;
+  }
+  .roomGrid button{
+    padding:6px 8px; font-size:11.5px; text-align:left; overflow:hidden;
+    text-overflow:ellipsis; white-space:nowrap;
+  }
+  .roomGrid button.cur{border-color:var(--mint); color:var(--mint); background:rgba(126,242,206,0.14);}
+  .winBadge{font-size:34px; margin-bottom:6px;}
+  .winTime{
+    display:inline-block; margin:6px 0 14px; padding:4px 14px; border-radius:999px;
+    background:rgba(255,212,102,0.12); border:1px solid rgba(255,212,102,0.45);
+    color:#ffe99f; font-family:Consolas,monospace; font-size:14px;
+  }
+</style>
+</head>
+<body>
+<div id="canvasWrap"><canvas id="cv" tabindex="0" aria-label="COILFALL 游戏画布"></canvas></div>
+
+<div id="hudTop" style="display:none;">
+  <div class="hudPill">
+    <span class="idx" id="hudRoomIdx">1/1</span>
+    <span class="name" id="hudRoomName">房间</span>
+    <span class="timer" id="hudTimer">00:00.0</span>
+  </div>
+  <div class="hudSpacer"></div>
+  <button id="btnNextLevel" class="hudBtn nextBtn" style="display:none;" title="跳过当前房间，直接前往下一关（快捷键 N）">⏭ 下一关 (N)</button>
+  <button id="btnRespawn" class="hudBtn" title="本关重生（R）">↻ 重生</button>
+  <button id="btnMute" class="hudBtn" title="静音开关">🔊</button>
+  <button id="btnFullscreen" class="hudBtn" title="全屏切换">⛶</button>
+  <button id="btnPause" class="hudBtn" title="暂停菜单（Esc）">⏸ 暂停</button>
+</div>
+
+<div id="toast"></div>
+<div id="keyHint" style="display:none;">
+  <kbd>A</kbd><kbd>D</kbd>移动 <kbd>S</kbd>蓄力发射 <kbd>Space</kbd>小跳 <kbd>C</kbd>收杆 <kbd>F</kbd>分体/收回 <kbd>E</kbd>对话 <kbd>R</kbd>重生${enableNextLevel ? ' <kbd>N</kbd>下一关' : ''} <kbd>Esc</kbd>暂停
+</div>
+
+<div id="titleOverlay" class="overlay on">
+  <div class="card">
+    <div class="brandTag">↯ COILFALL · RELEASE</div>
+    <h1 id="titleHeading">${escapeHtml(gameTitle)}</h1>
+    <div class="sub" id="titleMeta">共 ${safeProj.rooms.length} 关 · 准备就绪</div>
+    <div class="ctrlGrid">
+      <div><b>A / D</b>左右移动</div>
+      <div><b>S</b>蓄力 → 松开发射</div>
+      <div><b>Space</b>小跳</div>
+      <div><b>C</b>收缩弹簧杆</div>
+      <div><b>F</b>分体控上身 / 落地收回</div>
+      <div><b>E</b>与角色对话</div>
+      <div><b>R / Shift+R</b>本关重生 / 整关重置</div>
+      <div><b>${enableNextLevel ? 'N / Esc' : 'Esc'}</b>${enableNextLevel ? '一键下一关 / 暂停菜单' : '暂停菜单'}</div>
+    </div>
+    <div class="btnRow">
+      <button id="btnStartGame" class="primary btnBig">▶ 开始游戏</button>
+      <button id="btnTitleFs" class="btnBig">⛶ 全屏</button>
+    </div>
+  </div>
+</div>
+
+<div id="pauseOverlay" class="overlay">
+  <div class="card">
+    <div class="brandTag">⏸ 游戏暂停</div>
+    <h1 style="font-size:22px; margin-bottom:4px;">${escapeHtml(gameTitle)}</h1>
+    <div class="sub" id="pauseRoomInfo"></div>
+    <div class="btnRow">
+      <button id="btnResume" class="primary">▶ 继续游戏 (Esc)</button>
+      ${enableNextLevel ? '<button id="btnPauseNext" class="nextBtn">⏭ 下一关 (N)</button>' : ''}
+      <button id="btnPauseRespawn">↻ 本关重生 (R)</button>
+      <button id="btnPauseReset">⟲ 从头开始</button>
+      <button id="btnPauseFs">⛶ 全屏</button>
+    </div>
+    <div id="roomPickerWrap" style="display:none; margin-top:14px;">
+      <div style="font-size:12px; color:var(--muted); text-align:left;">快捷跳关（按地图从上到下顺序）</div>
+      <div id="roomPickerGrid" class="roomGrid"></div>
+    </div>
+  </div>
+</div>
+
+<div id="winOverlay" class="overlay">
+  <div class="card">
+    <div class="winBadge">✦</div>
+    <h1 id="winHeadline" style="color:var(--gold); font-size:26px;">恭喜通关！</h1>
+    <div class="winTime" id="winTime">用时 00:00.0</div>
+    <div class="sub">感谢游玩 ${escapeHtml(gameTitle)}</div>
+    <div class="btnRow">
+      <button id="btnWinReplay" class="gold btnBig">▶ 再玩一次</button>
+      <button id="btnWinContinue" class="btnBig">继续自由探索</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const RELEASE_MODE = true;
+const RELEASE_CONFIG = ${payloadJson};
+
+${coreCode}
+${simCode}
+
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+let view = {ox:0, oy:0, scale:1};
+const PHYSICS_STEP = 1/240;
+const KEYS = {};
+let sim = null, playMotion = null;
+function w2s(x,y){ return [x*view.scale+view.ox, y*view.scale+view.oy]; }
+function s2w(x,y){ return [(x-view.ox)/view.scale, (y-view.oy)/view.scale]; }
+
+${renderCode}
+
+/* ── 独立发布版运行时 ─────────────────────────────────────────────────────── */
+proj = readProject(RELEASE_CONFIG.proj);
+const ROOM_ORDER = proj.rooms.map((_, i) => i).sort((a, b) => {
+  const dy = roomY0(a) - roomY0(b);
+  if (dy !== 0) return dy;
+  const dx = roomX0(a) - roomX0(b);
+  if (dx !== 0) return dx;
+  return a - b;
+});
+const START_ROOM = clamp(RELEASE_CONFIG.startRoomIdx ?? ROOM_ORDER[0] ?? 0, 0, proj.rooms.length - 1);
+activeRoom = START_ROOM;
+playing = true;
+
+let gameState = 'title'; // 'title' | 'playing' | 'paused'
+let winDismissed = false;
+let runElapsed = 0;
+let lastTime = performance.now();
+let acc = 0;
+let toastTimer = null;
+
+function formatTime(sec){
+  const s = Math.max(0, sec);
+  const mins = Math.floor(s / 60);
+  const rem = s - mins * 60;
+  return String(mins).padStart(2, '0') + ':' + rem.toFixed(1).padStart(4, '0');
+}
+function showToast(msg){
+  const el = document.getElementById('toast');
+  if (!el) return;
+  clearTimeout(toastTimer);
+  el.textContent = msg;
+  el.classList.add('on');
+  toastTimer = setTimeout(() => el.classList.remove('on'), 1900);
+}
+function updateHud(){
+  const pos = ROOM_ORDER.indexOf(activeRoom);
+  const stepNo = pos >= 0 ? pos + 1 : activeRoom + 1;
+  const r = proj.rooms[activeRoom];
+  document.getElementById('hudRoomIdx').textContent = stepNo + '/' + proj.rooms.length;
+  document.getElementById('hudRoomName').textContent = r?.title || ('房间' + stepNo);
+  document.getElementById('hudTimer').textContent = formatTime(runElapsed);
+}
+function renderRoomPicker(){
+  const wrap = document.getElementById('roomPickerWrap');
+  const grid = document.getElementById('roomPickerGrid');
+  if (!RELEASE_CONFIG.enableRoomPicker || !wrap || !grid) return;
+  wrap.style.display = '';
+  grid.innerHTML = ROOM_ORDER.map((ri, ord) => {
+    const r = proj.rooms[ri];
+    const cur = ri === activeRoom ? 'cur' : '';
+    return '<button class="' + cur + '" data-jump="' + ri + '">' + (ord + 1) + ' · ' + escapeHtml(r.title || ('房间' + (ord + 1))) + '</button>';
+  }).join('');
+  grid.querySelectorAll('[data-jump]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      skipToRoom(Number(btn.dataset.jump), true);
+      setPaused(false);
+    });
+  });
+}
+
+function initSim(roomIdx = START_ROOM){
+  activeRoom = clamp(roomIdx, 0, proj.rooms.length - 1);
+  sim = new Sim();
+  sim.build();
+  sim.startAt(activeRoom);
+  playMotion = null;
+  playCam.ready = false;
+  playFx.hitstop = 0; playFx.shake = 0; playFx.bootSquash = 0; playFx.lookAheadY = 0;
+  playFx.particles = []; playFx.popups = []; playFx.rings = [];
+  winDismissed = false;
+  document.getElementById('winOverlay').classList.remove('on');
+  updatePlayCamera(0, true);
+  updateHud();
+}
+
+function skipToRoom(targetIdx, showBanner = true){
+  if (!sim || !proj.rooms[targetIdx]) return;
+  const targetY = roomY0(targetIdx);
+  activeRoom = targetIdx;
+  sim.activeRoom = targetIdx;
+  sim.completed = false;
+  sim.finaleBanner = '';
+  sim.finalePassToast = null;
+  sim.dialogOpen = false;
+  sim.talkTarget = null;
+  winDismissed = false;
+  document.getElementById('winOverlay').classList.remove('on');
+
+  // 跳关时打通目标房之上所有房间的闸门和可破碎板，确保跳到底层最终跳板也能畅通飞越全图！
+  let brokenGates = 0;
+  for (const g of sim.gates){
+    g.broken = roomY0(g.roomIdx) < targetY;
+    g.meter = null;
+    if (g.broken) brokenGates++;
+  }
+  sim.broken = brokenGates;
+  for (const c of sim.comps){
+    const cy = roomY0(c.roomIdx);
+    if (cy < targetY && c.type === 'breakable'){
+      c.broken = true; c.meter = null; c.shattered = true;
+    } else if (c.roomIdx === targetIdx){
+      c.active = c.active0; c.retired = false; c.broken = false; c.cracks = 0; c.meter = null;
+      c.triggered = false; c.pressed = 0; c.releaseLeft = 0; c.lit = false; c.talked = false;
+      if (c.motion){ Object.assign(c.motion,{progress:0,target:1,wait:0,powered:false}); c.rect = {...c.motion.home}; }
+      if (c.type === 'piston'){
+        c.pistonExtension = 0; c.pistonLastExtension = 0; c.pistonTarget = 0;
+        c.pistonPowered = Number(c.e.params.mode) === 0;
+        c.pistonCycle = Number(c.e.params.mode) === 0 ? (Number(c.e.params.phase)||0) % 1 : 0;
+      }
+    }
+  }
+  for (const b of sim.blocks){
+    if (b.roomIdx === targetIdx){
+      b.x = b.homeX; b.y = b.homeY; b.vx = 0; b.vy = 0;
+      b.active = b.e.params.active !== false; b.grounded = false;
+    }
+  }
+  for (const k in KEYS) KEYS[k] = false;
+  sim.placePlayer(targetIdx);
+  playMotion = null;
+  playCam.ready = false;
+  updatePlayCamera(0, true);
+  updateHud();
+  if (showBanner){
+    const ord = ROOM_ORDER.indexOf(targetIdx) + 1;
+    showToast('⏭ 第 ' + ord + '/' + proj.rooms.length + ' 关 · ' + (proj.rooms[targetIdx].title || ('房间' + ord)));
+  }
+}
+
+function skipNextRoom(){
+  if (proj.rooms.length <= 1){
+    if (sim){ sim.respawn(false); updatePlayCamera(0, true); }
+    showToast('当前只有 1 关，已重置本关');
+    return activeRoom;
+  }
+  const curOrd = ROOM_ORDER.indexOf(activeRoom);
+  const nextOrd = (curOrd + 1) % ROOM_ORDER.length;
+  const nextIdx = ROOM_ORDER[nextOrd];
+  skipToRoom(nextIdx, true);
+  return nextIdx;
+}
+
+function startGame(){
+  gameState = 'playing';
+  runElapsed = 0;
+  document.getElementById('titleOverlay').classList.remove('on');
+  document.getElementById('pauseOverlay').classList.remove('on');
+  document.getElementById('hudTop').style.display = 'flex';
+  document.getElementById('keyHint').style.display = '';
+  if (RELEASE_CONFIG.enableNextLevel) document.getElementById('btnNextLevel').style.display = '';
+  initSim(START_ROOM);
+  cv.focus();
+}
+
+function setPaused(on){
+  if (gameState === 'title') return;
+  gameState = on ? 'paused' : 'playing';
+  for (const k in KEYS) KEYS[k] = false;
+  const overlay = document.getElementById('pauseOverlay');
+  overlay.classList.toggle('on', on);
+  if (on){
+    const ord = ROOM_ORDER.indexOf(activeRoom) + 1;
+    document.getElementById('pauseRoomInfo').textContent =
+      '当前位置：第 ' + ord + '/' + proj.rooms.length + ' 关 · ' + (proj.rooms[activeRoom]?.title || '') + ' · 用时 ' + formatTime(runElapsed);
+    renderRoomPicker();
+  } else {
+    lastTime = performance.now();
+    cv.focus();
+  }
+}
+
+function toggleFullscreen(){
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(()=>{});
+  else document.exitFullscreen?.().catch(()=>{});
+}
+
+function toggleMute(){
+  playFx.muted = !playFx.muted;
+  document.getElementById('btnMute').textContent = playFx.muted ? '🔇' : '🔊';
+  showToast(playFx.muted ? '已静音' : '音效已开启');
+}
+
+document.getElementById('btnStartGame').addEventListener('click', startGame);
+document.getElementById('btnTitleFs').addEventListener('click', toggleFullscreen);
+document.getElementById('btnNextLevel').addEventListener('click', () => { skipNextRoom(); cv.focus(); });
+document.getElementById('btnRespawn').addEventListener('click', () => { if (sim){ sim.respawn(false); updatePlayCamera(0, true); cv.focus(); } });
+document.getElementById('btnMute').addEventListener('click', () => { toggleMute(); cv.focus(); });
+document.getElementById('btnFullscreen').addEventListener('click', () => { toggleFullscreen(); cv.focus(); });
+document.getElementById('btnPause').addEventListener('click', () => setPaused(gameState !== 'paused'));
+document.getElementById('btnResume').addEventListener('click', () => setPaused(false));
+document.getElementById('btnPauseNext')?.addEventListener('click', () => { skipNextRoom(); setPaused(false); });
+document.getElementById('btnPauseRespawn').addEventListener('click', () => { if (sim){ sim.respawn(false); updatePlayCamera(0, true); } setPaused(false); });
+document.getElementById('btnPauseReset').addEventListener('click', () => { runElapsed = 0; initSim(START_ROOM); setPaused(false); });
+document.getElementById('btnPauseFs').addEventListener('click', toggleFullscreen);
+document.getElementById('btnWinReplay').addEventListener('click', () => { runElapsed = 0; initSim(START_ROOM); gameState = 'playing'; cv.focus(); });
+document.getElementById('btnWinContinue').addEventListener('click', () => {
+  winDismissed = true;
+  if (sim) sim.completed = false;
+  document.getElementById('winOverlay').classList.remove('on');
+  cv.focus();
+});
+
+window.addEventListener('keydown', e => {
+  if (gameState === 'title'){
+    if (e.code === 'Enter' || e.code === 'Space'){ e.preventDefault(); startGame(); }
+    return;
+  }
+  if (e.code === 'Escape'){
+    e.preventDefault();
+    if (document.getElementById('winOverlay').classList.contains('on')) return;
+    setPaused(gameState !== 'paused');
+    return;
+  }
+  if (gameState !== 'playing') return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const gameKeys = ['KeyA','KeyD','KeyS','KeyC','ArrowLeft','ArrowRight','ArrowDown','Space','KeyF','KeyE','KeyR','KeyN'];
+  if (!gameKeys.includes(e.code)) return;
+  e.preventDefault();
+  if (e.repeat) return;
+  if (sim.dialogOpen && e.code !== 'KeyE') return;
+  if (e.code === 'KeyN' && RELEASE_CONFIG.enableNextLevel){ skipNextRoom(); return; }
+  if (e.code === 'KeyR'){
+    if (e.shiftKey){ runElapsed = 0; initSim(START_ROOM); }
+    else { sim.respawn(false); updatePlayCamera(0, true); }
+    return;
+  }
+  if (e.code === 'KeyF'){ sim.fKeyDown(); return; }
+  if (e.code === 'Space'){ sim.smallJump(); return; }
+  if (e.code === 'KeyE'){
+    if (sim.dialogOpen) sim.advanceDialog();
+    else if (sim.talkTarget){
+      for (const k in KEYS) KEYS[k] = false;
+      sim.openDialog(sim.talkTarget);
+    }
+    return;
+  }
+  KEYS[e.code] = true;
+});
+window.addEventListener('keyup', e => { KEYS[e.code] = false; });
+window.addEventListener('blur', () => { for (const k in KEYS) KEYS[k] = false; });
+window.addEventListener('resize', () => { updatePlayCamera(0, true); drawPlay(); });
+
+initSim(START_ROOM);
+function frame(now){
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+  if (gameState === 'playing' && sim){
+    if (sim.dialogOpen){
+      acc = 0;
+    } else {
+      if (!sim.completed) runElapsed += dt;
+      if (playFx.hitstop > 0){
+        playFx.hitstop = Math.max(0, playFx.hitstop - dt);
+      } else {
+        acc += dt;
+        let steps = 0;
+        while (acc >= PHYSICS_STEP && steps < 40){
+          stepPlay();
+          acc -= PHYSICS_STEP; steps++;
+        }
+        drainPlayFx();
+      }
+      playFx.shake = Math.max(0, playFx.shake - dt*28);
+      playFx.bootSquash = Math.max(0, playFx.bootSquash - dt*7.5);
+      for (const p of playFx.particles){ p.life -= dt; p.vy += p.g*dt; p.x += p.vx*dt; p.y += p.vy*dt; }
+      playFx.particles = playFx.particles.filter(p => p.life > 0);
+      for (const r of playFx.rings){ r.age += dt; }
+      playFx.rings = playFx.rings.filter(r => r.age < r.duration);
+      for (const pop of playFx.popups){
+        pop.age += dt;
+        const riseT = clamp(pop.age / 0.45, 0, 1);
+        pop.lift = (1 - Math.pow(1 - riseT, 3)) * 18 + (pop.age > 1.65 ? (pop.age - 1.65) * 14 : 0);
+      }
+      playFx.popups = playFx.popups.filter(p => p.age < p.duration);
+      if (sim.rig){
+        const curCam = effectiveCamera(proj.rooms[activeRoom]);
+        const vy = (sim.rig.head.vel.y*sim.rig.head.mass + sim.rig.foot.vel.y*sim.rig.foot.mass)/(sim.rig.head.mass+sim.rig.foot.mass);
+        const wantLook = (!sim.rig.finale && curCam.mode !== 1 && vy > 300) ? clamp((vy - 300)/900 * 48, 0, 48) : 0;
+        playFx.lookAheadY += (wantLook - playFx.lookAheadY)*(1 - Math.exp(-dt*6));
+      }
+      const {pos} = sim.controlledBody();
+      const ri = sim.roomAt(pos.x, pos.y);
+      if (ri >= 0 && ri !== activeRoom){
+        activeRoom = ri; sim.activeRoom = ri;
+      }
+      const bottom = (Math.max(...proj.rooms.map((r, i) => roomY0(i) + r.rows)) + 10) * CELL;
+      sim.checkFallBoundary(bottom);
+      sim.refreshReelPreview(dt, false);
+      updatePlayCamera(dt, false);
+
+      if (sim.completed && !winDismissed){
+        const winEl = document.getElementById('winOverlay');
+        if (!winEl.classList.contains('on')){
+          document.getElementById('winHeadline').textContent = sim.finaleBanner || '已抵达终点，恭喜通关！';
+          document.getElementById('winTime').textContent = '总用时 ' + formatTime(runElapsed);
+          winEl.classList.add('on');
+        }
+      }
+    }
+    updateHud();
+  }
+  drawPlay();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+window.__COILFALL_RELEASE = {
+  get proj(){ return proj; },
+  get sim(){ return sim; },
+  get activeRoom(){ return activeRoom; },
+  get roomOrder(){ return ROOM_ORDER; },
+  get gameState(){ return gameState; },
+  startGame, skipNextRoom, skipToRoom, setPaused, initSim,
+};
+${closeScript}
+</body>
+</html>`;
+}
+
+function openExportGameModal(){
+  if (playing) return;
+  const order = sortedRoomIndices(proj);
+  const defaultTitle = (proj.world?.title?.trim() || proj.rooms[order[0]]?.title || 'COILFALL').trim();
+  const totalEnts = proj.rooms.reduce((n, r) => n + r.entities.length, 0);
+  const roomOptions = order.map((ri, ord) =>
+    `<option value="${ri}">${ord + 1} · ${escapeHtml(proj.rooms[ri].title || `房间${ord + 1}`)} (Y=${roomY0(ri)})</option>`
+  ).join('');
+  const box = document.getElementById('modalBox');
+  box.innerHTML = `<h3>🎮 生成当前完整游戏</h3>
+    <div style="color:var(--muted);font-size:12px;margin-bottom:12px">
+      将当前整张地图（<b>${proj.rooms.length} 关 · ${totalEnts} 个组件</b>）打包为独立单文件 <b>.html</b>，双击即可全屏直接游玩，不依赖编辑器或网络。
+    </div>
+    <label for="relTitle">游戏标题</label>
+    <input id="relTitle" type="text" value="${escapeHtml(defaultTitle)}" style="width:100%;margin-bottom:10px">
+    <label for="relStartRoom">起始关卡（已按地图从上到下自动排序）</label>
+    <select id="relStartRoom" style="width:100%;margin-bottom:10px">${roomOptions}</select>
+    <label style="display:flex;align-items:center;gap:8px;margin-bottom:6px;cursor:pointer">
+      <input type="checkbox" id="relNextBtn" checked> 显示「一键下一关」按钮（快捷键 N，按地图顺序切关）
+    </label>
+    <label style="display:flex;align-items:center;gap:8px;margin-bottom:6px;cursor:pointer">
+      <input type="checkbox" id="relRoomPicker" checked> 暂停菜单保留快捷选关列表（方便演示与验收）
+    </label>
+    <label style="display:flex;align-items:center;gap:8px;margin-bottom:12px;cursor:pointer">
+      <input type="checkbox" id="relDockWin" ${proj.world?.finishOnDockContact !== false ? 'checked' : ''}> 踩到回收站时触发通关
+    </label>
+    <div class="row">
+      <button id="modalCancel">取消</button>
+      <button id="relBuildBtn" class="primary">🚀 生成并下载完整游戏 (.html)</button>
+    </div>`;
+  document.getElementById('modal').classList.add('on');
+  box.querySelector('#modalCancel').addEventListener('click', () => document.getElementById('modal').classList.remove('on'));
+  box.querySelector('#relBuildBtn').addEventListener('click', () => {
+    try {
+      const title = box.querySelector('#relTitle').value.trim() || 'COILFALL';
+      const startRoomIdx = Number(box.querySelector('#relStartRoom').value) || 0;
+      const enableNextLevel = box.querySelector('#relNextBtn').checked;
+      const enableRoomPicker = box.querySelector('#relRoomPicker').checked;
+      const finishOnDockContact = box.querySelector('#relDockWin').checked;
+      const htmlText = buildReleaseHtml({title, startRoomIdx, enableNextLevel, enableRoomPicker, finishOnDockContact});
+      const safeFile = title.replace(/[^\w\u4e00-\u9fa5-]/g, '_') || 'COILFALL';
+      const fileName = `${safeFile}_完整可玩版.html`;
+      download(fileName, htmlText, 'text/html;charset=utf-8');
+      const kb = (new Blob([htmlText]).size / 1024).toFixed(1);
+      box.innerHTML = `<h3>✅ 完整游戏已生成</h3>
+        <pre>已下载 <b>${escapeHtml(fileName)}</b>（约 <b>${kb} KB</b>，单文件免安装）
+
+· 直接双击即可在浏览器全屏畅玩，也可上传至 itch.io / 发给评委和队友
+· 内置完整 240 Hz 物理引擎、每关独立摄像机、分体回收路径预览与最终跳板演出
+· ${enableNextLevel ? '已开启顶部「⏭ 下一关 (N)」按钮，按地图从上到下顺序一键切关' : '未开启一键下一关按钮'}
+· 如需打包成 Windows 独立 <b>.exe</b>，运行项目里的 <b>tools/pack_windows_exe.ps1</b> 传入此 HTML 即可</pre>
+        <div class="row"><button id="modalOk" class="primary">知道了</button></div>`;
+      box.querySelector('#modalOk').addEventListener('click', () => document.getElementById('modal').classList.remove('on'));
+      flash(`已生成：${fileName}`);
+    } catch (err) {
+      flash('生成失败：' + err.message);
+    }
+  });
+}
+
+document.getElementById('btnExportGame').addEventListener('click', openExportGameModal);
 document.getElementById('btnExportTscn').addEventListener('click', exportTscn);
 document.getElementById('btnSave').addEventListener('click', saveJson);
 document.getElementById('btnLoad').addEventListener('click', loadJson);
@@ -5774,7 +6423,7 @@ window.editorSelfTest = function(){
 };
 window.__COILFALL_EDITOR = {
   get proj(){return proj;}, get sim(){return sim;}, get worldMode(){return worldMode;}, get view(){return view;},
-  buildTscn, measureJump, deriveTuning, CELL,
+  buildTscn, buildReleaseHtml, sortedRoomIndices, measureJump, deriveTuning, CELL,
   entityRect, roomLayout, effectiveCamera, setWorldMode, moveRoomOrder, nextRoomPlacement, updatePlayCamera,
 };
 
