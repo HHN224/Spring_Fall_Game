@@ -349,7 +349,7 @@
         <span class="key">S</span> 蓄力→松开发射
         <span class="key">C</span> 收杆
         <span class="key">Space</span> 小跳
-        <span class="key">F</span> 分体控上身 · 短按切换 / 落地后长按合体 · 上身碰下身上沿自动合体
+        <span class="key">F</span> 分体控上身 · 落地按 F 合体 · 上身碰下身上沿自动合体
         <span class="key">E</span> 对话
         <span class="key">R</span> 重生
         <span class="key">Shift+R</span> 整关重置
@@ -432,19 +432,15 @@ const TUNING = [
   {k:'standHeight', label:'站立总高', min:4, max:160, step:0.5, def:20, unit:'px', group:'角色尺寸'},
   {k:'crouchHeight', label:'蹲下总高', min:4, max:130, step:0.5, def:13, unit:'px', group:'角色尺寸'},
   {k:'airExtension', label:'空中最大伸长', min:0, max:32, step:0.5, def:12, unit:'px', group:'角色尺寸', live:true},
-  {k:'jumpHeight', label:'满蓄跳高', min:16, max:200, step:0.1, def:84, unit:'px', group:'跳跃与分体'},
-  {k:'jumpPower', label:'额外力度', min:0.5, max:2, step:0.05, def:1, unit:'×', group:'跳跃与分体'},
-  {k:'jumpGroundEnergy', label:'蓄力跳下压能量', min:0, max:5000, step:5, def:120, unit:'E', group:'跳跃与分体', live:true,
+  {k:'jumpHeight', label:'满蓄跳高', min:16, max:200, step:0.1, def:84, unit:'px', group:'全身跳跃'},
+  {k:'jumpPower', label:'额外力度', min:0.5, max:2, step:0.05, def:1, unit:'×', group:'全身跳跃'},
+  {k:'jumpGroundEnergy', label:'蓄力跳下压能量', min:0, max:5000, step:5, def:120, unit:'E', group:'全身跳跃', live:true,
     note:'满蓄跳传给脚下的冲击能量，部分蓄力按比例计算。'},
-  {k:'smallJumpGroundEnergy', label:'小跳下压能量', min:0, max:5000, step:0.5, def:60, unit:'E', group:'跳跃与分体', live:true,
+  {k:'smallJumpGroundEnergy', label:'小跳下压能量', min:0, max:5000, step:0.5, def:60, unit:'E', group:'全身跳跃', live:true,
     note:'地面小跳传给脚下的冲击能量，设为 0 可关闭。'},
-  {k:'smallJumpExtension', label:'小跳最大伸长', min:0, max:32, step:0.1, def:1, unit:'px', group:'跳跃与分体', live:true,
+  {k:'smallJumpExtension', label:'小跳最大伸长', min:0, max:32, step:0.1, def:1, unit:'px', group:'全身跳跃', live:true,
     note:'小跳及触地回弹时，弹簧超出站立长度的最大幅度。'},
-  {k:'rodRetract', label:'C 收杆长度', min:2, max:90, step:0.5, def:6.5, unit:'px', group:'跳跃与分体', live:true},
-  {k:'splitImpulse', label:'分体弹射速度', min:80, max:1200, step:10, def:420, unit:'px/s', group:'跳跃与分体', live:true},
-  {k:'splitHoldTime', label:'F 长按判定', min:0.05, max:1.5, step:0.05, def:0.35, unit:'s', group:'跳跃与分体', live:true},
-  {k:'reelSpeed', label:'合体收回速度', min:60, max:1800, step:10, def:560, unit:'px/s', group:'跳跃与分体', live:true,
-    note:'合体收回的基础速度，距离较远时会自动加快。'},
+  {k:'rodRetract', label:'C 收杆长度', min:2, max:90, step:0.5, def:6.5, unit:'px', group:'全身跳跃', live:true},
   {k:'gravity', label:'重力', min:200, max:3000, step:10, def:960, unit:'px/s²', group:'伸缩与重力'},
   {k:'groundRodSpeed', label:'地面伸缩速度', min:20, max:300, step:1, def:100, unit:'px/s', group:'伸缩与重力'},
   {k:'launchImpulse', label:'空中砸地力度', min:300, max:3000, step:10, def:1160, unit:'', group:'伸缩与重力'},
@@ -452,8 +448,22 @@ const TUNING = [
   {k:'walkSpeed', label:'步行速度', min:60, max:600, step:5, def:235, unit:'px/s', group:'移动'},
   {k:'airBoostLimit', label:'连跳额外速度上限', min:0, max:FIXED.airHorizontal, step:5, def:325, unit:'px/s', group:'移动', live:true,
     note:'限制空中左右输入在步行速度之上能额外增加多少。设为 0 时仍能加速到步行速度。'},
-  {k:'splitAirSpeedLimit', label:'分体空中横向速度', min:60, max:FIXED.airHorizontal, step:5, def:560, unit:'px/s', group:'移动', live:true,
-    note:'限制分体时左右输入能增加到的速度。弹射等带来的更高速度仍可保留。'},
+  {k:'splitImpulse', label:'分体弹射速度', min:80, max:1200, step:10, def:420, unit:'px/s', group:'分体上半身', live:true,
+    note:'按 F 分体时赋予上身向上、下身垂直向下的弹射速度。'},
+  {k:'splitWalkSpeed', label:'上身步行速度', min:60, max:600, step:5, def:235, unit:'px/s', group:'分体上半身', live:true,
+    note:'分体后上半身在地面移动的步行速度（受冰面倍率影响）。'},
+  {k:'splitAirSpeedLimit', label:'上身空中横向速度', min:60, max:FIXED.airHorizontal, step:5, def:560, unit:'px/s', group:'分体上半身', live:true,
+    note:'限制分体后上半身空中左右输入能增加到的速度。分体继承或弹射带来的更高速度仍可保留。'},
+  {k:'splitAirAccel', label:'上身空中加速度', min:80, max:1600, step:10, def:440, unit:'px/s²', group:'分体上半身', live:true,
+    note:'控制分体后上半身在空中左右转向的灵敏度。'},
+  {k:'splitJumpHeight', label:'上身跳跃高度', min:8, max:240, step:1, def:42, unit:'px', group:'分体上半身', live:true,
+    note:'分体后上半身按 Space 跳跃的高度（1 格 = 16 px）。'},
+  {k:'splitJumpGroundEnergy', label:'上身跳下压能量', min:0, max:5000, step:5, def:60, unit:'E', group:'分体上半身', live:true,
+    note:'分体后上半身起跳时传给脚下压力板/碎板的冲击能量，设为 0 可关闭。'},
+  {k:'splitGravity', label:'上身重力', min:200, max:3000, step:10, def:960, unit:'px/s²', group:'分体上半身', live:true,
+    note:'分体后上半身独立受到的重力加速度（不影响下半身与合体状态）。'},
+  {k:'reelSpeed', label:'合体收回速度', min:60, max:1800, step:10, def:560, unit:'px/s', group:'分体上半身', live:true,
+    note:'落地按 F 收回下半身合体的基础速度，距离较远时会自动加快。'},
 ];
 
 /* ── 积木 schema ─────────────────────────────────────────────────────────── */
@@ -692,8 +702,16 @@ function readTuning(data, fallback){
       legacy = tuning.jumpGroundEnergy/2;
     else if (s.k === 'airBoostLimit' && data?.airMoveSpeedLimit != null)
       legacy = Math.max(0,Number(data.airMoveSpeedLimit)-tuning.walkSpeed);
+    else if (s.k === 'splitWalkSpeed' && useProjectDefaults)
+      legacy = tuning.walkSpeed;
     else if (s.k === 'splitAirSpeedLimit' && useProjectDefaults)
       legacy = tuning.walkSpeed+tuning.airBoostLimit;
+    else if (s.k === 'splitJumpHeight' && useProjectDefaults)
+      legacy = clamp(Math.round(tuning.jumpHeight*0.5*tuning.jumpPower*tuning.jumpPower), s.min, s.max);
+    else if (s.k === 'splitJumpGroundEnergy' && useProjectDefaults)
+      legacy = tuning.smallJumpGroundEnergy;
+    else if (s.k === 'splitGravity' && useProjectDefaults)
+      legacy = tuning.gravity;
     const number = Number(data?.[s.k] ?? legacy ?? fallback[s.k]);
     const value = Number.isFinite(number) ? number : s.def;
     tuning[s.k] = clamp(s.k === 'cellSize' ? Math.round(value) : value, s.min, s.max);
@@ -911,6 +929,7 @@ function deriveTuning(t){
     rodRetract:clamp(t.rodRetract, halfHeights, standSpan),
     smallJumpSpeed:Math.sqrt(t.gravity*t.jumpHeight)*t.jumpPower,
     fullJumpSpeed:Math.sqrt(2*t.gravity*t.jumpHeight)*t.jumpPower,
+    splitJumpSpeed:Math.sqrt(2*t.splitGravity*t.splitJumpHeight)+t.splitGravity/480,
     airSteerSpeedLimit:Math.min(FIXED.airHorizontal,t.walkSpeed+t.airBoostLimit),
   };
 }
@@ -1234,7 +1253,6 @@ class Sim {
     this.dialogIndex = 0;
     this.talkTarget = null;
     this.springBlocked = 0;
-    this.fDown = false; this.fHold = 0; this.fTriggered = false;
     this.lastRelease = null;
     this.activeRoom = activeRoom;
     // 导出的场景根节点写 finish_on_dock_contact；网页预览跟导出保持一致。
@@ -1375,11 +1393,10 @@ class Sim {
       charging:false, charge:0, tucked:false, airSlamming:false, chargeInterruptedByTrampoline:false,
       facing:1, releaseGlow:0,
       rod:false, rodLength:t.standSpan, extending:false, launching:false, smallJumpRecovery:null,
-      split:false, control:0, reelPlan:null, reelBlocked:0,
+      split:false, reelPlan:null, reelBlocked:0,
       postureUp:v(0,-1), arcCharge:null, radialLaunch:false,
     };
     this.lastRelease = null;
-    this.fDown = false; this.fHold = 0; this.fTriggered = false;
   }
 
   respawn(full=false){
@@ -1407,25 +1424,8 @@ class Sim {
   /* ── F / 空格 / 对话（事件型输入） ── */
   fKeyDown(){
     if (!this.rig || this.rig.reelPlan) return;
-    this.fDown = true; this.fHold = 0;
-    if (!this.rig.split){
-      this.fTriggered = true;
-      this.splitRig();
-    }
-  }
-  fKeyUp(){
-    const held = this.fDown, triggered = this.fTriggered;
-    this.fDown = false; this.fHold = 0; this.fTriggered = false;
-    if (!held || triggered || !this.rig || !this.rig.split || this.rig.reelPlan) return;
-    this.rig.control = this.rig.control === 0 ? 1 : 0;
-  }
-  tickFHold(dt){
-    if (!this.fDown || this.fTriggered || !this.rig || !this.rig.split || this.rig.reelPlan) return;
-    this.fHold += dt;
-    if (this.fHold >= this.tuning.splitHoldTime){
-      this.fTriggered = true;
-      this.startReel();
-    }
+    if (!this.rig.split) this.splitRig();
+    else this.startReel();
   }
 
   splitRig(){
@@ -1436,33 +1436,34 @@ class Sim {
     rig.split = true;
     rig.head.trampolineRise = rig.foot.trampolineRise = false;
     rig.airSlamming = false;
-    rig.control = 1;
     rig.smallJumpRecovery = null;
     rig.charging = false; rig.charge = 0; rig.rod = false; rig.arcCharge = null;
-    for (const [body, direction] of [[rig.head,-1], [rig.foot,1]]){
-      this.releaseBody(body, 0.18, 'split');
-      const target = direction*this.tuning.splitImpulse/body.mass;
-      body.vel = vadd(body.vel, vscale(axis, target-vdot(body.vel,axis)));
-    }
+    this.releaseBody(rig.head, 0.18, 'split');
+    this.releaseBody(rig.foot, 0.18, 'split');
+    // 上半身沿身体轴线弹射，完整保留原有横向动能。
+    const headTarget = -this.tuning.splitImpulse / rig.head.mass;
+    rig.head.vel = vadd(rig.head.vel, vscale(axis, headTarget - vdot(rig.head.vel, axis)));
+    // 下半身清除横向动能，直接垂直下落（像箱子一样被动下坠）。
+    const footDown = this.tuning.splitImpulse / rig.foot.mass;
+    rig.foot.vel = v(0, Math.max(rig.foot.vel.y, footDown));
     rig.releaseGlow = 0.20;
     return true;
   }
 
   startReel(){
     const rig = this.rig, t = this.tuning;
-    const anchor = this.controlledBody();
+    const anchor = rig.head;
     if (!(anchor.grounded || anchor.support) || vdot(anchor.vel,anchor.supportNormal) > 0.01) return false;
-    const moving = anchor === rig.foot ? rig.head : rig.foot;
-    const anchoredAtFoot = anchor === rig.foot;
+    const moving = rig.foot;
     for (const length of [t.standSpan,Math.max(t.minLength,t.rodRetract)]){
-      for (const keepFoot of [anchoredAtFoot,!anchoredAtFoot]){
+      for (const keepFoot of [false,true]){
         const base = {...anchor.pos};
-        if (keepFoot && !anchoredAtFoot && anchor.grounded)
+        if (keepFoot && anchor.grounded)
           base.y += Math.min(anchor.hh-rig.foot.hh,0);
         const head = keepFoot ? vadd(base,v(0,-length)) : base;
         const foot = keepFoot ? base : vadd(base,v(0,length));
-        const anchorTarget = anchoredAtFoot ? foot : head;
-        const target = anchoredAtFoot ? head : foot;
+        const anchorTarget = head;
+        const target = foot;
         if (!this.clearBodyPath(anchor,anchorTarget) || this.sightBlocked(head,foot)
             || !this.reelEndpointClear(anchor,anchorTarget) || !this.reelEndpointClear(moving,target)) continue;
         const path = this.reelPath(moving,target);
@@ -1680,7 +1681,7 @@ class Sim {
   }
 
   controlledBody(){
-    return this.rig.split && this.rig.control === 1 ? this.rig.head : this.rig.foot;
+    return this.rig.split ? this.rig.head : this.rig.foot;
   }
 
   checkFallBoundary(bottom){
@@ -1816,10 +1817,10 @@ class Sim {
     rig.postureUp = vrot(v(0,-1),moveToward(angle,target,12*dt));
   }
 
-  driveOnSurface(body, normal, steer, companion = null){
+  driveOnSurface(body, normal, steer, companion = null, walkSpeed = this.tuning.walkSpeed){
     const tangent = v(-normal.y,normal.x);
     const speed = vdot(body.vel,tangent);
-    const limit = this.tuning.walkSpeed * body.speedScale;
+    const limit = walkSpeed * body.speedScale;
     const target = steer === 0 ? 0 : (speed*steer > limit ? speed : steer*limit);
     body.vel = vadd(body.vel,vscale(tangent,target-speed));
     if (companion && !isStuck(companion)){
@@ -1854,10 +1855,10 @@ class Sim {
     if (!rig || rig.charging || rig.tucked) return false;
     if (rig.split){
       if (rig.reelPlan) return false;
-      const body = rig.control === 1 ? rig.head : rig.foot;
+      const body = rig.head;
       if (!(body.grounded || body.support)) return false;
-      this.applyJumpImpact(body,this.tuning.smallJumpGroundEnergy);
-      body.vel.y = Math.min(body.vel.y, -this.tuning.smallJumpSpeed);
+      this.applyJumpImpact(body,this.tuning.splitJumpGroundEnergy);
+      body.vel.y = Math.min(body.vel.y, -this.tuning.splitJumpSpeed);
       rig.releaseGlow = 0.10;
       return true;
     }
@@ -1885,7 +1886,6 @@ class Sim {
     const hold = !!(keys.KeyS||keys.ArrowDown);
     const retract = !!(keys.KeyC);
     this.rigStep(dt, steer, hold, retract, previousSplitOffset);
-    this.tickFHold(dt);
     this.refreshTalkTarget();
     this.springBlocked = Math.max(0, this.springBlocked - dt);
   }
@@ -1910,9 +1910,9 @@ class Sim {
     return vscale(vadd(vscale(head.vel,head.mass),vscale(foot.vel,foot.mass)),1/(head.mass+foot.mass));
   }
 
-  airSteer(vx,steer,limit,dt){
+  airSteer(vx,steer,limit,dt,accel = 440){
     const cap = Math.max(limit,Math.abs(vx));
-    return clamp(vx+steer*440*dt,-cap,cap)*(1-0.25*dt);
+    return clamp(vx+steer*accel*dt,-cap,cap)*(1-0.25*dt);
   }
 
   rigStep(dt, steer, hold, retract, previousSplitOffset){
@@ -1940,7 +1940,6 @@ class Sim {
     const axis = vlen(span) > 1e-6 ? vnorm(span) : vscale(rig.postureUp,-1);
     this.tickSticky(dt, steer);
 
-    const upperControl = rig.split && rig.control === 1;
     if (rig.split){
       rig.charging = false; rig.charge = 0; rig.tucked = false;
     } else {
@@ -2035,8 +2034,10 @@ class Sim {
     }
     const radialLaunch = rig.radialLaunch;
     rig.radialLaunch = false;
-    if (!radialLaunch)
-      for (const body of [rig.head,rig.foot]) body.vel.y += t.gravity*body.gscale*dt;
+    if (!radialLaunch){
+      rig.head.vel.y += (rig.split ? t.splitGravity : t.gravity) * rig.head.gscale * dt;
+      rig.foot.vel.y += t.gravity * rig.foot.gscale * dt;
+    }
 
     if (steer !== 0) rig.facing = Math.sign(steer);
     const isCurved = body => body.support && body.supportTilts
@@ -2048,21 +2049,29 @@ class Sim {
     let holdFootStopped = false;
 
     if (rig.split){
-      const headSteer = upperControl ? steer : 0;
-      const footSteer = upperControl ? 0 : steer;
-      for (const [body, bodySteer] of [[rig.head, headSteer], [rig.foot, footSteer]]){
-        if (isStuck(body)) continue;
-        if (isCurved(body)){
-          if (bodySteer !== 0) this.driveOnSurface(body, body.supportNormal, bodySteer);
-        } else if (body.grounded){
-          const normal = (body.support && vlen(body.supportNormal) > 0) ? body.supportNormal : v(0,-1);
-          this.driveOnSurface(body, normal, bodySteer);
+      // 分体后仅上半身可操控；下半身无操控输入，类似箱子被动垂直下落/停稳。
+      if (!isStuck(rig.head)){
+        if (isCurved(rig.head)){
+          if (steer !== 0) this.driveOnSurface(rig.head, rig.head.supportNormal, steer, null, t.splitWalkSpeed);
+        } else if (rig.head.grounded){
+          const normal = (rig.head.support && vlen(rig.head.supportNormal) > 0) ? rig.head.supportNormal : v(0,-1);
+          this.driveOnSurface(rig.head, normal, steer, null, t.splitWalkSpeed);
         } else {
-          body.vel.x = this.airSteer(body.vel.x, bodySteer, t.splitAirSpeedLimit, dt);
+          rig.head.vel.x = this.airSteer(rig.head.vel.x, steer, t.splitAirSpeedLimit, dt, t.splitAirAccel);
         }
       }
-      holdHeadStopped = stopGroundedBody(rig.head, headSteer);
-      holdFootStopped = stopGroundedBody(rig.foot, footSteer);
+      if (!isStuck(rig.foot)){
+        if (!isCurved(rig.foot)){
+          if (rig.foot.grounded){
+            const normal = (rig.foot.support && vlen(rig.foot.supportNormal) > 0) ? rig.foot.supportNormal : v(0,-1);
+            this.driveOnSurface(rig.foot, normal, 0);
+          } else {
+            rig.foot.vel.x = this.airSteer(rig.foot.vel.x, 0, t.splitAirSpeedLimit, dt);
+          }
+        }
+      }
+      holdHeadStopped = stopGroundedBody(rig.head, steer);
+      holdFootStopped = stopGroundedBody(rig.foot, 0);
     } else if (rig.airSlamming){
       rig.head.vel.x = 0;
       rig.foot.vel.x = 0;
@@ -2293,7 +2302,8 @@ class Sim {
   launchFromTrampoline(c, body){
     const height = Number(c.e.params.launch_height ?? DEFAULT_PARAMS.trampoline.launch_height)*CELL;
     if (height <= 0) return;
-    const rig = this.rig, gravity = this.tuning.gravity;
+    const rig = this.rig;
+    const gravity = (rig.split && body === rig.head) ? this.tuning.splitGravity : this.tuning.gravity;
     // 每个物理步先加重力再位移，补偿半步重力以对齐抛物线顶点。
     const launch = Math.sqrt(2*gravity*height)+gravity*PHYSICS_STEP/2;
     body.vel.y = -launch;
@@ -3193,14 +3203,14 @@ function setCursor(){
 /* ── 左栏：参数 ── */
 function renderParamsPanel(){
   const el = document.getElementById('paramsPanel');
-  const groups = ['角色尺寸','跳跃与分体','伸缩与重力','移动'];
+  const groups = ['角色尺寸','全身跳跃','分体上半身','伸缩与重力','移动'];
   el.innerHTML = `
     <section class="tuningCard" aria-label="手感预览">
       <canvas id="shapePreview" width="460" height="190" role="img" aria-label="头脚尺寸与伸缩杆预览"></canvas>
-      <div class="noteLine" id="jumpMessage">分体弹射速度和分体空中横向速度会随 .tscn 导出。其它角色参数用于网页试玩。</div>
+      <div class="noteLine" id="jumpMessage">分体弹射速度和上身空中横向速度会随 .tscn 导出。其它角色参数用于网页试玩。</div>
     </section>
     <div id="paramFields">${groups.map(group => `
-      <details class="paramGroup" ${['角色尺寸','跳跃与分体'].includes(group)?'open':''}>
+      <details class="paramGroup" ${['角色尺寸','全身跳跃','分体上半身'].includes(group)?'open':''}>
         <summary>${group}</summary>
         ${TUNING.filter(s=>s.group===group).map(s => `
           <div class="paramRow">
@@ -4198,7 +4208,7 @@ function drawPlayer(){
   }
   if (rig.split && rig.reelPlan){
     ctx.fillStyle = 'rgba(217,160,91,.9)'; ctx.font='11px system-ui';
-    ctx.fillText(`收回中 · ${rig.control===1?'上半身':'下半身'}固定`, 14, cv.height/(window.devicePixelRatio||1)-14);
+    ctx.fillText('收回下半身中', 14, cv.height/(window.devicePixelRatio||1)-14);
   }
 }
 function drawBodyBox(body, sx, sy, s, isFoot, rig){
@@ -4225,7 +4235,7 @@ function drawBodyBox(body, sx, sy, s, isFoot, rig){
     ctx.fillRect(eyeX-w*0.3-size/2,-h*0.45,size,size);
     ctx.fillRect(eyeX+w*0.3-size/2,-h*0.45,size,size);
   }
-  if (isStuck(body) || rig.split && ((rig.control===1) === !isFoot)){
+  if (isStuck(body) || (rig.split && !isFoot)){
     ctx.strokeStyle = isStuck(body) ? '#ffb476' : '#7ef2ce';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(-w-3,-h-3,2*w+6,2*h+6);
@@ -4416,8 +4426,10 @@ function playStateHtml(){
   const body = sim.controlledBody();
   const span = Math.round(vdist(rig.foot.pos, rig.head.pos));
   const mode = rig.split ? (rig.reelPlan ? '合体中' : rig.reelBlocked > 0 ? '合体路线被挡住'
-    : `分离 · 控制${rig.control===1?'上半身':'下半身'}`) : (rig.charging ? '蓄力' : rig.tucked ? '收腿' : rig.rod ? (rig.extending ? '伸杆' : '收杆') : '站立');
-  const limit = rig.split ? `<br>分体空中输入上限 <b>${sim.tuning.splitAirSpeedLimit}</b> px/s` : `<br>空中输入上限 <b>${sim.tuning.airSteerSpeedLimit}</b> px/s（连跳 +${sim.tuning.airBoostLimit}）`;
+    : '分离 · 控上半身') : (rig.charging ? '蓄力' : rig.tucked ? '收腿' : rig.rod ? (rig.extending ? '伸杆' : '收杆') : '站立');
+  const limit = rig.split
+    ? `<br>上身步行 <b>${sim.tuning.splitWalkSpeed}</b> · 空中上限 <b>${sim.tuning.splitAirSpeedLimit}</b> px/s · 跳高 <b>${sim.tuning.splitJumpHeight}</b> px`
+    : `<br>空中输入上限 <b>${sim.tuning.airSteerSpeedLimit}</b> px/s（连跳 +${sim.tuning.airBoostLimit}）`;
   const motion = playMotion?.body === body ? playMotion : null;
   const flights = [['本次腾空',motion?.current], ['上次腾空',motion?.last]]
     .filter(([,flight]) => flight)
@@ -4442,7 +4454,7 @@ function updateTele(){
     ${goalsAll?`&nbsp;目标 <b>${goalsLit}/${goalsAll}</b>`:''}
     &nbsp;伸缩杆 <b>${span}px</b>
     &nbsp;下落能量 <b>${(0.5*body.mass*fallSpeed**2/GRAV_ENERGY).toFixed(0)}</b>
-    ${rig.split?`&nbsp;分体·<b>${rig.control===1?'上':'下'}</b>`:''}
+    ${rig.split?'&nbsp;分体·<b>上身</b>':''}
     ${sim.completed?'&nbsp;✅':''}`;
 }
 
@@ -4487,11 +4499,9 @@ window.addEventListener('focusout', e => {
 });
 window.addEventListener('keyup', e => {
   KEYS[e.code] = false;
-  if (playing && e.code === 'KeyF' && sim) sim.fKeyUp();
 });
 window.addEventListener('blur', () => {
   for (const k in KEYS) KEYS[k] = false;
-  if (playing && sim && sim.fDown) sim.fKeyUp();
 });
 
 /* ============================================================================
@@ -4529,6 +4539,7 @@ function updateMetrics(){
   metrics.innerHTML = `
     <div class="metric"><span>站立总高</span><b>${m.standing.toFixed(1)} px<span class="mcells">${cells(m.standing)}</span></b></div>
     <div class="metric"><span>满蓄跳脚底高度</span><b>${m.height.toFixed(1)} px<span class="mcells">${cells(m.height)}</span></b></div>
+    <div class="metric"><span>分体上身跳高</span><b>${d.splitJumpHeight.toFixed(1)} px<span class="mcells">${cells(d.splitJumpHeight)}</span></b></div>
     <div class="metric"><span>空中最大总高</span><b>${(d.maxLength+(d.headHeight+d.footHeight)/2).toFixed(1)} px</b></div>
     <div class="metric"><span>站立杆长（中心距）</span><b>${m.restSpan.toFixed(1)} px</b></div>
     <div class="metric"><span>下落 4 格能量</span><b>${energyPer4.toFixed(0)}</b></div>
@@ -4841,7 +4852,7 @@ document.getElementById('btnHelp').addEventListener('click', ()=>showHelp('怎�
 　<span class="key">A</span><span class="key">D</span> 移动　<span class="key">S</span> 蓄力松开发射　
 　地面方向键即按即走、松开即停（分体后地面未控半身也会停稳），空中保留横向惯性。
 　<span class="key">C</span> 收杆　<span class="key">Space</span> 小跳　
-　<span class="key">F</span> 分体并控制上身（短按切换 / 落地后长按合体）　<span class="key">E</span> 对话　
+　<span class="key">F</span> 分体控上身（下身垂直下落不可控 / 落地按 F 合体）　<span class="key">E</span> 对话　
 　<span class="key">R</span> 重生　<span class="key">Shift+R</span> 整关重置
 　分体后，上半身碰到下半身的上沿就会自动合体，空中也可以。
 　地板上的力度条常亮，金色占比越大越难砸碎，绿色是可破碎区间，红线是上限。
@@ -4940,7 +4951,7 @@ const TEMPLATES = {
       {type:'platform', cx:0, cy:23, cw:21, ch:1, params:{kind:0}},
       {type:'platform', cx:27, cy:23, cw:21, ch:1, params:{kind:0}},
       {type:'spawn', cx:3, cy:23, cw:1, ch:1, params:{}},
-      {type:'talk', cx:8, cy:19, cw:4, ch:2, params:{speaker:'老技师', text:'中间是断口。\n按 F 分离并控制上半身，短按 F 切换控制。\n落地后长按 F 收回另一半。上半身碰到下半身的上沿也会合体。', radius_cells:4}},
+      {type:'talk', cx:8, cy:19, cw:4, ch:2, params:{speaker:'老技师', text:'中间是断口。\n按 F 分离并控制上半身，下半身会垂直下落留在原地。\n落地后再按 F 收回下半身合体，上半身碰到下半身的上沿也会自动合体。', radius_cells:4}},
       {type:'sticky', cx:20, cy:16, cw:3, ch:1, params:{}},
       {type:'one_way', cx:25, cy:17, cw:4, ch:1, params:{}},
       {type:'goal', cx:34, cy:23, cw:2, ch:1, params:{}},
