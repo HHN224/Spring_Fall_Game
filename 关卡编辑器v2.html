@@ -1577,6 +1577,8 @@ class Sim {
     this.activeRoom = activeRoom;
     this.clearedRooms = new Set();
     this.roomSnapshots = new Map();
+    this.pendingFreezes = new Map(); // roomIdx -> 距离冻结快照的剩余秒数（默认 5 秒，方便把上一关箱子带下来）
+    this.roomFreezeDelay = 5.0;
     // 导出的场景根节点写 finish_on_dock_contact；网页预览跟导出保持一致。
     this.finishOnDock = proj.world?.finishOnDockContact !== false;
     this.fxQueue = [];
@@ -1795,6 +1797,7 @@ class Sim {
       }
     }
     this.broken = this.gates.filter(g => g.broken).length;
+    this.pendingFreezes.delete(ri);
     this.clearedRooms.add(ri);
     this.roomSnapshots.set(ri, this.captureRoomState(ri));
   }
@@ -1806,6 +1809,7 @@ class Sim {
     this.broken = 0;
     this.clearedRooms = new Set();
     this.roomSnapshots = new Map();
+    this.pendingFreezes = new Map();
     this.completed = false;
     this.finaleBanner = '';
     this.finalePassToast = null;
@@ -1849,6 +1853,7 @@ class Sim {
         if (ord >= targetOrd){
           this.clearedRooms.delete(ri);
           this.roomSnapshots.delete(ri);
+          this.pendingFreezes.delete(ri);
           for (const g of this.gates){ if (g.roomIdx === ri){ g.broken = false; g.meter = null; } }
           this.resetComponents(ri);
           this.resetBlocks(ri);
@@ -1858,19 +1863,26 @@ class Sim {
       // 目标房本身重置为干净初始态
       this.clearedRooms.delete(targetIdx);
       this.roomSnapshots.delete(targetIdx);
+      this.pendingFreezes.delete(targetIdx);
       for (const g of this.gates){ if (g.roomIdx === targetIdx){ g.broken = false; g.meter = null; } }
       this.resetComponents(targetIdx);
       this.resetBlocks(targetIdx);
     }
 
     // 将目标房上方所有尚未通关的房间自动置为通关末状态（碎板/闸门/开关门全开），
-    // 已由玩家亲自通关过的房间则保留其真实快照！
+    // 已由玩家亲自通关过（含正处于 5 秒缓冲倒计时）的房间则保留其真实快照！
     proj.rooms.forEach((_, ri) => {
       if (ri === targetIdx) return;
       const ord = order.indexOf(ri);
       const isSkippedUpper = roomY0(ri) < targetY || (prevOrd >= 0 && targetOrd > prevOrd && ord < targetOrd);
       if (isSkippedUpper && !this.clearedRooms.has(ri)){
-        this.applyRoomClearedState(ri);
+        if (this.pendingFreezes.has(ri)){
+          this.pendingFreezes.delete(ri);
+          this.clearedRooms.add(ri);
+          this.roomSnapshots.set(ri, this.captureRoomState(ri));
+        } else {
+          this.applyRoomClearedState(ri);
+        }
       }
     });
     this.broken = this.gates.filter(g => g.broken).length;
@@ -1953,9 +1965,24 @@ class Sim {
   }
   onRoomChanged(prevRoom, nextRoom){
     this.activeRoom = nextRoom;
-    if (!this.rig?.finale && prevRoom >= 0 && prevRoom !== nextRoom){
-      this.clearedRooms.add(prevRoom);
-      this.roomSnapshots.set(prevRoom, this.captureRoomState(prevRoom));
+    this.pendingFreezes.delete(nextRoom);
+    if (!this.rig?.finale && prevRoom >= 0 && prevRoom !== nextRoom && !this.clearedRooms.has(prevRoom)){
+      // 延迟 5 秒后再拍快照并冻结上一关，给玩家留出时间把箱子等物体从上一关带进下一关
+      this.pendingFreezes.set(prevRoom, this.roomFreezeDelay);
+    }
+  }
+  tickPendingFreezes(dt){
+    if (!this.pendingFreezes || this.pendingFreezes.size === 0) return;
+    for (const [ri, left] of [...this.pendingFreezes.entries()]){
+      if (ri === this.activeRoom){ this.pendingFreezes.delete(ri); continue; }
+      const nextLeft = left - dt;
+      if (nextLeft <= 0){
+        this.pendingFreezes.delete(ri);
+        this.clearedRooms.add(ri);
+        this.roomSnapshots.set(ri, this.captureRoomState(ri));
+      } else {
+        this.pendingFreezes.set(ri, nextLeft);
+      }
     }
   }
 
@@ -1966,6 +1993,7 @@ class Sim {
       this.broken = 0;
       this.clearedRooms.clear();
       this.roomSnapshots.clear();
+      this.pendingFreezes.clear();
     }
     this.completed = false;
     this.finaleBanner = '';
@@ -2585,6 +2613,7 @@ class Sim {
     this.rigStep(dt, steer, hold, retract, previousSplitOffset);
     this.refreshTalkTarget();
     this.springBlocked = Math.max(0, this.springBlocked - dt);
+    this.tickPendingFreezes(dt);
     if (this.finalePassToast){
       this.finalePassToast.age += dt;
       if (this.finalePassToast.age > 1.8) this.finalePassToast = null;
