@@ -840,6 +840,25 @@ function oneWayRect(c){
   return {x:r.x, y:r.y, w:r.w, h:Math.min(th,r.h)};
 }
 
+function oneWayContact(c, box, delta){
+  const normal = [v(0,-1),v(0,1),v(-1,0),v(1,0)][Number(c.e.params.solid_face)|0] ?? v(0,-1);
+  const rect = oneWayRect(c);
+  const [axis,size,side,width] = normal.x ? ['x','w','y','h'] : ['y','h','x','w'];
+  const sign = normal[axis];
+  const face = rect[axis]+(sign > 0 ? rect[size] : 0);
+  const edge = box[axis]+(sign < 0 ? box[size] : 0);
+  const gap = (edge-face)*sign;
+  const advance = -delta[axis]*sign;
+  if (gap < -0.0001 || advance < 0 || advance < gap) return null;
+  // Check the perpendicular overlap when the leading edge reaches the solid face.
+  const time = advance > 0 ? Math.max(gap/advance,0) : 1;
+  const cross = box[side]+delta[side]*time;
+  const start = Math.max(cross,rect[side]);
+  const end = Math.min(cross+box[width],rect[side]+rect[width]);
+  if (end-start <= 0.0001) return null;
+  return {normal, time, penetration:advance-gap, point:{[axis]:face,[side]:(start+end)/2}};
+}
+
 function hasMotion(c){
   return c.type === 'moving_platform' || c.type === 'moving_damping';
 }
@@ -1273,7 +1292,7 @@ class Sim {
     const maxY = Math.max((roomY0(last)+proj.rooms[last].rows+10)*CELL,from.y,target.y);
     const points = [from,target];
     const seen = new Set();
-    for (const box of [...obstacles.boxes,...obstacles.arcs.map(arc=>arc.box)]){
+    for (const box of [...obstacles.boxes,...obstacles.arcs.map(arc=>arc.box),...obstacles.oneWays.map(platform=>platform.box)]){
       if (!rectsOverlap(box,search)) continue;
       for (const x of [box.x-0.08,box.x+box.w+0.08]){
         for (const y of [box.y-0.08,box.y+box.h+0.08]){
@@ -1387,7 +1406,7 @@ class Sim {
   }
 
   reelEndpointClear(body,target){
-    // 单向平台仍可途经，但完成合体时两半不能留在板内。
+    // 穿过通行面后，完成合体时两半不能留在板内。
     const probe = {...body,pos:target};
     return !this.comps.some(c=>c.type === 'one_way' && this.blocksBodies(c)
       && boxContact(probe,oneWayRect(c))?.penetration > 0.02);
@@ -1416,7 +1435,7 @@ class Sim {
   }
 
   reelObstacles(body){
-    const boxes = [], arcs = [];
+    const boxes = [], arcs = [], oneWays = [];
     const spread = rect => ({x:rect.x-body.hw+0.02,y:rect.y-body.hh+0.02,
       w:rect.w+2*body.hw-0.04,h:rect.h+2*body.hh-0.04});
     for (const s of this.terrain){
@@ -1424,11 +1443,12 @@ class Sim {
     }
     for (const b of this.blocks) if (b.active) boxes.push(spread(b));
     for (const c of this.comps){
-      if (!this.blocksBodies(c) || c.type === 'one_way') continue;
-      if (c.type === 'arc') arcs.push({component:c,box:spread(c.rect)});
+      if (!this.blocksBodies(c)) continue;
+      if (c.type === 'one_way') oneWays.push({component:c,box:spread(oneWayRect(c))});
+      else if (c.type === 'arc') arcs.push({component:c,box:spread(c.rect)});
       else for (const rect of compCollisionRects(c)) boxes.push(spread(rect));
     }
-    return {boxes,arcs};
+    return {boxes,arcs,oneWays};
   }
 
   clearBodyPath(body,target,from=body.pos,obstacles=this.reelObstacles(body)){
@@ -1437,9 +1457,11 @@ class Sim {
     const crosses = rect => rect.x<=right && rect.x+rect.w>=left && rect.y<=bottom && rect.y+rect.h>=top
       && segmentRect(from.x,from.y,target.x,target.y,rect);
     if (obstacles.boxes.some(crosses)) return false;
+    const delta = vsub(target,from);
+    const movingBox = bodyRect(body,from);
+    if (obstacles.oneWays.some(({component})=>oneWayContact(component,movingBox,delta)?.penetration > 0.0001)) return false;
     for (const {component,box} of obstacles.arcs){
       if (!crosses(box)) continue;
-      const delta = vsub(target,from);
       const steps = Math.max(1,Math.ceil(vlen(delta)/Math.min(2,body.hw,body.hh)));
       for (let i=0;i<=steps;i++){
         const probe = {...body,pos:vadd(from,vscale(delta,i/steps))};
@@ -1903,10 +1925,11 @@ class Sim {
       }
       body.previousBottom = body.pos.y + body.hh;
       const transport = body === rig.foot ? footTransport : headTransport;
-      let next = vadd(body.pos, vscale(vadd(body.vel,transport),dt));
-      if (!rig.split) next = this.springBlock(body, body.pos, next);
+      const from = body.pos;
+      let next = vadd(from, vscale(vadd(body.vel,transport),dt));
+      if (!rig.split) next = this.springBlock(body, from, next);
       body.pos = next;
-      this.collide(body, true);
+      this.collide(body, true, from);
     }
     if (!wasFootGrounded && rig.foot.grounded) {
       // 小跳的伸长峰值可能出现在触地回弹时，因此落地后继续短暂限位。
@@ -1923,10 +1946,12 @@ class Sim {
     }
     if (previousSplitOffset) this.tryContactMerge(previousSplitOffset);
     for (let pass = 0; pass < 4; pass++){
+      const headFrom = rig.head.pos, footFrom = rig.foot.pos;
       this.separateBodies();
       if (!rig.split) this.constrainRod();
       for (const body of [rig.head, rig.foot]){
-        if (!isStuck(body) && !(rig.arcCharge && body === rig.foot)) this.collide(body,false);
+        if (!isStuck(body) && !(rig.arcCharge && body === rig.foot))
+          this.collide(body,false,body === rig.head ? headFrom : footFrom);
       }
     }
     // 弹簧约束或半身相撞可能给地面静止的一半带来微弱横速，落地无输入时保持停稳。
@@ -1977,15 +2002,17 @@ class Sim {
   }
 
   /* ── 碰撞主入口：组件 → 物块 → 地形 ── */
-  collide(body, allowImpact){
+  collide(body, allowImpact, from){
     if (allowImpact){
       body.speedScale = 1;
       body.carried = v(0,0); body.surface = ''; body.drag = 0; body.gscale = 1;
     }
     for (const c of this.comps){
       if (!this.blocksBodies(c)) continue;
-      const info = compDeepestContact(c, body, this.compSkin(c));
-      if (!info || !this.acceptHit(c, body)) continue;
+      const info = c.type === 'one_way'
+        ? oneWayContact(c,bodyRect(body,from),vsub(body.pos,from))
+        : compDeepestContact(c,body,this.compSkin(c));
+      if (!info) continue;
       const normal = info.normal;
       const incoming = vdot(body.vel, normal);
       const speed = allowImpact ? this.impactSpeedFor(body, normal, Math.max(-incoming, 0)) : 0;
@@ -2024,19 +2051,6 @@ class Sim {
 
   tiltsBodies(c){ return c.type === 'arc'; }
 
-  acceptHit(c, body){
-    if (c.type === 'one_way'){
-      const face = Number(c.e.params.solid_face)|0;
-      const n = [v(0,-1),v(0,1),v(-1,0),v(1,0)][face];
-      const r = oneWayRect(c);
-      let onSolidSide, movingIn;
-      if (Math.abs(n.y) > 0.5) onSolidSide = (body.pos.y-(r.y+r.h*0.5))*n.y > 0;
-      else onSolidSide = (body.pos.x-(r.x+r.w*0.5))*n.x > 0;
-      movingIn = vdot(body.vel,n) <= 0;
-      return onSolidSide && movingIn;
-    }
-    return true;
-  }
   onImpact(c, body, info, speed, energy, recoil = true){
     if (c.type === 'breakable' && !c.broken){
       const need = breakableMinimum(c.e.params,info.normal.x);
@@ -2253,6 +2267,16 @@ class Sim {
   }
 
   /* ── 物块 ── */
+  oneWayStop(box,delta){
+    let first = null;
+    for (const c of this.comps){
+      if (c.type !== 'one_way' || !this.blocksBodies(c)) continue;
+      const hit = oneWayContact(c,box,delta);
+      if (hit && vdot(delta,hit.normal) < 0 && (!first || hit.time < first.time)) first = hit;
+    }
+    return first;
+  }
+
   blockSolids(exclude, includeBlocks = true){
     const rects = [];
     for (const s of this.terrain){
@@ -2260,7 +2284,7 @@ class Sim {
       rects.push(s.rect);
     }
     for (const c of this.comps){
-      if (c === exclude || !c.active || c.retired || !this.blocksBodies(c)) continue;
+      if (c === exclude || c.type === 'one_way' || !this.blocksBodies(c)) continue;
       if (c.type === 'arc'){ rects.push(c.rect); continue; }
       rects.push(...compCollisionRects(c));
     }
@@ -2284,6 +2308,9 @@ class Sim {
       if (gap > gaps.get(block)) continue;
       if (block){
         for (const solid of solids) limit = Math.min(limit,gap+forwardGap(rect,solid,dir));
+        const travel = limit-gap;
+        const stop = this.oneWayStop(rect,vscale(dir,travel));
+        if (stop) limit = gap+travel*stop.time;
       }
       for (const other of this.blocks){
         if (!other.active || other === block) continue;
@@ -2321,7 +2348,7 @@ class Sim {
   surfaceBelow(block){
     const bottom = block.y+block.h;
     for (const c of this.comps){
-      if (!c.active || c.retired || c.type === 'pushable') continue;
+      if (!c.active || c.retired || c.type === 'pushable' || c.type === 'one_way') continue;
       if (c.type === 'arc'){
         if (Math.abs(c.rect.y+c.rect.h-bottom) <= 4 && block.x+block.w >= c.rect.x && block.x <= c.rect.x+c.rect.w)
           return {};
@@ -2371,7 +2398,16 @@ class Sim {
       const dy = b.vy*dt;
       const fallSpeed = b.vy;
       if (dy !== 0){
-        b.y += dy;
+        const stop = this.oneWayStop(b,v(0,dy));
+        b.y += dy*(stop?.time ?? 1);
+        if (stop){
+          b.vy = 0;
+          if (dy > 0){
+            b.grounded = true;
+            b.landedSpeed = fallSpeed;
+            b.landedAt = stop.point;
+          }
+        }
         for (const rect of solids){
           if (verticalBlockOverlap(b,rect)){
             if (dy > 0){
@@ -2404,6 +2440,7 @@ class Sim {
     const bottom = b.y+b.h;
     for (const c of this.comps){
       if (!c.active || c.retired || c.type === 'pushable') continue;
+      if (c.type === 'one_way' && (Number(c.e.params.solid_face)|0) !== 0) continue;
       const rects = c.type === 'arc' ? [c.rect] : compCollisionRects(c);
       let hitRect = null;
       for (const piece of rects){
@@ -2517,10 +2554,12 @@ class Sim {
     const shifted = r => ({...r,x:r.x+shift.x,y:r.y+shift.y});
     const clear = (box, obstacles) => !obstacles.some(other=>rectsOverlap(
       {x:box.x+0.005,y:box.y+0.005,w:box.w-0.01,h:box.h-0.01},other));
-    if (!clear(next,solids)
-        || !(footRides ? clear(shifted(bodyRect(foot)),solids) : clear(next,[bodyRect(foot)]))
-        || !(headRides ? clear(shifted(bodyRect(head)),solids) : clear(next,[bodyRect(head)]))
-        || !riders.every(b=>clear(shifted(b),solids))) return false;
+    const oneWays = this.comps.filter(c=>c.type === 'one_way' && this.blocksBodies(c)).map(oneWayRect);
+    const clearRider = box => clear(shifted(box),solids) && (this.oneWayStop(box,shift)?.time ?? 1) >= 1;
+    if (!clear(next,solids) || !clear(next,oneWays)
+        || !(footRides ? clearRider(bodyRect(foot)) : clear(next,[bodyRect(foot)]))
+        || !(headRides ? clearRider(bodyRect(head)) : clear(next,[bodyRect(head)]))
+        || !riders.every(clearRider)) return false;
     if (footRides) foot.pos = vadd(foot.pos,shift);
     if (headRides) head.pos = vadd(head.pos,shift);
     for (const b of riders){ b.x += shift.x; b.y += shift.y; }
@@ -2568,7 +2607,9 @@ class Sim {
         if (hit && (!info || hit.penetration > info.penetration)) info = hit;
       }
       if (!info) continue;
-      body.pos = vadd(body.pos, vscale(info.normal, info.penetration));
+      const shift = vscale(info.normal,info.penetration);
+      const stop = this.oneWayStop(bodyRect(body),shift);
+      body.pos = vadd(body.pos,vscale(shift,stop?.time ?? 1));
       const inward = vdot(body.vel, info.normal);
       if (inward < 0) body.vel = vsub(body.vel, vscale(info.normal, inward));
       body.vel = vadd(body.vel, vscale(info.normal, strength*0.05));
@@ -3522,7 +3563,7 @@ function drawComponent(e, def, px, py, pw, ph, runtime, rect){
       break;
     case 'one_way':
       ctx.fillStyle='rgba(255,255,255,.55)'; ctx.font='9px system-ui';
-      if (pw > 24) ctx.fillText(['↓穿','↑穿','→穿','←穿'][Number(e.params.solid_face??0)], px+3, py+10);
+      if (pw > 24) ctx.fillText(['↑穿','↓穿','←穿','→穿'][Number(e.params.solid_face??0)], px+3, py+10);
       break;
     case 'breakable':
       if (runtime?.broken){
