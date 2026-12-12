@@ -1151,7 +1151,7 @@ class Sim {
     this.rig = {
       head:makeBody(x, y-t.standSpan, t.headWidth, t.headHeight, t.headMass),
       foot:makeBody(x, y, t.footWidth, t.footHeight, t.footMass),
-      charging:false, charge:0, tucked:false, airSlamming:false,
+      charging:false, charge:0, tucked:false, airSlamming:false, chargeInterruptedByTrampoline:false,
       facing:1, releaseGlow:0,
       rod:false, rodLength:t.standSpan, extending:false, launching:false, smallJumpRecovery:null,
       split:false, control:0, reelPlan:null, reelBlocked:0,
@@ -1663,6 +1663,9 @@ class Sim {
   rigStep(dt, steer, hold, retract){
     const t = this.tuning, rig = this.rig;
     if (!rig) return;
+    // 进入蹦床时已按住的蓄力键要先松开，才会开始下一次蓄力。
+    if (!hold) rig.chargeInterruptedByTrampoline = false;
+    hold = hold && !rig.chargeInterruptedByTrampoline;
     for (const body of [rig.head,rig.foot]){
       if (body.vel.y >= 0 || hold || retract) body.trampolineRise = false;
     }
@@ -1946,6 +1949,11 @@ class Sim {
         if (c.type === 'trampoline' || c.type === 'arc' || this.rig.split) bounce = 0;
         body.vel = vsub(body.vel, vscale(normal, incoming*(1+bounce)));
       }
+      if (c.type === 'trampoline' && normal.y === -1){
+        if (allowImpact && incoming <= 0) this.launchFromTrampoline(c,body);
+        // 已向上弹离时，贴着垫面的约束检查不能重新标记为着地。
+        if (body.trampolineRise && body.vel.y < 0) continue;
+      }
       if (normal.y < -0.65){
         body.grounded = true;
         offerSupport(body, normal, this.tiltsBodies(c), {component:c,info});
@@ -2005,31 +2013,33 @@ class Sim {
         if (this.stick(body, body.pos, info.normal, c, Number(c.e.params.hold ?? 208))) c.flash = 1;
         break;
       }
-      case 'trampoline': {
-        // 只响应从上方跨过垫面的那一步。平走、静止和约束修正都不会触发。
-        if (!allowImpact || info.normal.y !== -1 || body.previousBottom >= c.rect.y) break;
-        const height = Number(c.e.params.launch_height ?? DEFAULT_PARAMS.trampoline.launch_height)*CELL;
-        if (height <= 0) break;
-        c.firedAt = c.clock;
-        const gravity = this.tuning.gravity;
-        // 每个物理步先加重力再位移，补偿半步重力以对齐抛物线顶点。
-        const launch = Math.sqrt(2*gravity*height)+gravity*PHYSICS_STEP/2;
-        body.vel.y = -launch;
-        body.trampolineRise = true;
-        if (!this.rig.split){
-          const other = body === this.rig.head ? this.rig.foot : this.rig.head;
-          if (!isStuck(other)){
-            other.vel.y = -launch;
-            other.trampolineRise = true;
-          }
-          this.rig.launching = true;
-          this.rig.smallJumpRecovery = null;
-        }
-        c.squash = 1;
-        break;
-      }
       case 'goal': if (!c.lit && info.normal.y < -0.65) c.lit = true; break;
     }
+  }
+
+  launchFromTrampoline(c, body){
+    const height = Number(c.e.params.launch_height ?? DEFAULT_PARAMS.trampoline.launch_height)*CELL;
+    if (height <= 0) return;
+    const rig = this.rig, gravity = this.tuning.gravity;
+    // 每个物理步先加重力再位移，补偿半步重力以对齐抛物线顶点。
+    const launch = Math.sqrt(2*gravity*height)+gravity*PHYSICS_STEP/2;
+    body.vel.y = -launch;
+    body.trampolineRise = true;
+    if (!rig.split){
+      const other = body === rig.head ? rig.foot : rig.head;
+      if (!isStuck(other)){
+        other.vel.y = -launch;
+        other.trampolineRise = true;
+      }
+      if (rig.charging) rig.chargeInterruptedByTrampoline = true;
+      rig.charging = false;
+      rig.charge = 0;
+      rig.airSlamming = false;
+      rig.launching = true;
+      rig.smallJumpRecovery = null;
+    }
+    c.firedAt = c.clock;
+    c.squash = 1;
   }
 
   breakComp(c, at=v(0,0), normal=v(0,-1), impactEnergy=null){
@@ -2955,7 +2965,7 @@ function renderInspector(){
     }
     if (def.thin || def.strip) html += `<div class="insNote">薄条组件：高度只有一条碰撞条（地形 24 px，组件 ${def.strip||24} px），格子高按 1 处理。</div>`;
     if (e.type === 'spawn') html += `<div class="insNote">出生点标记指向<b>地板那一格</b>：脚底会落在这个格子的上沿。</div>`;
-    if (e.type === 'trampoline') html += '<div class="insNote">从空中落到顶面时，脚底从垫面弹起指定格数。保留横向惯性，平走不触发。0 格关闭玩家弹射。</div>';
+    if (e.type === 'trampoline') html += '<div class="insNote">踩上顶面立即弹高指定格数，保留横向惯性。正在蓄力时会打断这次蓄力。0 格关闭玩家弹射。</div>';
     for (const pd of def.params || []) html += renderParamInput(e, pd);
     const canChannel = CHANNEL_KINDS.has(e.type);
     if (e.type === 'breakable' || e.type === 'gate'){
