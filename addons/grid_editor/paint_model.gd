@@ -263,6 +263,8 @@ static func rebuild(container: Node, cells: Dictionary) -> int:
 			for piece in _split_script_default(run, scene_default):
 				var node := _spawn(container, brush, key, piece)
 				if node != null:
+					if key == "trampoline":
+						node.set("launch_height", 8.0)
 					created += 1
 	return created
 

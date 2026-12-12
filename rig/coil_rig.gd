@@ -44,6 +44,8 @@ class Body:
 	var pos := Vector2.ZERO
 	var vel := Vector2.ZERO
 	var grounded := false
+	var previous_bottom := 0.0
+	var trampoline_rise := false
 	var mass: float
 	var radius: float
 	## Multiplies ground traction while steering: 1.0 normal ground, ~0.5 on ice.
@@ -87,6 +89,8 @@ class Body:
 
 	func place(at: Vector2) -> void:
 		pos = at
+		previous_bottom = at.y + radius
+		trampoline_rise = false
 		vel = Vector2.ZERO
 		grounded = false
 		stuck_to = null
@@ -352,6 +356,8 @@ func toggle_split() -> bool:
 	var span := foot.pos - head.pos
 	var axis := span.normalized() if span.length_squared() > 0.000001 else -posture_up
 	split = true
+	head.trampoline_rise = false
+	foot.trampoline_rise = false
 	_air_slamming = false
 	charging = false
 	charge = 0.0
@@ -662,6 +668,9 @@ func _split_air_steer(vx: float, steer: float, dt: float) -> float:
 
 
 func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, collide: Callable) -> void:
+	for body: Body in [head, foot]:
+		if body.vel.y >= 0.0 or hold or retract:
+			body.trampoline_rise = false
 	release_glow = maxf(release_glow - dt, 0.0)
 	# 合体过渡：0.22 s 内把两半平滑滑到合体姿态（不直接传送、不重建角色）。
 	if merge_blend > 0.0:
@@ -837,6 +846,9 @@ func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, 
 		var stance_damp := 9.0 * sqrt(size_ratio)
 		force = axis * axial + lateral * (span.dot(lateral) * stance_gain
 			+ relative.dot(lateral) * stance_damp)
+		# 自由上升期间保持垂直间距，避免落垫时的弹簧形变改变脚底最高点。
+		if foot.trampoline_rise and head.trampoline_rise:
+			force.y = 0.0
 	head.vel += (Vector2.DOWN * gravity * head.gravity_scale + force / head.mass) * dt
 	foot.vel += (Vector2.DOWN * gravity * foot.gravity_scale - force / foot.mass) * dt
 
@@ -887,7 +899,9 @@ func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, 
 		var grounded := foot.grounded or (body == head and head.grounded)
 		var max_h := AIR_HORIZONTAL if (split or not grounded
 			or release_glow > 0.0) else GROUND_HORIZONTAL
-		body.vel = body.vel.clamp(Vector2(-max_h, -2200), Vector2(max_h, 2400))
+		# 大高度蹦床只放行已赋予的上升速度，其他动作沿用原限速。
+		var min_y := minf(-2200.0, body.vel.y) if body.trampoline_rise else -2200.0
+		body.vel = body.vel.clamp(Vector2(-max_h, min_y), Vector2(max_h, 2400))
 	# 在头脚分别解算碰撞之前采样，弹簧内部反冲不计为整个身体的冲击。
 	_air_impact_velocity = center_velocity()
 	for body: Body in [head, foot]:
@@ -901,6 +915,7 @@ func step(dt: float, steer: float, hold: bool, retract: bool, effect: Callable, 
 			body.vel = Vector2.ZERO
 			body.grounded = true
 			continue
+		body.previous_bottom = body.pos.y + body.radius
 		var next := body.pos + body.vel * dt
 		if spring_block.is_valid():
 			next = spring_block.call(body, body.pos, next)

@@ -62,6 +62,7 @@ func _run_all() -> void:
 	_vertical_air_slam()
 	_sticky()
 	_trampoline()
+	_trampoline_height()
 	_one_way()
 	_spring_rules()
 	_goal_stations()
@@ -503,6 +504,90 @@ func _trampoline() -> void:
 	_step(120)
 	var slow: bool = absf(lab.rig.foot.vel.y) < 400.0 or not lab.rig.foot.grounded
 	_check("no endless re-bounce", slow)
+
+
+func _trampoline_height() -> void:
+	var game = load("res://main.tscn").instantiate()
+	root.add_child(game)
+	_silence_test_audio(game)
+	game.process_mode = Node.PROCESS_MODE_DISABLED
+	game.components.clear()
+	game.blocks.clear()
+	game.terrain.clear()
+	var pad = preload("res://components/蹦床/trampoline.gd").new()
+	var top := 1600.0
+	pad.position = Vector2(160, top)
+	pad.cells = Vector2i(20, 1)
+	pad.launch_height = 8.0
+	game.add_child(pad)
+	pad.prepare(game)
+	game.components.append(pad)
+	var rig = game.rig
+	var floor_y: float = top - rig.foot.radius
+	game.terrain.append({"rect": Rect2(0, top, 160, GRID), "gate": -1, "dock": false})
+	rig.place(Vector2(104, floor_y), true)
+	rig.head.vel.x = 235.0
+	rig.foot.vel.x = 235.0
+	for i in 100:
+		rig.step(DT, 1.0, false, false, game._on_action, game._collide)
+	_check("walk onto flush mat without kick or bounce", pad.squash == 0.0
+		and rig.foot.pos.x > 190.0 and is_equal_approx(rig.foot.pos.y, floor_y))
+	game.terrain.clear()
+	rig.place(Vector2(160 - rig.foot.radius + 1, top + 8), false)
+	rig.foot.vel.x = 235.0
+	game._collide(rig.foot, true)
+	_check("mat side blocks without launching", pad.squash == 0.0 and rig.foot.vel.is_zero_approx())
+	for scenario in ["light", "high", "fast", "slam", "diagonal", "split", "custom", "legacy"]:
+		pad.reset_state()
+		pad.launch_height = 8.0
+		if scenario == "custom":
+			pad.launch_height = 5.5
+		if scenario == "legacy":
+			pad.launch_height = -1.0
+			pad.min_launch = 480.0
+		var expected: float = pad.launch_height if scenario != "legacy" else 480.0 ** 2 / (2 * rig.gravity * GRID)
+		var drop: float = 0.8 if scenario == "light" else (60 if scenario == "high" else 10) * GRID
+		rig.place(Vector2(240, floor_y - drop), false)
+		if scenario == "fast":
+			rig.head.vel.y = 2000.0
+			rig.foot.vel.y = 2000.0
+		if scenario == "slam":
+			rig.charge = 1.0
+			rig.charging = true
+		if scenario == "diagonal":
+			rig.head.vel.x = 130.0
+			rig.foot.vel.x = 130.0
+		if scenario == "split":
+			rig.split = true
+			rig.head.pos.x = 30.0
+		var peak := 0.0
+		for i in 800:
+			pad.tick(game, DT)
+			rig.step(DT, 0.0, false, false, game._on_action, game._collide)
+			if pad.fired_at < 0.0:
+				continue
+			if pad.clock == pad.fired_at and scenario == "diagonal":
+				_check("diagonal launch keeps horizontal inertia", rig.foot.vel.x > 100.0)
+			if pad.clock == pad.fired_at and scenario == "split":
+				_check("split launch leaves free half alone", rig.head.vel.y > 0.0)
+			peak = maxf(peak, (floor_y - rig.foot.pos.y) / GRID)
+			if rig.foot.vel.y >= 0.0:
+				break
+		_check("trampoline height " + scenario, absf(peak - expected) < 0.02,
+			"%.3f / %.3f cells" % [peak, expected])
+	# 短行程内，第二次落垫可能早于箱子冷却结束。
+	pad.reset_state()
+	pad.launch_height = 0.5
+	pad.cooldown = 0.5
+	rig.place(Vector2(240, floor_y - 1.0), false)
+	var launches := 0
+	for i in 100:
+		pad.tick(game, DT)
+		rig.step(DT, 0.0, false, false, game._on_action, game._collide)
+		if pad.clock == pad.fired_at:
+			launches += 1
+	_check("each fresh landing launches during box cooldown", launches == 2)
+	game.free()
 
 
 func _one_way() -> void:

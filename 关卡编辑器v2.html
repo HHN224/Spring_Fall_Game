@@ -351,11 +351,12 @@ const KINDS = {
                params:[{k:'hold',label:'撕开长度',min:40,max:240,step:1,def:208},
                        {k:'peel_time',label:'揭膜时间',min:0.02,max:0.5,step:0.01,def:0.10}]},
   trampoline: {name:'蹦床',     group:'comp', sw:'#13232e', desc:'弹射', strip:18, scene:'components/蹦床/trampoline.tscn', defCells:[2,1],
-               params:[{k:'bounce',label:'弹性',min:0,max:2,step:0.05,def:1.05},
-                       {k:'min_launch',label:'最低弹速',min:0,max:2000,step:10,def:620},
-                       {k:'max_launch',label:'最高弹速',min:100,max:3000,step:10,def:1500},
-                       {k:'min_impact',label:'最小冲击',min:0,max:400,step:5,def:110},
-                       {k:'cooldown',label:'冷却',min:0,max:0.5,step:0.01,def:0.10}]},
+               params:[{k:'launch_height',label:'弹射高度（格）',min:0,max:625,step:0.01,def:8},
+                       {k:'bounce',label:'箱子弹性',min:0,max:2,step:0.05,def:1.05},
+                       {k:'min_launch',label:'箱子最低弹速',min:0,max:2000,step:10,def:620},
+                       {k:'max_launch',label:'箱子最高弹速',min:100,max:3000,step:10,def:1500},
+                       {k:'min_impact',label:'箱子最小冲击',min:0,max:400,step:5,def:110},
+                       {k:'cooldown',label:'箱子冷却（秒）',min:0,max:0.5,step:0.01,def:0.10}]},
   one_way:    {name:'单向平台', group:'comp', sw:'#1d3440', desc:'单面碰撞', scene:'components/单向平台/one_way_platform.tscn', defCells:[3,1],
                params:[{k:'solid_face',label:'实体面',type:'enum',opts:['顶','底','左','右'],def:0}]},
   breakable:  {name:'可破碎板', group:'comp', sw:'#5c3a2e', desc:'各方向冲击碎裂', scene:'components/可破碎平台/breakable_platform.tscn', defCells:[2,1],
@@ -529,9 +530,10 @@ function readTuning(data, fallback){
 
 function readProject(data){
   if (!Array.isArray(data?.rooms) || !data.rooms.length) throw new Error('存档至少需要一个房间');
+  const tuning = readTuning(data.tuning);
   return {
     v:2,
-    tuning:readTuning(data.tuning),
+    tuning,
     rooms:data.rooms.map((room, index) => {
       if (!Array.isArray(room?.entities)) throw new Error(`房间 ${index+1} 缺少积木列表`);
       const cols = clamp(Math.round(Number(room.cols) || 48), 8, 160);
@@ -558,6 +560,10 @@ function readProject(data){
           else if (param.type === 'bool'){ if (typeof value === 'boolean') params[param.k] = value; }
           else if (param.type === 'enum'){ if (Number.isInteger(Number(value))) params[param.k] = clamp(Number(value), 0, param.opts.length-1); }
           else if (!param.type && Number.isFinite(Number(value))) params[param.k] = clamp(Number(value), param.min, param.max);
+        }
+        if (type === 'trampoline' && entity.params?.launch_height == null){
+          // 旧存档按原最低弹速和当时的重力换算一次。
+          params.launch_height = Math.round(100 * params.min_launch**2 / (2*tuning.gravity*CELL))/100;
         }
         if (def.kind !== undefined) params.kind = def.kind;
         if (typeof entity.params?.channel === 'string') params.channel = entity.params.channel;
@@ -960,6 +966,12 @@ function boxArcContact(c, body, skin){
 
 function compDeepestContact(c, body, skin=0){
   if (c.type === 'arc') return boxArcContact(c, body, skin);
+  // 跨过或恰好落到垫面时，优先解算顶面，避免垫边的浅重叠被当成侧撞。
+  if (c.type === 'trampoline' && body.previousBottom <= c.rect.y && body.pos.y+body.hh >= c.rect.y
+      && body.pos.x+body.hw > c.rect.x && body.pos.x-body.hw < c.rect.x+c.rect.w){
+    return {normal:v(0,-1), penetration:body.pos.y+body.hh-c.rect.y,
+      point:v(clamp(body.pos.x,c.rect.x,c.rect.x+c.rect.w),c.rect.y),rect:c.rect};
+  }
   let best = null;
   for (const rect of compCollisionRects(c)){
     const info = boxContact(body, rect, skin);
@@ -972,6 +984,7 @@ function compDeepestContact(c, body, skin=0){
 function makeBody(x, y, width, height, mass){
   return {
     pos:v(x,y), vel:v(0,0), hw:width/2, hh:height/2, mass, grounded:false,
+    previousBottom:y+height/2, trampolineRise:false,
     traction:1, brake:1, speedScale:1, carried:v(0,0), drag:0, gscale:1, surface:'',
     contactNormal:v(0,0), support:false, supportNormal:v(0,0), supportTilts:false, supportContact:null, arcSupport:null,
     stuck:null, stuckPoint:v(0,0), stuckNormal:v(0,0), stickCool:0, pullTime:0, stickHold:210,
@@ -1201,6 +1214,7 @@ class Sim {
     const span = vsub(rig.foot.pos, rig.head.pos);
     const axis = vlen(span) > 1e-4 ? vnorm(span) : vscale(rig.postureUp,-1);
     rig.split = true;
+    rig.head.trampolineRise = rig.foot.trampolineRise = false;
     rig.airSlamming = false;
     rig.control = 1;
     rig.smallJumpRecovery = null;
@@ -1649,6 +1663,9 @@ class Sim {
   rigStep(dt, steer, hold, retract){
     const t = this.tuning, rig = this.rig;
     if (!rig) return;
+    for (const body of [rig.head,rig.foot]){
+      if (body.vel.y >= 0 || hold || retract) body.trampolineRise = false;
+    }
     rig.reelBlocked = Math.max(rig.reelBlocked-dt,0);
     if (rig.reelPlan){
       this.reelStep(dt);
@@ -1760,6 +1777,8 @@ class Sim {
         const fAxial = clamp(-kA * (axialLen - targetLen) - dampA * axialVel, -35000, 35000);
         const fLat = clamp(-FIXED.springLateralK * latOff - FIXED.springLateralDamp * latVel, -20000, 20000);
         const springF = vadd(vscale(up, fAxial), vscale(lat, fLat));
+        // 自由上升期间保持垂直间距，避免落垫时的弹簧形变改变脚底最高点。
+        if (rig.foot.trampolineRise && rig.head.trampolineRise) springF.y = 0;
         if (!headStuck) rig.head.vel = vadd(rig.head.vel, vscale(springF, dt / rig.head.mass));
         if (!footStuck) rig.foot.vel = vsub(rig.foot.vel, vscale(springF, dt / rig.foot.mass));
       }
@@ -1818,7 +1837,8 @@ class Sim {
       }
       const maxH = (rig.split || !(rig.foot.grounded || rig.head.grounded) || rig.releaseGlow > 0)
         ? FIXED.airHorizontal : FIXED.groundHorizontal;
-      body.vel = vclamp(body.vel, v(-maxH,-2200), v(maxH,2400));
+      const minY = body.trampolineRise ? Math.min(-2200,body.vel.y) : -2200;
+      body.vel = vclamp(body.vel, v(-maxH,minY), v(maxH,2400));
       body.grounded = false;
       body.contactNormal = v(0,0);
       body.support = false;
@@ -1832,6 +1852,7 @@ class Sim {
         body.grounded = true;
         continue;
       }
+      body.previousBottom = body.pos.y + body.hh;
       let next = vadd(body.pos, vscale(body.vel,dt));
       if (!rig.split) next = this.springBlock(body, body.pos, next);
       body.pos = next;
@@ -1890,7 +1911,7 @@ class Sim {
   }
   blocksSpring(c){ return c.type === 'solid_block' && c.active && !c.retired; }
   compSkin(c){
-    if (c.type === 'trampoline' || c.type === 'ice' || c.type === 'conveyor') return 1;
+    if (c.type === 'ice' || c.type === 'conveyor') return 1;
     return 0;
   }
 
@@ -1985,18 +2006,22 @@ class Sim {
         break;
       }
       case 'trampoline': {
-        if (!allowImpact) break;
-        const minImpact = Number(c.e.params.min_impact ?? 110);
-        if (speed < minImpact || c.clock-c.firedAt < Number(c.e.params.cooldown ?? 0.10)) break;
+        // 只响应从上方跨过垫面的那一步。平走、静止和约束修正都不会触发。
+        if (!allowImpact || info.normal.y !== -1 || body.previousBottom >= c.rect.y) break;
+        const height = Number(c.e.params.launch_height ?? DEFAULT_PARAMS.trampoline.launch_height)*CELL;
+        if (height <= 0) break;
         c.firedAt = c.clock;
-        const launch = clamp(speed*Number(c.e.params.bounce ?? 1.05),
-          Number(c.e.params.min_launch ?? 620), Number(c.e.params.max_launch ?? 1500));
-        const impulse = vscale(info.normal,launch);
-        body.vel = vadd(body.vel,impulse);
+        const gravity = this.tuning.gravity;
+        // 每个物理步先加重力再位移，补偿半步重力以对齐抛物线顶点。
+        const launch = Math.sqrt(2*gravity*height)+gravity*PHYSICS_STEP/2;
+        body.vel.y = -launch;
+        body.trampolineRise = true;
         if (!this.rig.split){
           const other = body === this.rig.head ? this.rig.foot : this.rig.head;
-          other.vel = vsub(other.vel,vscale(info.normal,Math.min(0,vdot(other.vel,info.normal))));
-          other.vel = vadd(other.vel,impulse);
+          if (!isStuck(other)){
+            other.vel.y = -launch;
+            other.trampolineRise = true;
+          }
           this.rig.launching = true;
           this.rig.smallJumpRecovery = null;
         }
@@ -2930,6 +2955,7 @@ function renderInspector(){
     }
     if (def.thin || def.strip) html += `<div class="insNote">薄条组件：高度只有一条碰撞条（地形 24 px，组件 ${def.strip||24} px），格子高按 1 处理。</div>`;
     if (e.type === 'spawn') html += `<div class="insNote">出生点标记指向<b>地板那一格</b>：脚底会落在这个格子的上沿。</div>`;
+    if (e.type === 'trampoline') html += '<div class="insNote">从空中落到顶面时，脚底从垫面弹起指定格数。保留横向惯性，平走不触发。0 格关闭玩家弹射。</div>';
     for (const pd of def.params || []) html += renderParamInput(e, pd);
     const canChannel = CHANNEL_KINDS.has(e.type);
     if (e.type === 'breakable' || e.type === 'gate'){
@@ -4385,7 +4411,7 @@ function loadRoomJson(){
       const applyTuning = box.querySelector('#roomImportTuning')?.checked;
       let imported;
       try {
-        imported = readProject({rooms:[data.rooms[Number(list.value)]],tuning:applyTuning ? data.tuning : undefined});
+        imported = readProject({rooms:[data.rooms[Number(list.value)]],tuning:data.tuning ?? proj.tuning});
       } catch (err) {
         const error = box.querySelector('#roomImportError');
         error.textContent = err.message;
@@ -4464,7 +4490,7 @@ const TEMPLATES = {
       {type:'spawn', cx:2, cy:floor, cw:1, ch:1, params:{}},
       {type:'ice', cx:6, cy:floor, cw:4, ch:1, params:{}},
       {type:'conveyor', cx:11, cy:floor, cw:4, ch:1, params:{}},
-      {type:'trampoline', cx:17, cy:floor, cw:2, ch:1, params:{}},
+      {type:'trampoline', cx:17, cy:floor, cw:2, ch:1, params:{...DEFAULT_PARAMS.trampoline}},
       {type:'impact_plate', cx:21, cy:floor, cw:2, ch:1, params:{trigger_mode:1, channel:'a'}},
       {type:'piston', cx:25, cy:37, cw:2, ch:2, params:{axis:1, channel:'a', mode:2}},
       {type:'breakable', cx:30, cy:floor, cw:2, ch:1, params:{}},
