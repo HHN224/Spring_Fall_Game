@@ -955,6 +955,20 @@ function segmentRect(ax, ay, bx, by, rect){
   }
   return true;
 }
+function segmentRectHitT(ax, ay, bx, by, rect){
+  const dx = bx-ax, dy = by-ay;
+  let enter = 0, exit = 1;
+  for (const [o,d,lo,hi] of [[ax,dx,rect.x,rect.x+rect.w],[ay,dy,rect.y,rect.y+rect.h]]){
+    if (Math.abs(d) < 1e-6){ if (o < lo || o > hi) return null; }
+    else {
+      let t1 = (lo-o)/d, t2 = (hi-o)/d;
+      if (t1 > t2){ const tmp = t1; t1 = t2; t2 = tmp; }
+      enter = Math.max(enter,t1); exit = Math.min(exit,t2);
+      if (enter > exit) return null;
+    }
+  }
+  return clamp(enter, 0, 1);
+}
 
 /* ── 调参派生 ──────────────────────────────────────────────────────────── */
 function deriveTuning(t){
@@ -1288,6 +1302,9 @@ class Sim {
     this.completed = false;
     this.finaleBanner = '';
     this.finalePassToast = null;
+    this.reelPreview = null;
+    this.reelPreviewClock = 0;
+    this.reelPreviewKey = '';
     this.dialogOpen = false;
     this.dialogSpeaker = '';
     this.dialogLines = [];
@@ -1418,6 +1435,9 @@ class Sim {
     this.completed = false;
     this.finaleBanner = '';
     this.finalePassToast = null;
+    this.reelPreview = null;
+    this.reelPreviewClock = 0;
+    this.reelPreviewKey = '';
     this.dialogOpen = false;
     this.talkTarget = null;
     this.resetComponents();
@@ -1444,6 +1464,9 @@ class Sim {
       postureUp:v(0,-1), arcCharge:null, radialLaunch:false, finale:null,
     };
     this.lastRelease = null;
+    this.reelPreview = null;
+    this.reelPreviewClock = 0;
+    this.reelPreviewKey = '';
   }
 
   respawn(full=false){
@@ -1455,6 +1478,9 @@ class Sim {
     this.completed = false;
     this.finaleBanner = '';
     this.finalePassToast = null;
+    this.reelPreview = null;
+    this.reelPreviewClock = 0;
+    this.reelPreviewKey = '';
     this.dialogOpen = false;
     this.resetComponents();
     this.resetBlocks();
@@ -1496,14 +1522,15 @@ class Sim {
     const footDown = this.tuning.splitImpulse / rig.foot.mass;
     rig.foot.vel = v(0, Math.max(rig.foot.vel.y, footDown));
     rig.releaseGlow = 0.20;
+    this.refreshReelPreview(0, true);
     return true;
   }
 
-  startReel(){
+  findReelCandidate(){
     const rig = this.rig, t = this.tuning;
     const anchor = rig.head;
-    if (!(anchor.grounded || anchor.support) || vdot(anchor.vel,anchor.supportNormal) > 0.01) return false;
     const moving = rig.foot;
+    let hadValidEndpoint = false;
     for (const length of [t.standSpan,Math.max(t.minLength,t.rodRetract)]){
       for (const keepFoot of [false,true]){
         const base = {...anchor.pos};
@@ -1515,17 +1542,139 @@ class Sim {
         const target = foot;
         if (!this.clearBodyPath(anchor,anchorTarget) || this.sightBlocked(head,foot)
             || !this.reelEndpointClear(anchor,anchorTarget) || !this.reelEndpointClear(moving,target)) continue;
+        hadValidEndpoint = true;
         const path = this.reelPath(moving,target);
-        if (!path) continue;
-        this.releaseBody(moving,0.18,'reel');
-        anchor.vel = v(0,0); moving.vel = v(0,0);
-        const distance = path.reduce((sum,point,i)=>sum+vdist(point,i ? path[i-1] : moving.pos),0);
-        rig.reelPlan = {anchor,anchorTarget,moving,path,length,routeSpeed:distance/2.5};
-        rig.reelBlocked = 0;
-        return true;
+        if (path) return {candidate:{anchor,anchorTarget,moving,target,path,length}, hadValidEndpoint};
       }
     }
+    return {candidate:null, hadValidEndpoint};
+  }
+
+  firstReelObstacleHit(from, to){
+    let bestT = Infinity;
+    const checkRect = rect => {
+      const hitT = segmentRectHitT(from.x, from.y, to.x, to.y, rect);
+      if (hitT !== null && hitT < bestT) bestT = hitT;
+    };
+    for (const s of this.terrain){
+      if (s.gate >= 0 && s.gate < this.broken) continue;
+      checkRect(s.rect);
+    }
+    for (const b of this.blocks) if (b.active) checkRect(b);
+    for (const c of this.comps){
+      if (!this.blocksBodies(c) || c.type === 'one_way') continue;
+      if (c.type === 'arc'){
+        if (!segmentRect(from.x, from.y, to.x, to.y, c.rect)) continue;
+        const steps = Math.max(1, Math.ceil(vdist(from, to) / 4));
+        for (let i = 0; i <= steps; i++){
+          const t = i / steps;
+          if (t >= bestT) break;
+          const p = vadd(from, vscale(vsub(to, from), t));
+          if (arcDeepestContact(c, p, 0)?.penetration > 0.02){ bestT = t; break; }
+        }
+      } else {
+        for (const rect of compCollisionRects(c)) checkRect(rect);
+      }
+    }
+    if (!Number.isFinite(bestT)) return null;
+    return vadd(from, vscale(vsub(to, from), bestT));
+  }
+
+  dedupePathPoints(pts){
+    const out = [];
+    for (const p of pts){
+      if (!p) continue;
+      if (!out.length || vdist(out[out.length - 1], p) > 0.5) out.push({x:p.x, y:p.y});
+    }
+    return out;
+  }
+
+  evaluateReelPreview(){
+    const rig = this.rig;
+    if (!rig || !rig.split || rig.finale){
+      this.reelPreview = null;
+      return null;
+    }
+    if (rig.reelPlan){
+      const pts = this.dedupePathPoints([rig.foot.pos, ...rig.reelPlan.path, rig.reelPlan.anchorTarget]);
+      this.reelPreview = {status:'reeling', reason:'', points:pts};
+      return this.reelPreview;
+    }
+    const anchor = rig.head, moving = rig.foot;
+    const groundedReady = (anchor.grounded || anchor.support) && vdot(anchor.vel, anchor.supportNormal) <= 0.01;
+    const {candidate, hadValidEndpoint} = this.findReelCandidate();
+    if (candidate){
+      const pts = this.dedupePathPoints([moving.pos, ...candidate.path, candidate.anchorTarget]);
+      this.reelPreview = {
+        status: groundedReady ? 'ready' : 'airborne',
+        reason: '',
+        points: pts,
+        target: candidate.target,
+        anchorTarget: candidate.anchorTarget,
+      };
+      return this.reelPreview;
+    }
+    if (!groundedReady){
+      // 空中微掠地面/天花板时可能暂时放不下完整合体身位，先检查通道本身是否连通，避免空中误报红线。
+      const airRoute = this.reelPath(moving, anchor.pos);
+      if (airRoute){
+        const pts = this.dedupePathPoints([moving.pos, ...airRoute]);
+        this.reelPreview = {status:'airborne', reason:'', points:pts, target:{...anchor.pos}, anchorTarget:{...anchor.pos}};
+        return this.reelPreview;
+      }
+    }
+    const reason = (groundedReady && !hadValidEndpoint) ? 'space' : 'path';
+    const blockPoint = reason === 'space'
+      ? {...anchor.pos}
+      : (this.firstReelObstacleHit(moving.pos, anchor.pos) || vscale(vadd(moving.pos, anchor.pos), 0.5));
+    this.reelPreview = {
+      status: 'blocked',
+      reason,
+      from: {...moving.pos},
+      to: {...anchor.pos},
+      blockPoint,
+      points: [{...moving.pos}, blockPoint, {...anchor.pos}],
+    };
+    return this.reelPreview;
+  }
+
+  refreshReelPreview(dt = 0, force = false){
+    const rig = this.rig;
+    if (!rig || !rig.split || rig.finale){
+      this.reelPreview = null;
+      this.reelPreviewKey = '';
+      return null;
+    }
+    if (rig.reelPlan) return this.evaluateReelPreview();
+    this.reelPreviewClock = (this.reelPreviewClock || 0) + dt;
+    const grounded = (rig.head.grounded || rig.head.support) ? 1 : 0;
+    const key = `${Math.round(rig.head.pos.x/4)},${Math.round(rig.head.pos.y/4)},${Math.round(rig.foot.pos.x/4)},${Math.round(rig.foot.pos.y/4)},${grounded},${this.broken}`;
+    if (force || !this.reelPreview || key !== this.reelPreviewKey || this.reelPreviewClock >= 0.08){
+      this.reelPreviewClock = 0;
+      this.reelPreviewKey = key;
+      return this.evaluateReelPreview();
+    }
+    return this.reelPreview;
+  }
+
+  startReel(){
+    const rig = this.rig;
+    const anchor = rig.head;
+    if (!(anchor.grounded || anchor.support) || vdot(anchor.vel,anchor.supportNormal) > 0.01) return false;
+    const {candidate, hadValidEndpoint} = this.findReelCandidate();
+    if (candidate){
+      const {anchor:anch, anchorTarget, moving, path, length} = candidate;
+      this.releaseBody(moving,0.18,'reel');
+      anch.vel = v(0,0); moving.vel = v(0,0);
+      const distance = path.reduce((sum,point,i)=>sum+vdist(point,i ? path[i-1] : moving.pos),0);
+      rig.reelPlan = {anchor:anch,anchorTarget,moving,path,length,routeSpeed:distance/2.5};
+      rig.reelBlocked = 0;
+      this.evaluateReelPreview();
+      return true;
+    }
     rig.reelBlocked = 1.25;
+    this.evaluateReelPreview();
+    this.fxEvent('reelBlocked', {x:anchor.pos.x, y:anchor.pos.y, reason: hadValidEndpoint ? 'path' : 'space'});
     return false;
   }
 
@@ -1658,6 +1807,7 @@ class Sim {
     const rig = this.rig;
     rig.reelBlocked = 0;
     rig.reelPlan = null; rig.split = false;
+    this.reelPreview = null; this.reelPreviewKey = '';
     rig.charging = false; rig.charge = 0; rig.releaseGlow = 0; rig.tucked = false;
     rig.rod = false; rig.extending = false; rig.launching = false;
     rig.rodLength = length; rig.postureUp = v(0,-1);
@@ -4431,6 +4581,8 @@ function drainPlayFx(){
           life:0.55+Math.random()*0.4, maxLife:0.95, r:2.8+Math.random()*2.5,
           color:i%2?'#ffd466':'#7ef2ce', g:160});
       }
+    } else if (ev.type === 'reelBlocked'){
+      playTone(135, 0.11, 'triangle', 0.028, 0.65);
     }
   }
 }
@@ -4490,6 +4642,143 @@ function drawPlay(){
   drawPlayHud();
 }
 
+function drawReelTether(rig, s){
+  const preview = sim.reelPreview || sim.evaluateReelPreview();
+  if (!preview) return;
+  const now = performance.now() * 0.001;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (preview.status === 'blocked'){
+    const [fx, fy] = w2s(preview.from.x, preview.from.y);
+    const [bx, by] = w2s(preview.blockPoint.x, preview.blockPoint.y);
+    const [hx, hy] = w2s(preview.to.x, preview.to.y);
+    const pulse = rig.reelBlocked > 0 ? (0.45 + 0.55 * Math.abs(Math.sin(now * 16))) : 0;
+    const baseA = 0.50 + pulse * 0.44;
+
+    // 1. 下半身 -> 阻挡点：偏红断裂虚线
+    ctx.strokeStyle = `rgba(255, 108, 104, ${baseA.toFixed(3)})`;
+    ctx.lineWidth = Math.max(1.4, (1.6 + pulse * 0.8) * s);
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    ctx.moveTo(fx, fy);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+
+    // 2. 阻挡点 -> 上半身：极淡虚化残影，直观表达“已被隔断”
+    ctx.strokeStyle = `rgba(255, 108, 104, ${(0.15 + pulse * 0.16).toFixed(3)})`;
+    ctx.lineWidth = Math.max(1, 1.15 * s);
+    ctx.setLineDash([3, 7]);
+    ctx.beginPath();
+    ctx.moveTo(bx, by);
+    ctx.lineTo(hx, hy);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 3. 阻断处红色 ✕ 节点标记
+    const r = clamp(6.8 + pulse * 2.4, 6.5, 10.5);
+    ctx.fillStyle = 'rgba(26, 10, 14, 0.9)';
+    ctx.beginPath(); ctx.arc(bx, by, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = `rgba(255, 110, 105, ${(0.82 + pulse * 0.18).toFixed(3)})`;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    const cr = r * 0.45;
+    ctx.beginPath();
+    ctx.moveTo(bx - cr, by - cr); ctx.lineTo(bx + cr, by + cr);
+    ctx.moveTo(bx + cr, by - cr); ctx.lineTo(bx - cr, by + cr);
+    ctx.stroke();
+
+    ctx.restore();
+    return;
+  }
+
+  const pts = (preview.points || []).map(p => w2s(p.x, p.y));
+  if (pts.length < 2){ ctx.restore(); return; }
+
+  const isReeling = preview.status === 'reeling';
+  const isReady = preview.status === 'ready';
+  const strokePath = () => {
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.stroke();
+  };
+
+  // 外层柔和光晕（仅可收回 / 收回中发光；空中态保持轻量淡虚）
+  if (isReeling || isReady){
+    ctx.strokeStyle = isReeling ? 'rgba(255, 180, 118, 0.28)' : 'rgba(126, 242, 206, 0.20)';
+    ctx.lineWidth = clamp((isReeling ? 6.2 : 5.2) * s, 3.5, 9.5);
+    strokePath();
+  }
+
+  // 主路径虚线（沿下半身 → 上半身方向流动）
+  ctx.strokeStyle = isReeling ? '#ffb476' : (isReady ? '#7ef2ce' : 'rgba(143, 215, 255, 0.46)');
+  ctx.lineWidth = isReeling ? Math.max(1.8, 2.2 * s) : (isReady ? Math.max(1.5, 1.8 * s) : Math.max(1.1, 1.3 * s));
+  ctx.setLineDash(isReeling ? [8, 4] : (isReady ? [7, 5] : [4, 6]));
+  ctx.lineDashOffset = -(now * (isReeling ? 68 : (isReady ? 34 : 16)));
+  strokePath();
+  ctx.setLineDash([]);
+
+  // 拐点圆点：让绕过障碍物的转折一目了然
+  if (pts.length > 2){
+    ctx.fillStyle = isReeling ? '#ffe0b8' : (isReady ? '#b8fff0' : 'rgba(143, 215, 255, 0.55)');
+    const dotR = isReeling ? 3.2 : (isReady ? 2.8 : 2.0);
+    for (let i = 1; i < pts.length - 1; i++){
+      ctx.beginPath();
+      ctx.arc(pts[i][0], pts[i][1], dotR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // 沿路径滑动的方向小箭头（清晰指明下半身会沿此轨迹飞向上半身）
+  if (isReeling || isReady){
+    const segs = [];
+    let total = 0;
+    for (let i = 0; i < pts.length - 1; i++){
+      const dx = pts[i+1][0] - pts[i][0], dy = pts[i+1][1] - pts[i][1];
+      const len = Math.hypot(dx, dy);
+      if (len > 1) segs.push({x:pts[i][0], y:pts[i][1], dx, dy, len, start:total});
+      total += len;
+    }
+    const spacing = isReeling ? 32 : 44;
+    const speed = isReeling ? 95 : 42;
+    const chevSize = clamp((isReeling ? 4.4 : 3.8) * Math.min(s, 1.4), 3, 5.5);
+    ctx.strokeStyle = isReeling ? '#fff1d6' : '#c6fff2';
+    ctx.lineWidth = 1.5;
+    if (total > 18){
+      for (let d = (now * speed) % spacing; d < total - 8; d += spacing){
+        const seg = segs.find(sg => d >= sg.start && d <= sg.start + sg.len);
+        if (!seg) continue;
+        const frac = (d - seg.start) / seg.len;
+        const px = seg.x + seg.dx * frac, py = seg.y + seg.dy * frac;
+        const ux = seg.dx / seg.len, uy = seg.dy / seg.len;
+        const nx = -uy, ny = ux;
+        ctx.beginPath();
+        ctx.moveTo(px - ux * chevSize + nx * chevSize * 0.75, py - uy * chevSize + ny * chevSize * 0.75);
+        ctx.lineTo(px + ux * chevSize * 0.4, py + uy * chevSize * 0.4);
+        ctx.lineTo(px - ux * chevSize - nx * chevSize * 0.75, py - uy * chevSize - ny * chevSize * 0.75);
+        ctx.stroke();
+      }
+    }
+  }
+
+  // 可立即收回时，在头顶上方显示轻巧 [F] 徽标提示
+  if (isReady){
+    const [hx, hy] = w2s(rig.head.pos.x, rig.head.pos.y);
+    const by = hy - rig.head.hh * s - 16 - Math.sin(now * 5) * 1.5;
+    ctx.fillStyle = 'rgba(8, 24, 22, 0.85)';
+    ctx.beginPath(); ctx.roundRect(hx - 10, by - 8, 20, 15, 4); ctx.fill();
+    ctx.strokeStyle = '#7ef2ce'; ctx.lineWidth = 1.1; ctx.stroke();
+    ctx.fillStyle = '#7ef2ce'; ctx.font = 'bold 10px Consolas,monospace';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('F', hx, by);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  }
+
+  ctx.restore();
+}
+
 function drawPlayer(){
   const rig = sim.rig;
   if (!rig) return;
@@ -4510,32 +4799,26 @@ function drawPlayer(){
     ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
-  if (!rig.split || rig.reelPlan){
-    if (rig.reelPlan){
-      ctx.strokeStyle = '#d9a05b';
-      ctx.lineWidth = Math.max(1, 1.5*s);
-      ctx.setLineDash([4,3]);
-      ctx.beginPath(); ctx.moveTo(hx,hy); ctx.lineTo(fx,fy); ctx.stroke();
-      ctx.setLineDash([]);
-    } else {
-      // 真实物理驱动的锯齿弹簧线圈：随两体实时间距伸缩与倾斜
-      const dx = fx - hx, dy = fy - hy, len = Math.max(0.1, Math.hypot(dx, dy));
-      const nx = dx / len, ny = dy / len, tx = -ny, ty = nx;
-      const amp = clamp(3.2 * s, 2.2, 6.5);
-      const turns = 7;
-      ctx.beginPath();
-      ctx.moveTo(hx, hy);
-      for (let i = 1; i < turns; i++){
-        const t = i / turns;
-        const off = (i % 2 ? 1 : -1) * amp;
-        ctx.lineTo(hx + dx * t + tx * off, hy + dy * t + ty * off);
-      }
-      ctx.lineTo(fx, fy);
-      ctx.lineWidth = Math.max(1.4, 1.8*s);
-      ctx.lineJoin = 'round';
-      ctx.strokeStyle = coilHue;
-      ctx.stroke();
+  if (rig.split){
+    drawReelTether(rig, s);
+  } else {
+    // 真实物理驱动的锯齿弹簧线圈：随两体实时间距伸缩与倾斜
+    const dx = fx - hx, dy = fy - hy, len = Math.max(0.1, Math.hypot(dx, dy));
+    const nx = dx / len, ny = dy / len, tx = -ny, ty = nx;
+    const amp = clamp(3.2 * s, 2.2, 6.5);
+    const turns = 7;
+    ctx.beginPath();
+    ctx.moveTo(hx, hy);
+    for (let i = 1; i < turns; i++){
+      const t = i / turns;
+      const off = (i % 2 ? 1 : -1) * amp;
+      ctx.lineTo(hx + dx * t + tx * off, hy + dy * t + ty * off);
     }
+    ctx.lineTo(fx, fy);
+    ctx.lineWidth = Math.max(1.4, 1.8*s);
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = coilHue;
+    ctx.stroke();
   }
   drawBodyBox(rig.head,hx,hy,s,false,rig);
   drawBodyBox(rig.foot,fx,fy,s,true,rig);
@@ -4545,10 +4828,6 @@ function drawPlayer(){
     const bx = fx-barW/2, by = fy - rig.foot.hh*s - 16;
     ctx.fillStyle = 'rgba(10,17,27,.75)'; ctx.fillRect(bx,by,barW,barH);
     ctx.fillStyle = '#ffb476'; ctx.fillRect(bx+1,by+1,(barW-2)*rig.charge,barH-2);
-  }
-  if (rig.split && rig.reelPlan){
-    ctx.fillStyle = 'rgba(217,160,91,.9)'; ctx.font='11px system-ui';
-    ctx.fillText('收回下半身中', 14, cv.height/(window.devicePixelRatio||1)-14);
   }
 }
 function drawBodyBox(body, sx, sy, s, isFoot, rig){
@@ -4601,6 +4880,33 @@ function wrapCanvasText(text, maxWidth, maxLines){
 function drawPlayHud(){
   const w = cv.width/(window.devicePixelRatio||1);
   const h = cv.height/(window.devicePixelRatio||1);
+  if (sim.rig?.split && !sim.dialogOpen){
+    const pv = sim.reelPreview;
+    if (pv){
+      const cfg = pv.status === 'reeling'
+        ? {text:'⇄ 正在沿路径收回下半身…', fg:'#ffb476', border:'rgba(255,180,118,0.75)', bg:'rgba(26,18,10,0.86)'}
+        : pv.status === 'ready'
+        ? {text:'F  路径畅通 · 按 F 收回下半身', fg:'#7ef2ce', border:'rgba(126,242,206,0.72)', bg:'rgba(7,22,20,0.86)'}
+        : pv.status === 'airborne'
+        ? {text:'◌  路径畅通 · 落地后按 F 收回', fg:'#8fd7ff', border:'rgba(143,215,255,0.48)', bg:'rgba(9,19,28,0.82)'}
+        : {
+            text: pv.reason === 'space' ? '✕  空间不足，无法合体' : '✕  路径被隔断，无法收回',
+            fg: sim.rig.reelBlocked > 0 ? '#ff8b87' : '#f27874',
+            border: sim.rig.reelBlocked > 0 ? 'rgba(255,110,105,0.92)' : 'rgba(255,110,105,0.58)',
+            bg: 'rgba(28,11,14,0.88)',
+          };
+      ctx.save();
+      ctx.font = '600 11.5px system-ui';
+      const tw = ctx.measureText(cfg.text).width + 20;
+      const bx = 14, by = h - 38;
+      ctx.fillStyle = cfg.bg;
+      ctx.beginPath(); ctx.roundRect(bx, by, tw, 24, 12); ctx.fill();
+      ctx.strokeStyle = cfg.border; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.fillStyle = cfg.fg;
+      ctx.fillText(cfg.text, bx + 10, by + 16);
+      ctx.restore();
+    }
+  }
   if (sim.finalePassToast){
     const toast = sim.finalePassToast;
     const alpha = toast.age < 0.18 ? toast.age / 0.18 : (toast.age > 1.3 ? clamp((1.8 - toast.age) / 0.5, 0, 1) : 1);
@@ -4828,6 +5134,7 @@ function startPlay(){
       }
       const bottom = (Math.max(...proj.rooms.map((r, i) => roomY0(i) + r.rows)) + 10) * CELL;
       sim.checkFallBoundary(bottom);
+      sim.refreshReelPreview(dt, false);
       updatePlayCamera(dt, false);
     }
     // 遥测每 ~120 ms 刷一次，避免每帧重建 DOM 拖慢画布。
@@ -4867,9 +5174,15 @@ function playStateHtml(){
   const rig = sim.rig;
   const body = sim.controlledBody();
   const span = Math.round(vdist(rig.foot.pos, rig.head.pos));
+  const pv = sim.reelPreview;
+  const splitLabel = rig.reelPlan ? '正在沿路径收回下半身'
+    : pv?.status === 'ready' ? '分离 · 路径畅通（按 F 收回）'
+    : pv?.status === 'airborne' ? '分离 · 落地后可按 F 收回'
+    : pv?.status === 'blocked' ? (pv.reason === 'space' ? '分离 · 空间不足无法合体' : '分离 · 路径被隔断')
+    : (rig.reelBlocked > 0 ? '合体路线被挡住' : '分离 · 控上半身');
   const mode = rig.finale ? (rig.finale.phase === 'charge' ? '最终跳板蓄力' : '剧情升空')
-    : rig.split ? (rig.reelPlan ? '合体中' : rig.reelBlocked > 0 ? '合体路线被挡住'
-    : '分离 · 控上半身') : (rig.charging ? '蓄力' : rig.tucked ? '收腿' : rig.rod ? (rig.extending ? '伸杆' : '收杆') : '站立');
+    : rig.split ? splitLabel
+    : (rig.charging ? '蓄力' : rig.tucked ? '收腿' : rig.rod ? (rig.extending ? '伸杆' : '收杆') : '站立');
   const limit = rig.split
     ? `<br>上身步行 <b>${sim.tuning.splitWalkSpeed}</b> · 空中上限 <b>${sim.tuning.splitAirSpeedLimit}</b> px/s · 跳高 <b>${sim.tuning.splitJumpHeight}</b> px`
     : `<br>空中输入上限 <b>${sim.tuning.airSteerSpeedLimit}</b> px/s（连跳 +${sim.tuning.airBoostLimit}）`;
