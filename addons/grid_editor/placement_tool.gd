@@ -117,6 +117,8 @@ func _apply(scene: Node) -> void:
 				node.set("cells", Vector2i.ONE)
 			if int(spec.kind) >= 0:
 				node.set("kind", int(spec.kind))
+			if brush_id == "蹦床":
+				node.set("launch_height", 8.0)
 			node.set_meta(META, brush_id)
 			added.append(node)
 

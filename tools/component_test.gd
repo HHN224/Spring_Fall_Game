@@ -59,8 +59,10 @@ func _process(_delta: float) -> bool:
 func _run_all() -> void:
 	_normalize_test_player()
 	_web_reference()
+	_vertical_air_slam()
 	_sticky()
 	_trampoline()
+	_trampoline_height()
 	_one_way()
 	_spring_rules()
 	_goal_stations()
@@ -502,6 +504,90 @@ func _trampoline() -> void:
 	_step(120)
 	var slow: bool = absf(lab.rig.foot.vel.y) < 400.0 or not lab.rig.foot.grounded
 	_check("no endless re-bounce", slow)
+
+
+func _trampoline_height() -> void:
+	var game = load("res://main.tscn").instantiate()
+	root.add_child(game)
+	_silence_test_audio(game)
+	game.process_mode = Node.PROCESS_MODE_DISABLED
+	game.components.clear()
+	game.blocks.clear()
+	game.terrain.clear()
+	var pad = preload("res://components/蹦床/trampoline.gd").new()
+	var top := 1600.0
+	pad.position = Vector2(160, top)
+	pad.cells = Vector2i(20, 1)
+	pad.launch_height = 8.0
+	game.add_child(pad)
+	pad.prepare(game)
+	game.components.append(pad)
+	var rig = game.rig
+	var floor_y: float = top - rig.foot.radius
+	game.terrain.append({"rect": Rect2(0, top, 160, GRID), "gate": -1, "dock": false})
+	rig.place(Vector2(104, floor_y), true)
+	rig.head.vel.x = 235.0
+	rig.foot.vel.x = 235.0
+	for i in 100:
+		rig.step(DT, 1.0, false, false, game._on_action, game._collide)
+	_check("walk onto flush mat without kick or bounce", pad.squash == 0.0
+		and rig.foot.pos.x > 190.0 and is_equal_approx(rig.foot.pos.y, floor_y))
+	game.terrain.clear()
+	rig.place(Vector2(160 - rig.foot.radius + 1, top + 8), false)
+	rig.foot.vel.x = 235.0
+	game._collide(rig.foot, true)
+	_check("mat side blocks without launching", pad.squash == 0.0 and rig.foot.vel.is_zero_approx())
+	for scenario in ["light", "high", "fast", "slam", "diagonal", "split", "custom", "legacy"]:
+		pad.reset_state()
+		pad.launch_height = 8.0
+		if scenario == "custom":
+			pad.launch_height = 5.5
+		if scenario == "legacy":
+			pad.launch_height = -1.0
+			pad.min_launch = 480.0
+		var expected: float = pad.launch_height if scenario != "legacy" else 480.0 ** 2 / (2 * rig.gravity * GRID)
+		var drop: float = 0.8 if scenario == "light" else (60 if scenario == "high" else 10) * GRID
+		rig.place(Vector2(240, floor_y - drop), false)
+		if scenario == "fast":
+			rig.head.vel.y = 2000.0
+			rig.foot.vel.y = 2000.0
+		if scenario == "slam":
+			rig.charge = 1.0
+			rig.charging = true
+		if scenario == "diagonal":
+			rig.head.vel.x = 130.0
+			rig.foot.vel.x = 130.0
+		if scenario == "split":
+			rig.split = true
+			rig.head.pos.x = 30.0
+		var peak := 0.0
+		for i in 800:
+			pad.tick(game, DT)
+			rig.step(DT, 0.0, false, false, game._on_action, game._collide)
+			if pad.fired_at < 0.0:
+				continue
+			if pad.clock == pad.fired_at and scenario == "diagonal":
+				_check("diagonal launch keeps horizontal inertia", rig.foot.vel.x > 100.0)
+			if pad.clock == pad.fired_at and scenario == "split":
+				_check("split launch leaves free half alone", rig.head.vel.y > 0.0)
+			peak = maxf(peak, (floor_y - rig.foot.pos.y) / GRID)
+			if rig.foot.vel.y >= 0.0:
+				break
+		_check("trampoline height " + scenario, absf(peak - expected) < 0.02,
+			"%.3f / %.3f cells" % [peak, expected])
+	# 短行程内，第二次落垫可能早于箱子冷却结束。
+	pad.reset_state()
+	pad.launch_height = 0.5
+	pad.cooldown = 0.5
+	rig.place(Vector2(240, floor_y - 1.0), false)
+	var launches := 0
+	for i in 100:
+		pad.tick(game, DT)
+		rig.step(DT, 0.0, false, false, game._on_action, game._collide)
+		if pad.clock == pad.fired_at:
+			launches += 1
+	_check("each fresh landing launches during box cooldown", launches == 2)
+	game.free()
 
 
 func _one_way() -> void:
@@ -1627,6 +1713,49 @@ func _web_reference() -> void:
 		stable = stable and reference_rig.head.vel.is_finite() and reference_rig.foot.vel.is_finite()
 		stable = stable and reference_rig.head.pos.distance_to(reference_rig.foot.pos) <= reference_rig.MAX_LENGTH + 1.0
 	_check("45-second fixed-step physics stays finite and connected", stable)
+	reference_rig = null
+
+
+func _vertical_air_slam() -> void:
+	print("\n[+] vertical air slam")
+	reference_rig = RigScript.new()
+	reference_rects.clear()
+	for steer in [-1.0, 1.0]:
+		reference_rig.place(Vector2(120, 200), false)
+		reference_rig.posture_up = Vector2.UP.rotated(0.5 * steer)
+		reference_rig.head.pos = reference_rig.foot.pos + reference_rig.posture_up * 34.0
+		reference_rig.head.vel = Vector2(780.0 * steer, 900.0)
+		reference_rig.foot.vel = Vector2(850.0 * steer, 900.0)
+		reference_rig.charge = 1.0
+		reference_rig.charging = true
+		var mass: float = reference_rig.head.mass + reference_rig.foot.mass
+		var start_x: float = (reference_rig.head.pos.x * reference_rig.head.mass
+			+ reference_rig.foot.pos.x * reference_rig.foot.mass) / mass
+		_reference_step(1, steer)
+		_check("tilted slam clears sideways speed immediately",
+			absf(reference_rig.head.vel.x) < 0.001 and absf(reference_rig.foot.vel.x) < 0.001)
+		_reference_step(23, steer)
+		var end_x: float = (reference_rig.head.pos.x * reference_rig.head.mass
+			+ reference_rig.foot.pos.x * reference_rig.foot.mass) / mass
+		_check("held steering cannot move the center of mass sideways during a slam",
+			absf(end_x - start_x) < 0.001 and absf(reference_rig.center_velocity().x) < 0.001,
+			"horizontal displacement %.3f px" % (end_x - start_x))
+		_check("a vertical slam preserves a faster existing fall",
+			reference_rig.center_velocity().y >= 900.0)
+
+	reference_rects.assign([Rect2(-10000, 350, 20000, 30)])
+	reference_rig.place(Vector2(120, 260), false)
+	reference_rig.charge = 1.0
+	reference_rig.charging = true
+	_reference_step(1, 1.0)
+	var airborne_steps := 0
+	while airborne_steps < 120 and not reference_rig.foot.grounded:
+		_reference_step(1, 1.0)
+		airborne_steps += 1
+	_check("slam reaches the floor vertically while holding right",
+		reference_rig.foot.grounded and absf(reference_rig.foot.pos.x - 120.0) < 0.001)
+	_reference_step(24, 1.0)
+	_check("steering resumes after the slam lands", reference_rig.foot.pos.x > 122.0)
 	reference_rig = null
 
 

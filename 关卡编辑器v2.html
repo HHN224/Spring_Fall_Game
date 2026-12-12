@@ -269,8 +269,7 @@ const GRAV_ENERGY = 1000.0;
 const SAVE_KEY = 'coilfall_level_editor_v2_spring_feel';
 const FIXED = {
   headMass:1, footMass:1.35,
-  groundHorizontal:396, airHorizontal:1400,
-  curvedFriction:120, supportSpeed:200,
+  airHorizontal:1400, supportSpeed:200,
   rodExtendSpeed:120, rodSettleSpeed:16, rodContractSpeed:100,
   // 混合胡克弹簧内部常数（纵向真弹簧 + 横向轻微弹性跟随，绝不影响高度与起跳方向）
   springRestK:420, springRestDamp:14,
@@ -306,8 +305,6 @@ const TUNING = [
   {k:'launchImpulse', label:'空中砸地力度', min:300, max:3000, step:10, def:1160, unit:'', group:'伸缩与重力'},
   {k:'chargeRate', label:'蓄力速率', min:0.5, max:8, step:0.1, def:3, unit:'/s', group:'伸缩与重力'},
   {k:'walkSpeed', label:'步行速度', min:60, max:600, step:5, def:235, unit:'px/s', group:'移动'},
-  {k:'groundAccel', label:'地面加速', min:100, max:2000, step:10, def:1000, unit:'px/s²', group:'移动'},
-  {k:'groundBrake', label:'地面制动', min:200, max:6000, step:50, def:3200, unit:'px/s²', group:'移动'},
   {k:'airBoostLimit', label:'连跳额外速度上限', min:0, max:FIXED.airHorizontal, step:5, def:325, unit:'px/s', group:'移动', live:true,
     note:'限制空中左右输入在步行速度之上能额外增加多少。设为 0 时仍能加速到步行速度。'},
   {k:'splitAirSpeedLimit', label:'分体空中横向速度', min:60, max:FIXED.airHorizontal, step:5, def:560, unit:'px/s', group:'移动', live:true,
@@ -351,11 +348,12 @@ const KINDS = {
                params:[{k:'hold',label:'撕开长度',min:40,max:240,step:1,def:208},
                        {k:'peel_time',label:'揭膜时间',min:0.02,max:0.5,step:0.01,def:0.10}]},
   trampoline: {name:'蹦床',     group:'comp', sw:'#13232e', desc:'弹射', strip:18, scene:'components/蹦床/trampoline.tscn', defCells:[2,1],
-               params:[{k:'bounce',label:'弹性',min:0,max:2,step:0.05,def:1.05},
-                       {k:'min_launch',label:'最低弹速',min:0,max:2000,step:10,def:620},
-                       {k:'max_launch',label:'最高弹速',min:100,max:3000,step:10,def:1500},
-                       {k:'min_impact',label:'最小冲击',min:0,max:400,step:5,def:110},
-                       {k:'cooldown',label:'冷却',min:0,max:0.5,step:0.01,def:0.10}]},
+               params:[{k:'launch_height',label:'弹射高度（格）',min:0,max:625,step:0.01,def:8},
+                       {k:'bounce',label:'箱子弹性',min:0,max:2,step:0.05,def:1.05},
+                       {k:'min_launch',label:'箱子最低弹速',min:0,max:2000,step:10,def:620},
+                       {k:'max_launch',label:'箱子最高弹速',min:100,max:3000,step:10,def:1500},
+                       {k:'min_impact',label:'箱子最小冲击',min:0,max:400,step:5,def:110},
+                       {k:'cooldown',label:'箱子冷却（秒）',min:0,max:0.5,step:0.01,def:0.10}]},
   one_way:    {name:'单向平台', group:'comp', sw:'#1d3440', desc:'单面碰撞', scene:'components/单向平台/one_way_platform.tscn', defCells:[3,1],
                params:[{k:'solid_face',label:'实体面',type:'enum',opts:['顶','底','左','右'],def:0}]},
   breakable:  {name:'可破碎板', group:'comp', sw:'#5c3a2e', desc:'各方向冲击碎裂', scene:'components/可破碎平台/breakable_platform.tscn', defCells:[2,1],
@@ -377,9 +375,8 @@ const KINDS = {
                        {k:'friction',label:'摩擦',min:0,max:3000,step:20,def:1400},
                        {k:'push_scale',label:'推动比',min:0,max:1.5,step:0.05,def:0.85},
                        {k:'frozen',label:'冻结',type:'bool',def:false}]},
-  ice:        {name:'冰面',     group:'comp', sw:'#8fd7ff', desc:'打滑', strip:16, scene:'components/冰面/ice_floor.tscn', defCells:[3,1],
-               params:[{k:'traction',label:'抓地',min:0,max:1,step:0.01,def:0.15},
-                       {k:'speed_scale',label:'速度倍率',min:0.5,max:2.5,step:0.01,def:1.5},
+  ice:        {name:'冰面',     group:'comp', sw:'#8fd7ff', desc:'箱子打滑', strip:16, scene:'components/冰面/ice_floor.tscn', defCells:[3,1],
+               params:[{k:'speed_scale',label:'玩家速度倍率',min:0.5,max:2.5,step:0.01,def:1.5},
                        {k:'block_friction',label:'箱子摩擦',min:0,max:1,step:0.01,def:0.02}]},
   conveyor:   {name:'传送带',   group:'comp', sw:'#101c24', desc:'运送', strip:16, scene:'components/传送带/conveyor.tscn', defCells:[4,1],
                params:[{k:'direction',label:'方向',type:'enum',opts:['左','右','上','下'],def:1},
@@ -529,9 +526,10 @@ function readTuning(data, fallback){
 
 function readProject(data){
   if (!Array.isArray(data?.rooms) || !data.rooms.length) throw new Error('存档至少需要一个房间');
+  const tuning = readTuning(data.tuning);
   return {
     v:2,
-    tuning:readTuning(data.tuning),
+    tuning,
     rooms:data.rooms.map((room, index) => {
       if (!Array.isArray(room?.entities)) throw new Error(`房间 ${index+1} 缺少积木列表`);
       const cols = clamp(Math.round(Number(room.cols) || 48), 8, 160);
@@ -558,6 +556,10 @@ function readProject(data){
           else if (param.type === 'bool'){ if (typeof value === 'boolean') params[param.k] = value; }
           else if (param.type === 'enum'){ if (Number.isInteger(Number(value))) params[param.k] = clamp(Number(value), 0, param.opts.length-1); }
           else if (!param.type && Number.isFinite(Number(value))) params[param.k] = clamp(Number(value), param.min, param.max);
+        }
+        if (type === 'trampoline' && entity.params?.launch_height == null){
+          // 旧存档按原最低弹速和当时的重力换算一次。
+          params.launch_height = Math.round(100 * params.min_launch**2 / (2*tuning.gravity*CELL))/100;
         }
         if (def.kind !== undefined) params.kind = def.kind;
         if (typeof entity.params?.channel === 'string') params.channel = entity.params.channel;
@@ -960,6 +962,12 @@ function boxArcContact(c, body, skin){
 
 function compDeepestContact(c, body, skin=0){
   if (c.type === 'arc') return boxArcContact(c, body, skin);
+  // 跨过或恰好落到垫面时，优先解算顶面，避免垫边的浅重叠被当成侧撞。
+  if (c.type === 'trampoline' && body.previousBottom <= c.rect.y && body.pos.y+body.hh >= c.rect.y
+      && body.pos.x+body.hw > c.rect.x && body.pos.x-body.hw < c.rect.x+c.rect.w){
+    return {normal:v(0,-1), penetration:body.pos.y+body.hh-c.rect.y,
+      point:v(clamp(body.pos.x,c.rect.x,c.rect.x+c.rect.w),c.rect.y),rect:c.rect};
+  }
   let best = null;
   for (const rect of compCollisionRects(c)){
     const info = boxContact(body, rect, skin);
@@ -972,7 +980,8 @@ function compDeepestContact(c, body, skin=0){
 function makeBody(x, y, width, height, mass){
   return {
     pos:v(x,y), vel:v(0,0), hw:width/2, hh:height/2, mass, grounded:false,
-    traction:1, brake:1, speedScale:1, carried:v(0,0), drag:0, gscale:1, surface:'',
+    previousBottom:y+height/2, trampolineRise:false,
+    speedScale:1, carried:v(0,0), drag:0, gscale:1, surface:'',
     contactNormal:v(0,0), support:false, supportNormal:v(0,0), supportTilts:false, supportContact:null, arcSupport:null,
     stuck:null, stuckPoint:v(0,0), stuckNormal:v(0,0), stickCool:0, pullTime:0, stickHold:210,
   };
@@ -1138,7 +1147,7 @@ class Sim {
     this.rig = {
       head:makeBody(x, y-t.standSpan, t.headWidth, t.headHeight, t.headMass),
       foot:makeBody(x, y, t.footWidth, t.footHeight, t.footMass),
-      charging:false, charge:0, tucked:false,
+      charging:false, charge:0, tucked:false, airSlamming:false, chargeInterruptedByTrampoline:false,
       facing:1, releaseGlow:0,
       rod:false, rodLength:t.standSpan, extending:false, launching:false, smallJumpRecovery:null,
       split:false, control:0, reelPlan:null, reelBlocked:0,
@@ -1201,6 +1210,8 @@ class Sim {
     const span = vsub(rig.foot.pos, rig.head.pos);
     const axis = vlen(span) > 1e-4 ? vnorm(span) : vscale(rig.postureUp,-1);
     rig.split = true;
+    rig.head.trampolineRise = rig.foot.trampolineRise = false;
+    rig.airSlamming = false;
     rig.control = 1;
     rig.smallJumpRecovery = null;
     rig.charging = false; rig.charge = 0; rig.rod = false; rig.arcCharge = null;
@@ -1545,19 +1556,16 @@ class Sim {
     rig.postureUp = vrot(v(0,-1),moveToward(angle,target,12*dt));
   }
 
-  curvedTraction(foot, normal, steer, dt){
-    const tangent = vrot(normal, Math.PI/2);
-    let vt = vdot(foot.vel, tangent);
-    const vn = vdot(foot.vel, normal);
-    if (steer !== 0){
-      const target = steer*this.tuning.walkSpeed*foot.speedScale;
-      const sameWay = vt*steer > 0;
-      if (!(sameWay && Math.abs(vt) > Math.abs(target)))
-        vt = moveToward(vt, target, 650*foot.traction*dt);
-    } else {
-      vt = moveToward(vt, 0, FIXED.curvedFriction*foot.brake*dt);
+  driveOnSurface(body, normal, steer, companion = null){
+    const tangent = v(-normal.y,normal.x);
+    const speed = vdot(body.vel,tangent);
+    const limit = this.tuning.walkSpeed * body.speedScale;
+    const target = steer === 0 ? 0 : (speed*steer > limit ? speed : steer*limit);
+    body.vel = vadd(body.vel,vscale(tangent,target-speed));
+    if (companion && !isStuck(companion)){
+      const companionSpeed = vdot(companion.vel,tangent);
+      companion.vel = vadd(companion.vel,vscale(tangent,target-companionSpeed));
     }
-    foot.vel = vadd(vscale(tangent,vt), vscale(normal,vn));
   }
 
   launchRadially({normal},speed){
@@ -1621,18 +1629,18 @@ class Sim {
   }
 
   releaseAirSlam(){
-    const {head,foot,charge,postureUp} = this.rig;
+    const {head,foot,charge} = this.rig;
     const load = Math.sqrt(charge);
     const falling = this.centerVelocity().y;
     const target = this.tuning.launchImpulse*this.tuning.jumpPower*0.48*load;
     const addDown = Math.max(0,target-falling);
-    // 反冲沿身体轴线。两端的反冲动量相抵，已有的伸展速度不会重复叠加。
-    const axis = vscale(vnorm(postureUp),-1);
+    // 两端沿世界竖直方向反冲，反冲动量相抵。
     const recoil = 220*load*(1+foot.mass/head.mass);
-    const extra = Math.max(0,recoil-vdot(vsub(foot.vel,head.vel),axis));
+    const extra = Math.max(0,recoil-(foot.vel.y-head.vel.y));
     const total = head.mass+foot.mass;
-    head.vel = vsub(vadd(head.vel,v(0,addDown)),vscale(axis,extra*foot.mass/total));
-    foot.vel = vadd(vadd(foot.vel,v(0,addDown)),vscale(axis,extra*head.mass/total));
+    head.vel = v(0,head.vel.y+addDown-extra*foot.mass/total);
+    foot.vel = v(0,foot.vel.y+addDown+extra*head.mass/total);
+    this.rig.airSlamming = true;
   }
 
   centerVelocity(){
@@ -1648,6 +1656,12 @@ class Sim {
   rigStep(dt, steer, hold, retract){
     const t = this.tuning, rig = this.rig;
     if (!rig) return;
+    // 进入蹦床时已按住的蓄力键要先松开，才会开始下一次蓄力。
+    if (!hold) rig.chargeInterruptedByTrampoline = false;
+    hold = hold && !rig.chargeInterruptedByTrampoline;
+    for (const body of [rig.head,rig.foot]){
+      if (body.vel.y >= 0 || hold || retract) body.trampolineRise = false;
+    }
     rig.reelBlocked = Math.max(rig.reelBlocked-dt,0);
     if (rig.reelPlan){
       this.reelStep(dt);
@@ -1665,16 +1679,7 @@ class Sim {
     this.tickSticky(dt, steer);
 
     const upperControl = rig.split && rig.control === 1;
-    const footSteer = upperControl ? 0 : steer;
     if (rig.split){
-      if (upperControl){
-        if (rig.head.grounded){
-          const accel = steer ? t.groundAccel*rig.head.traction : t.groundBrake*rig.head.brake;
-          rig.head.vel.x = moveToward(rig.head.vel.x,steer*t.walkSpeed*rig.head.speedScale+rig.head.carried.x,accel*dt);
-        } else {
-          rig.head.vel.x = this.airSteer(rig.head.vel.x,steer,t.splitAirSpeedLimit,dt);
-        }
-      }
       rig.charging = false; rig.charge = 0; rig.tucked = false;
     } else {
       const headStuck = isStuck(rig.head), footStuck = isStuck(rig.foot);
@@ -1759,6 +1764,8 @@ class Sim {
         const fAxial = clamp(-kA * (axialLen - targetLen) - dampA * axialVel, -35000, 35000);
         const fLat = clamp(-FIXED.springLateralK * latOff - FIXED.springLateralDamp * latVel, -20000, 20000);
         const springF = vadd(vscale(up, fAxial), vscale(lat, fLat));
+        // 自由上升期间保持垂直间距，避免落垫时的弹簧形变改变脚底最高点。
+        if (rig.foot.trampolineRise && rig.head.trampolineRise) springF.y = 0;
         if (!headStuck) rig.head.vel = vadd(rig.head.vel, vscale(springF, dt / rig.head.mass));
         if (!footStuck) rig.foot.vel = vsub(rig.foot.vel, vscale(springF, dt / rig.foot.mass));
       }
@@ -1770,35 +1777,66 @@ class Sim {
       for (const body of [rig.head,rig.foot]) body.vel.y += t.gravity*body.gscale*dt;
 
     if (steer !== 0) rig.facing = Math.sign(steer);
-    const beforeTraction = {...rig.foot.vel};
-    const curved = rig.foot.support && rig.foot.supportTilts
-      && vlen(rig.foot.supportNormal) > 0 && Math.abs(rig.foot.supportNormal.x) > 0.001;
-    if (rig.arcCharge){
+    const isCurved = body => body.support && body.supportTilts
+      && vlen(body.supportNormal) > 0 && Math.abs(body.supportNormal.x) > 0.001;
+    const stopGroundedBody = (body, bodySteer) =>
+      !radialLaunch && !isStuck(body) && body.grounded && !isCurved(body) && bodySteer === 0;
+
+    let holdHeadStopped = false;
+    let holdFootStopped = false;
+
+    if (rig.split){
+      const headSteer = upperControl ? steer : 0;
+      const footSteer = upperControl ? 0 : steer;
+      for (const [body, bodySteer] of [[rig.head, headSteer], [rig.foot, footSteer]]){
+        if (isStuck(body)) continue;
+        if (isCurved(body)){
+          if (bodySteer !== 0) this.driveOnSurface(body, body.supportNormal, bodySteer);
+        } else if (body.grounded){
+          const normal = (body.support && vlen(body.supportNormal) > 0) ? body.supportNormal : v(0,-1);
+          this.driveOnSurface(body, normal, bodySteer);
+        } else {
+          body.vel.x = this.airSteer(body.vel.x, bodySteer, t.splitAirSpeedLimit, dt);
+        }
+      }
+      holdHeadStopped = stopGroundedBody(rig.head, headSteer);
+      holdFootStopped = stopGroundedBody(rig.foot, footSteer);
+    } else if (rig.airSlamming){
+      rig.head.vel.x = 0;
+      rig.foot.vel.x = 0;
+    } else if (rig.arcCharge){
       rig.foot.pos = {...rig.arcCharge.pos};
       rig.foot.vel = v(0,0);
-    } else if (!radialLaunch && rig.foot.grounded && !isStuck(rig.foot)){
+    } else if (!radialLaunch && (rig.foot.grounded || isCurved(rig.foot)) && !isStuck(rig.foot)){
+      const curved = isCurved(rig.foot);
       const normal = (rig.foot.support && vlen(rig.foot.supportNormal) > 0) ? rig.foot.supportNormal : v(0,-1);
       if (curved){
-        this.curvedTraction(rig.foot, rig.foot.supportNormal, footSteer, dt);
-      } else if (Math.abs(normal.x) > 0.001){
-        this.curvedTraction(rig.foot, normal, footSteer, dt);
+        if (steer !== 0) this.driveOnSurface(rig.foot, rig.foot.supportNormal, steer, rig.head);
       } else {
-        const traction = footSteer !== 0 ? t.groundAccel*rig.foot.traction : t.groundBrake*rig.foot.brake;
-        const top = footSteer*t.walkSpeed*rig.foot.speedScale + rig.foot.carried.x;
-        rig.foot.vel.x = moveToward(rig.foot.vel.x, top, traction*dt);
-        if (Math.abs(rig.foot.carried.y) > 0.5)
-          rig.foot.vel.y = moveToward(rig.foot.vel.y, rig.foot.carried.y, traction*dt);
+        this.driveOnSurface(rig.foot, normal, steer, steer !== 0 ? rig.head : null);
+        if (steer === 0){
+          // 脚部在平地急停；上身消除横向惯性并平顺回正到脚上方，不反推脚部滑动。
+          if (!isStuck(rig.head)){
+            const latErr = rig.foot.pos.x - rig.head.pos.x;
+            rig.head.vel.x = (rig.foot.vel.y < -1 || Math.abs(latErr) < 0.05) ? 0 : clamp(latErr * 18, -120, 120);
+          }
+          holdFootStopped = true;
+        }
       }
-    } else if (!radialLaunch && curved && !isStuck(rig.foot)){
-      this.curvedTraction(rig.foot, rig.foot.supportNormal, footSteer, dt);
+    } else if (!radialLaunch && rig.head.grounded && !isCurved(rig.head) && !isStuck(rig.head)){
+      const normal = (rig.head.support && vlen(rig.head.supportNormal) > 0) ? rig.head.supportNormal : v(0,-1);
+      this.driveOnSurface(rig.head, normal, steer, steer !== 0 ? rig.foot : null);
+      if (steer === 0){
+        if (!isStuck(rig.foot)){
+          const latErr = rig.head.pos.x - rig.foot.pos.x;
+          rig.foot.vel.x = (rig.head.vel.y < -1 || Math.abs(latErr) < 0.05) ? 0 : clamp(latErr * 18, -120, 120);
+        }
+        holdHeadStopped = true;
+      }
     } else if (!radialLaunch){
-      const limit = rig.split ? t.splitAirSpeedLimit : t.airSteerSpeedLimit;
-      rig.foot.vel.x = this.airSteer(rig.foot.vel.x,footSteer,limit,dt);
-    }
-    // 55% 水平速度同步传递给上身：跑动/急停时头有轻微 1~2px 自然惯性后倾，但高度纹丝不动且不往反方向弹
-    if (!rig.split && !rig.arcCharge && !isStuck(rig.head)){
-      const dv = vsub(rig.foot.vel, beforeTraction);
-      rig.head.vel = vadd(rig.head.vel, v(dv.x * 0.55, dv.y));
+      const speed = this.airSteer(rig.foot.vel.x, steer, t.airSteerSpeedLimit, dt);
+      if (!isStuck(rig.head)) rig.head.vel.x += (speed - rig.foot.vel.x) * 0.55;
+      rig.foot.vel.x = speed;
     }
 
     const wasFootGrounded = rig.foot.grounded;
@@ -1806,15 +1844,18 @@ class Sim {
     const preFootVy = rig.foot.vel.y;
     const preHeadVy = rig.head.vel.y;
     const preCmVy = (preHeadVy * rig.head.mass + preFootVy * rig.foot.mass) / (rig.head.mass + rig.foot.mass);
+    const transportOf = body => body.grounded && body.vel.y >= 0 && !isStuck(body) ? body.carried : v(0,0);
+    // 支撑面的运输量只影响本步位移，合体时头脚一起移动。
+    const footTransport = rig.airSlamming || radialLaunch || rig.arcCharge ? v(0,0) : transportOf(rig.foot);
+    const headTransport = rig.split ? transportOf(rig.head) : footTransport;
     for (const body of [rig.head, rig.foot]){
       if (rig.arcCharge && body === rig.foot) continue;
       if (body.drag > 0 && !radialLaunch){
         const k = 1+body.drag*dt;
         body.vel = vscale(body.vel,1/k);
       }
-      const maxH = (rig.split || !(rig.foot.grounded || rig.head.grounded) || rig.releaseGlow > 0)
-        ? FIXED.airHorizontal : FIXED.groundHorizontal;
-      body.vel = vclamp(body.vel, v(-maxH,-2200), v(maxH,2400));
+      const minY = body.trampolineRise ? Math.min(-2200,body.vel.y) : -2200;
+      body.vel = vclamp(body.vel, v(-FIXED.airHorizontal,minY), v(FIXED.airHorizontal,2400));
       body.grounded = false;
       body.contactNormal = v(0,0);
       body.support = false;
@@ -1828,7 +1869,9 @@ class Sim {
         body.grounded = true;
         continue;
       }
-      let next = vadd(body.pos, vscale(body.vel,dt));
+      body.previousBottom = body.pos.y + body.hh;
+      const transport = body === rig.foot ? footTransport : headTransport;
+      let next = vadd(body.pos, vscale(vadd(body.vel,transport),dt));
       if (!rig.split) next = this.springBlock(body, body.pos, next);
       body.pos = next;
       this.collide(body, true);
@@ -1853,6 +1896,11 @@ class Sim {
         if (!isStuck(body) && !(rig.arcCharge && body === rig.foot)) this.collide(body,false);
       }
     }
+    // 弹簧约束或半身相撞可能给地面静止的一半带来微弱横速，落地无输入时保持停稳。
+    if (holdHeadStopped && rig.head.grounded) rig.head.vel.x = 0;
+    if (holdFootStopped && rig.foot.grounded) rig.foot.vel.x = 0;
+    if (rig.foot.grounded || rig.head.grounded || rig.foot.support || rig.head.support || rig.launching)
+      rig.airSlamming = false;
   }
 
   /* ── 弹簧不能拽穿实体方块 ── */
@@ -1884,7 +1932,7 @@ class Sim {
   }
   blocksSpring(c){ return c.type === 'solid_block' && c.active && !c.retired; }
   compSkin(c){
-    if (c.type === 'trampoline' || c.type === 'ice' || c.type === 'conveyor') return 1;
+    if (c.type === 'ice' || c.type === 'conveyor') return 1;
     return 0;
   }
 
@@ -1898,7 +1946,7 @@ class Sim {
   /* ── 碰撞主入口：组件 → 物块 → 地形 ── */
   collide(body, allowImpact){
     if (allowImpact){
-      body.traction = 1; body.brake = 1; body.speedScale = 1;
+      body.speedScale = 1;
       body.carried = v(0,0); body.surface = ''; body.drag = 0; body.gscale = 1;
     }
     for (const c of this.comps){
@@ -1918,6 +1966,11 @@ class Sim {
         let bounce = (allowImpact && incoming < -220) ? 0.12 : 0;
         if (c.type === 'trampoline' || c.type === 'arc' || this.rig.split) bounce = 0;
         body.vel = vsub(body.vel, vscale(normal, incoming*(1+bounce)));
+      }
+      if (c.type === 'trampoline' && normal.y === -1){
+        if (allowImpact && incoming <= 0) this.launchFromTrampoline(c,body);
+        // 已向上弹离时，贴着垫面的约束检查不能重新标记为着地。
+        if (body.trampolineRise && body.vel.y < 0) continue;
       }
       if (normal.y < -0.65){
         body.grounded = true;
@@ -1978,27 +2031,33 @@ class Sim {
         if (this.stick(body, body.pos, info.normal, c, Number(c.e.params.hold ?? 208))) c.flash = 1;
         break;
       }
-      case 'trampoline': {
-        if (!allowImpact) break;
-        const minImpact = Number(c.e.params.min_impact ?? 110);
-        if (speed < minImpact || c.clock-c.firedAt < Number(c.e.params.cooldown ?? 0.10)) break;
-        c.firedAt = c.clock;
-        const launch = clamp(speed*Number(c.e.params.bounce ?? 1.05),
-          Number(c.e.params.min_launch ?? 620), Number(c.e.params.max_launch ?? 1500));
-        const impulse = vscale(info.normal,launch);
-        body.vel = vadd(body.vel,impulse);
-        if (!this.rig.split){
-          const other = body === this.rig.head ? this.rig.foot : this.rig.head;
-          other.vel = vsub(other.vel,vscale(info.normal,Math.min(0,vdot(other.vel,info.normal))));
-          other.vel = vadd(other.vel,impulse);
-          this.rig.launching = true;
-          this.rig.smallJumpRecovery = null;
-        }
-        c.squash = 1;
-        break;
-      }
       case 'goal': if (!c.lit && info.normal.y < -0.65) c.lit = true; break;
     }
+  }
+
+  launchFromTrampoline(c, body){
+    const height = Number(c.e.params.launch_height ?? DEFAULT_PARAMS.trampoline.launch_height)*CELL;
+    if (height <= 0) return;
+    const rig = this.rig, gravity = this.tuning.gravity;
+    // 每个物理步先加重力再位移，补偿半步重力以对齐抛物线顶点。
+    const launch = Math.sqrt(2*gravity*height)+gravity*PHYSICS_STEP/2;
+    body.vel.y = -launch;
+    body.trampolineRise = true;
+    if (!rig.split){
+      const other = body === rig.head ? rig.foot : rig.head;
+      if (!isStuck(other)){
+        other.vel.y = -launch;
+        other.trampolineRise = true;
+      }
+      if (rig.charging) rig.chargeInterruptedByTrampoline = true;
+      rig.charging = false;
+      rig.charge = 0;
+      rig.airSlamming = false;
+      rig.launching = true;
+      rig.smallJumpRecovery = null;
+    }
+    c.firedAt = c.clock;
+    c.squash = 1;
   }
 
   breakComp(c, at=v(0,0), normal=v(0,-1), impactEnergy=null){
@@ -2064,8 +2123,6 @@ class Sim {
     const p = c.e.params || {};
     switch (c.type){
       case 'ice':
-        body.traction = Number(p.traction ?? 0.15);
-        body.brake = 0.02;
         body.speedScale = Number(p.speed_scale ?? 1.5);
         body.surface = 'ice';
         break;
@@ -2924,6 +2981,7 @@ function renderInspector(){
     }
     if (def.thin || def.strip) html += `<div class="insNote">薄条组件：高度只有一条碰撞条（地形 24 px，组件 ${def.strip||24} px），格子高按 1 处理。</div>`;
     if (e.type === 'spawn') html += `<div class="insNote">出生点标记指向<b>地板那一格</b>：脚底会落在这个格子的上沿。</div>`;
+    if (e.type === 'trampoline') html += '<div class="insNote">踩上顶面立即弹高指定格数，保留横向惯性。正在蓄力时会打断这次蓄力。0 格关闭玩家弹射。</div>';
     for (const pd of def.params || []) html += renderParamInput(e, pd);
     const canChannel = CHANNEL_KINDS.has(e.type);
     if (e.type === 'breakable' || e.type === 'gate'){
@@ -4379,7 +4437,7 @@ function loadRoomJson(){
       const applyTuning = box.querySelector('#roomImportTuning')?.checked;
       let imported;
       try {
-        imported = readProject({rooms:[data.rooms[Number(list.value)]],tuning:applyTuning ? data.tuning : undefined});
+        imported = readProject({rooms:[data.rooms[Number(list.value)]],tuning:data.tuning ?? proj.tuning});
       } catch (err) {
         const error = box.querySelector('#roomImportError');
         error.textContent = err.message;
@@ -4412,6 +4470,7 @@ document.getElementById('btnHelp').addEventListener('click', ()=>showHelp('怎�
 
 <b>② 试玩</b>（顶栏 ▶）
 　<span class="key">A</span><span class="key">D</span> 移动　<span class="key">S</span> 蓄力松开发射　
+　地面方向键即按即走、松开即停（分体后地面未控半身也会停稳），空中保留横向惯性。
 　<span class="key">C</span> 收杆　<span class="key">Space</span> 小跳　
 　<span class="key">F</span> 分体并控制上身（短按切换 / 长按合体）　<span class="key">E</span> 对话　
 　<span class="key">R</span> 重生　<span class="key">Shift+R</span> 整关重置
@@ -4458,7 +4517,7 @@ const TEMPLATES = {
       {type:'spawn', cx:2, cy:floor, cw:1, ch:1, params:{}},
       {type:'ice', cx:6, cy:floor, cw:4, ch:1, params:{}},
       {type:'conveyor', cx:11, cy:floor, cw:4, ch:1, params:{}},
-      {type:'trampoline', cx:17, cy:floor, cw:2, ch:1, params:{}},
+      {type:'trampoline', cx:17, cy:floor, cw:2, ch:1, params:{...DEFAULT_PARAMS.trampoline}},
       {type:'impact_plate', cx:21, cy:floor, cw:2, ch:1, params:{trigger_mode:1, channel:'a'}},
       {type:'piston', cx:25, cy:37, cw:2, ch:2, params:{axis:1, channel:'a', mode:2}},
       {type:'breakable', cx:30, cy:floor, cw:2, ch:1, params:{}},

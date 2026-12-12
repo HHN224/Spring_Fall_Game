@@ -72,7 +72,7 @@ var stations := [
 			["sticky_platform", Vector2i(10, 3), Vector2i(1, 3), {}],
 			["solid_block", Vector2i(5, 4), Vector2i(3, 1), {}],
 		]],
-	[1, 0, "蹦床", "落在苔绿色垫面上会按冲击速度反弹。\n跳上去顶碎上方那块单向裂纹板。",
+	[1, 0, "蹦床", "从空中落在苔绿色垫面上会弹到固定高度。\n跳上去顶碎上方那块单向裂纹板。",
 		Vector2i(1, 6), [
 			["trampoline", Vector2i(1, 6), Vector2i(4, 1), {}],
 			["breakable_platform", Vector2i(1, 2), Vector2i(4, 1),

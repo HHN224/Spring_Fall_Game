@@ -1,24 +1,17 @@
 @tool
 extends "res://components/map_component.gd"
 
-## 蹦床 / Trampoline
-##
-## Reflects any body that hits it hard enough. The rig's solver already removes
-## the incoming velocity component, so the trampoline only has to add the
-## outgoing one: restitution × impact, never less than min_launch.
-##
-## A soft landing (below min_impact) is ignored, otherwise simply standing on the
-## pad would bounce the player forever.
-
+## 玩家从上方落到垫面时弹起的高度（格）。-1 兼容旧场景，按原最低弹速换算。
+@export_range(-1.0, 625.0, 0.01) var launch_height := -1.0
+## 以下弹性、速度上下限和冲击门槛只用于箱子。
 @export var bounce := 1.05:
 	set(value):
 		bounce = maxf(value, 0.0)
 		_redraw()
 @export var min_launch := 620.0
 @export var max_launch := 1500.0
-## Impacts slower than this are treated as ordinary ground.
 @export var min_impact := 110.0
-## Seconds before the pad can fire again.
+## 弹射后再次弹起箱子的冷却时间（秒）。玩家每次重新落垫均可触发。
 @export var cooldown := 0.10
 
 var squash := 0.0
@@ -29,16 +22,43 @@ func own_bounce() -> bool:
 	return true
 
 
+# 圆形脚碰到垫角时，斜法线会把平走转成极小的跳跃，随后误触发弹射。
+# 顶面接触统一按水平面解算，侧面和底面仍是普通实体碰撞。
+func deepest_contact(centre: Vector2, radius: float, skin := 0.0) -> Dictionary:
+	var rect := collision_rect()
+	var top := rect.position.y
+	var info := circle_rect(centre, radius, rect, skin)
+	if info.is_empty():
+		# 正好落到切点时也要在本步处理，否则下一步已无法区别落地和平走。
+		if centre.y + radius == top and centre.x >= rect.position.x and centre.x <= rect.end.x:
+			return {"normal": Vector2.UP, "penetration": 0.0, "point": Vector2(centre.x, top), "inside": false}
+	elif info.normal.y < -0.65:
+		info.normal = Vector2.UP
+		info.penetration = maxf(centre.y + radius - top, 0.0)
+	return info
+
+
 func on_hit(g: Node, body, info: Dictionary) -> void:
-	if not bool(info.get("allow_impact", true)):
+	# 只响应从上方跨过垫面的那一步。平走、静止和约束修正都不会触发。
+	if not bool(info.get("allow_impact", true)) or info.normal != Vector2.UP:
 		return
-	if info.speed < min_impact:
+	if body.previous_bottom >= collision_rect().position.y:
 		return
-	if clock - fired_at < cooldown:
+	var rig = g.rig if g != null else null
+	var gravity: float = rig.gravity if rig != null else 960.0
+	var speed := sqrt(2.0 * gravity * launch_height * CELL) if launch_height >= 0.0 else min_launch
+	if speed <= 0.0:
 		return
 	fired_at = clock
-	var launch := clampf(info.speed * bounce, min_launch, max_launch)
-	body.vel += info.normal * launch
+	# 积分先加重力再位移，补偿半步重力。
+	var launch := speed + gravity / (2.0 * Engine.physics_ticks_per_second)
+	body.vel.y = -launch
+	body.trampoline_rise = true
+	if rig != null and not rig.split:
+		var other = rig.head if body == rig.foot else rig.foot
+		if not other.is_stuck():
+			other.vel.y = -launch
+			other.trampoline_rise = true
 	squash = 1.0
 	if g != null:
 		g.burst(info.point, MINT, 7, 210.0)
@@ -67,12 +87,8 @@ func tick(_g: Node, dt: float) -> void:
 
 func reset_state() -> void:
 	super.reset_state()
+	fired_at = -99.0
 	squash = 0.0
-
-
-## Flush with the tile grid, so a body resting on it is exactly tangent.
-func contact_skin() -> float:
-	return 1.0
 
 
 ## Only the mat is solid, so a pad can be laid straight onto the floor grid.
