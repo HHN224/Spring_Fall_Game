@@ -384,7 +384,7 @@ const KINDS = {
                        {k:'reverse_on_channel',label:'通道反转',type:'bool',def:true}]},
   damping:{name:'缓冲介质',group:'comp',sw:'#3f6f88',desc:'可穿过，减少动量',
     scene:'components/缓冲介质/damping_medium.tscn',defCells:[4,3],params:DAMPING_PARAMS},
-  moving_platform:{name:'移动平台',group:'comp',sw:'#416985',desc:'沿轨迹载人和箱子',
+  moving_platform:{name:'移动平台',group:'comp',sw:'#416985',desc:'沿轨迹穿墙，可载人和推箱',
     scene:'components/移动平台/moving_platform.tscn',strip:10,defCells:[4,1],params:MOTION_PARAMS},
   moving_damping:{name:'移动缓冲块',group:'comp',sw:'#7ed7cf',desc:'可穿过的移动缓冲区',
     scene:'components/缓冲介质/moving_damping_medium.tscn',defCells:[4,3],params:[...MOTION_PARAMS,...DAMPING_PARAMS]},
@@ -2295,23 +2295,25 @@ class Sim {
     }
     return rects;
   }
-  moveBlockChain(origin, dir, distance, driver = null, piston = null, dt = 0){
-    const solids = this.blockSolids(piston,false);
-    if (piston) solids.push(piston.rect);
-    const queue = [{block:driver,rect:origin,gap:0}];
-    const gaps = new Map([[driver,0]]);
+  solidTravel(rect,dir,distance,solids){
+    let travel = distance;
+    for (const solid of solids) travel = Math.min(travel,forwardGap(rect,solid,dir));
+    const stop = this.oneWayStop(rect,vscale(dir,travel));
+    return travel*(stop?.time ?? 1);
+  }
+
+  moveBlockChain(origin,dir,distance,{driver=null,source=null,dt=0,riders=[]}={}){
+    const solids = this.blockSolids(source,false);
+    if (source?.type === 'piston') solids.push(source.rect);
+    const queue = [{block:driver,rect:origin,gap:0}, ...riders.map(block=>({block,rect:block,gap:0}))];
+    const gaps = new Map(queue.map(({block,gap})=>[block,gap]));
     let limit = distance;
     while (queue.length){
       queue.sort((a,b)=>b.gap-a.gap);
       const {block,rect,gap} = queue.pop();
       if (gap >= limit) break;
       if (gap > gaps.get(block)) continue;
-      if (block){
-        for (const solid of solids) limit = Math.min(limit,gap+forwardGap(rect,solid,dir));
-        const travel = limit-gap;
-        const stop = this.oneWayStop(rect,vscale(dir,travel));
-        if (stop) limit = gap+travel*stop.time;
-      }
+      if (block) limit = gap+this.solidTravel(rect,dir,limit-gap,solids);
       for (const other of this.blocks){
         if (!other.active || other === block) continue;
         const entry = gap+forwardGap(rect,other,dir);
@@ -2391,7 +2393,7 @@ class Sim {
       b.landedSpeed = 0;
       const dx = b.vx*dt;
       if (dx !== 0){
-        const advance = this.moveBlockChain(b,v(Math.sign(dx),0),Math.abs(dx),b,null,dt);
+        const advance = this.moveBlockChain(b,v(Math.sign(dx),0),Math.abs(dx),{driver:b,dt});
         b.vx = Math.sign(dx)*advance/dt;
       }
       const solids = this.blockSolids(b);
@@ -2528,12 +2530,14 @@ class Sim {
     motion.wait = Math.max(0,motion.wait-dt);
     if (length === 0 || motion.wait > 0) return;
     const target = automatic ? motion.target : Number(motion.powered);
-    const progress = moveToward(motion.progress,target,Number(p.move_speed ?? 96)*dt/length);
-    if (progress === motion.progress) return;
+    const desired = moveToward(motion.progress,target,Number(p.move_speed ?? 96)*dt/length);
+    if (desired === motion.progress) return;
+    const displacement = vscale(motion.travel,desired-motion.progress);
+    const fraction = c.type === 'moving_platform' ? this.carryPlatform(c,displacement) : 1;
+    if (fraction === 0) return;
+    const progress = lerp(motion.progress,desired,fraction);
     const offset = vscale(motion.travel,progress);
-    const next = {...motion.home,x:motion.home.x+offset.x,y:motion.home.y+offset.y};
-    if (c.type === 'moving_platform' && !this.carryPlatform(c,next)) return;
-    c.rect = next;
+    c.rect = {...motion.home,x:motion.home.x+offset.x,y:motion.home.y+offset.y};
     motion.progress = progress;
     if (automatic && progress === target){
       motion.target = 1-target;
@@ -2541,29 +2545,25 @@ class Sim {
     }
   }
 
-  carryPlatform(c,next){
+  carryPlatform(c,displacement){
     const {rect} = c;
-    const shift = v(next.x-rect.x,next.y-rect.y);
-    const {head,foot,split,reelPlan,arcCharge} = this.rig;
+    const distance = vlen(displacement), dir = vscale(displacement,1/distance);
     const onTop = (box,vy) => vy >= -0.01 && Math.abs(box.y+box.h-rect.y) <= 0.75
       && box.x < rect.x+rect.w && box.x+box.w > rect.x;
+    const riders = this.blocks.filter(b=>b.active && !b.frozen && onTop(b,b.vy));
+    const allowed = this.moveBlockChain(rect,dir,distance,{source:c,riders});
+    const {head,foot,split,reelPlan,arcCharge} = this.rig;
     const footRides = !reelPlan && !arcCharge && !isStuck(foot) && onTop(bodyRect(foot),foot.vel.y);
     const headRides = !reelPlan && !isStuck(head) && (split ? onTop(bodyRect(head),head.vel.y) : footRides);
-    const riders = this.blocks.filter(b=>b.active && !b.frozen && onTop(b,b.vy));
-    const solids = this.blockSolids(c).filter(box=>!riders.includes(box));
-    const shifted = r => ({...r,x:r.x+shift.x,y:r.y+shift.y});
-    const clear = (box, obstacles) => !obstacles.some(other=>rectsOverlap(
-      {x:box.x+0.005,y:box.y+0.005,w:box.w-0.01,h:box.h-0.01},other));
-    const oneWays = this.comps.filter(c=>c.type === 'one_way' && this.blocksBodies(c)).map(oneWayRect);
-    const clearRider = box => clear(shifted(box),solids) && (this.oneWayStop(box,shift)?.time ?? 1) >= 1;
-    if (!clear(next,solids) || !clear(next,oneWays)
-        || !(footRides ? clearRider(bodyRect(foot)) : clear(next,[bodyRect(foot)]))
-        || !(headRides ? clearRider(bodyRect(head)) : clear(next,[bodyRect(head)]))
-        || !riders.every(clearRider)) return false;
-    if (footRides) foot.pos = vadd(foot.pos,shift);
-    if (headRides) head.pos = vadd(head.pos,shift);
-    for (const b of riders){ b.x += shift.x; b.y += shift.y; }
-    return true;
+    if (allowed > 0 && (footRides || headRides)){
+      const solids = this.blockSolids(c);
+      const footTravel = footRides ? this.solidTravel(bodyRect(foot),dir,allowed,solids) : allowed;
+      const headTravel = headRides ? this.solidTravel(bodyRect(head),dir,allowed,solids) : allowed;
+      const jointTravel = Math.min(footTravel,headTravel);
+      if (footRides) foot.pos = vadd(foot.pos,vscale(dir,split ? footTravel : jointTravel));
+      if (headRides) head.pos = vadd(head.pos,vscale(dir,split ? headTravel : jointTravel));
+    }
+    return allowed/distance;
   }
 
   tickPiston(c, dt){
@@ -2588,7 +2588,7 @@ class Sim {
       const advance = c.pistonExtension*stroke-oldLength;
       if (advance > 0){
         const origin = pistonRodRect(c,c.pistonLastExtension);
-        const allowed = this.moveBlockChain(origin,pistonAxisDir(c),advance,null,c);
+        const allowed = this.moveBlockChain(origin,pistonAxisDir(c),advance,{source:c});
         c.pistonExtension = (oldLength+allowed)/stroke;
       }
     }
@@ -2715,14 +2715,24 @@ class Sim {
 }
 
 function forwardGap(mine,obstacle,dir){
-  const along = dir.x ? 'x' : 'y', size = dir.x ? 'w' : 'h';
-  const side = dir.x ? 'y' : 'x', width = dir.x ? 'h' : 'w';
-  if (Math.min(mine[side]+mine[width],obstacle[side]+obstacle[width])
-      <= Math.max(mine[side],obstacle[side])+0.0001) return Infinity;
-  const sign = dir[along], forward = sign > 0;
-  const far = rect => sign*(rect[along]+(forward ? rect[size] : 0));
-  if (far(obstacle) <= far(mine)+0.0001) return Infinity;
-  return Math.max(0,far(obstacle)-obstacle[size]-far(mine));
+  let enter = -Infinity, exit = Infinity, ahead = 0;
+  for (const [axis,size] of [['x','w'],['y','h']]){
+    const velocity = dir[axis];
+    const near = obstacle[axis]-mine[axis]-mine[size];
+    const far = obstacle[axis]+obstacle[size]-mine[axis];
+    if (velocity === 0){
+      if (near >= -0.0001 || far <= 0.0001) return Infinity;
+      continue;
+    }
+    const entry = (velocity > 0 ? near : far)/velocity;
+    if (entry > enter){
+      enter = entry;
+      ahead = velocity > 0 ? far-mine[size] : -near-mine[size];
+    }
+    exit = Math.min(exit,(velocity > 0 ? far : near)/velocity);
+  }
+  // Touching only at a corner, or moving out of an existing overlap, cannot push a box.
+  return ahead > 0.0001 && exit > Math.max(enter,0) ? Math.max(enter,0) : Infinity;
 }
 
 function verticalBlockOverlap(b,rect){
