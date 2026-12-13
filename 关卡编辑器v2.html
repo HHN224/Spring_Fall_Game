@@ -5172,7 +5172,7 @@ function drawChannelBadge(cx, cy, meta, highlighted, s){
   ctx.restore();
 }
 
-// 顶层通道叠加层：1) 仅对当前靠近/踩下/选中的单个通道画轻盈弧形信号脉冲（绝不常驻一团乱线）；2) 在所有绑定组件上绘制清晰色标编号
+// 顶层通道叠加层：零连线、不交叉，仅在所有绑定组件上绘制清晰的彩色编号徽标，并在靠近/通电/选中时同步点亮同号徽标光晕
 function drawChannelOverlay(isEditor){
   if (!proj || !proj.rooms) return;
   const s = view.scale;
@@ -5180,11 +5180,8 @@ function drawChannelOverlay(isEditor){
   const cvW = cv.width / dpr, cvH = cv.height / dpr;
   const layouts = roomLayout();
   const { focused, powered } = computeChannelFocus(isEditor);
-  const now = performance.now() * 0.001;
 
   const badgeItems = [];
-  const groups = new Map(); // key = ch -> { meta, switches:[], targets:[] }
-
   proj.rooms.forEach((room, ri) => {
     const [rx, ry] = w2s(layouts[ri].x0 * CELL, layouts[ri].y0 * CELL);
     const rw = room.cols * CELL * s, rh = room.rows * CELL * s;
@@ -5213,63 +5210,11 @@ function drawChannelOverlay(isEditor){
       }
       const isSel = isEditor && ri === activeRoom && typeof selection !== 'undefined' && selection.has(ei);
       const isLit = focused.has(meta.ch) || powered.has(meta.ch);
-      const item = { e, ri, meta, bx, by, px, py, pw, ph, isSel, isLit };
-      badgeItems.push(item);
-
-      let g = groups.get(meta.ch);
-      if (!g){ g = { meta, switches: [], targets: [] }; groups.set(meta.ch, g); }
-      if (e.type === 'impact_plate') g.switches.push(item);
-      else g.targets.push(item);
+      badgeItems.push({ e, ri, meta, bx, by, px, py, pw, ph, isSel, isLit });
     });
   });
 
-  // 1. 仅当玩家靠近/触发某个开关（或编辑态选中某个绑定项）时，只为该通道画一条轻盈半透明的弧线指向脉冲
-  ctx.save();
-  for (const [ch, g] of groups.entries()){
-    const isFocus = focused.has(ch);
-    const isActive = powered.has(ch);
-    if (!isFocus && !isActive) continue;
-    if (g.switches.length === 0 || g.targets.length === 0) continue;
-    const col = g.meta.color;
-    for (const sw of g.switches){
-      for (const tg of g.targets){
-        const dx = tg.bx - sw.bx, dy = tg.by - sw.by;
-        const dist = Math.hypot(dx, dy);
-        if (dist < 10) continue;
-        // 柔和单弯贝塞尔弧线，轻盈不杂乱
-        const bend = clamp(dist * 0.14, 14, 52) * (dx >= 0 ? -1 : 1);
-        const nx = -dy / dist, ny = dx / dist;
-        const cpx = (sw.bx + tg.bx) * 0.5 + nx * bend;
-        const cpy = (sw.by + tg.by) * 0.5 + ny * bend;
-
-        ctx.strokeStyle = hexA(col, isActive ? 0.62 : 0.42);
-        ctx.lineWidth = isActive ? 2.0 : 1.5;
-        ctx.setLineDash(isActive ? [] : [5, 5]);
-        ctx.beginPath();
-        ctx.moveTo(sw.bx, sw.by);
-        ctx.quadraticCurveTo(cpx, cpy, tg.bx, tg.by);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        // 2~3 颗沿弧线流向目标的光点，一眼看清“谁控制谁”
-        const pulseCount = dist > 160 ? 3 : 2;
-        const speed = isActive ? 1.05 : 0.65;
-        for (let k = 0; k < pulseCount; k++){
-          const t = (now * speed + k / pulseCount) % 1;
-          const mt = 1 - t;
-          const x = mt * mt * sw.bx + 2 * mt * t * cpx + t * t * tg.bx;
-          const y = mt * mt * sw.by + 2 * mt * t * cpy + t * t * tg.by;
-          ctx.fillStyle = '#ffffff';
-          ctx.beginPath();
-          ctx.arc(x, y, isActive ? 2.6 : 2.1, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-    }
-  }
-  ctx.restore();
-
-  // 2. 绘制所有通道色标编号徽标（在机关最上层，绝不被邻格裁切）
+  // 绘制所有通道色标编号徽标（在机关最上层，绝不被邻格裁切，无任何连线干扰）
   for (const it of badgeItems){
     drawChannelBadge(it.bx, it.by, it.meta, it.isLit, s);
     // 编辑态仅在选中该实体时显示原始通道名小提示，避免满屏文字重叠
