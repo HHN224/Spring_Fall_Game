@@ -4621,7 +4621,9 @@ function renderInspector(){
       html += '<div class="insNote">板面常驻力度条使用统一刻度。金色占比越大，所需力度越大。绿色是可破碎区间，上限设 0 表示不限。</div>';
     }
     if (canChannel){
-      html += `<div class="insRow"><label>通道</label><input type="text" data-e="channel" value="${escapeHtml(e.params.channel||'')}" style="width:120px"></div>`;
+      const chCol = entityChannelColor(e);
+      const swatch = chCol ? `<span title="同通道自动配色" style="display:inline-block;width:11px;height:11px;border-radius:50%;background:${chCol};box-shadow:0 0 6px ${chCol};vertical-align:middle;margin-right:6px;"></span>` : '';
+      html += `<div class="insRow"><label>${swatch}通道</label><input type="text" data-e="channel" value="${escapeHtml(e.params.channel||'')}" style="width:120px"></div>`;
     }
     if (def.scene){
       html += `<div class="insRow"><label>启用</label><input type="checkbox" data-e="active" ${e.params.active!==false?'checked':''}></div>`;
@@ -4975,6 +4977,194 @@ function drawEditor(){
 }
 
 /* @RELEASE_BLOCK:RENDER_START */
+/* ── 同通道防撞色配色表（贴合深蓝灰工业风，高区分度且不刺眼） ───────────────── */
+const CHANNEL_PALETTE = [
+  '#4ce8b8', // 薄荷青
+  '#ffaa5c', // 琥珀橙
+  '#6ec8ff', // 天际蓝
+  '#f4729e', // 珊瑚玫
+  '#c8e858', // 酸橙绿
+  '#b78cff', // 电光紫
+  '#ff6b6b', // 朱砂红
+  '#ffd859', // 暖金黄
+  '#5ae0e0', // 冰晶青
+  '#e891ff', // 兰花紫
+];
+function hslToHex(h, s, l){
+  s /= 100; l /= 100;
+  const k = n => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return '#' + [f(0), f(8), f(4)].map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+}
+let _chColorSig = '';
+let _chColorMap = new Map();
+function channelColorMap(){
+  if (!proj || !proj.rooms) return _chColorMap;
+  // 轻量签名：房间数 + 所有带通道的实体签名，变化时才重算图着色
+  const parts = [];
+  const chRooms = new Map(); // ch -> Set<roomIdx>
+  const chOrder = [];
+  for (let ri = 0; ri < proj.rooms.length; ri++){
+    const ents = proj.rooms[ri]?.entities || [];
+    for (let ei = 0; ei < ents.length; ei++){
+      const e = ents[ei];
+      if (!CHANNEL_KINDS.has(e.type)) continue;
+      const ch = String(e.params?.channel || '').trim();
+      if (!ch) continue;
+      parts.push(ri + ':' + ch);
+      if (!chRooms.has(ch)){ chRooms.set(ch, new Set()); chOrder.push(ch); }
+      chRooms.get(ch).add(ri);
+    }
+  }
+  const sig = parts.join('|');
+  if (sig === _chColorSig) return _chColorMap;
+  _chColorSig = sig;
+  const map = new Map();
+  // 贪心图着色：同一房间内不同通道绝不撞色，且尽量避免相邻房间撞色；同名通道全图颜色一致
+  for (const ch of chOrder){
+    const myRooms = chRooms.get(ch);
+    const sameUsed = new Set();
+    const adjUsed = new Set();
+    for (const [other, col] of map.entries()){
+      const oRooms = chRooms.get(other);
+      let same = false, adj = false;
+      for (const r of myRooms){
+        if (oRooms.has(r)){ same = true; break; }
+        if (oRooms.has(r - 1) || oRooms.has(r + 1)) adj = true;
+      }
+      if (same) sameUsed.add(col);
+      else if (adj) adjUsed.add(col);
+    }
+    let chosen = CHANNEL_PALETTE.find(c => !sameUsed.has(c) && !adjUsed.has(c));
+    if (!chosen) chosen = CHANNEL_PALETTE.find(c => !sameUsed.has(c));
+    if (!chosen){
+      for (let k = CHANNEL_PALETTE.length; k < CHANNEL_PALETTE.length + 64; k++){
+        const cand = hslToHex((k * 137.508) % 360, 76, 67);
+        if (!sameUsed.has(cand)){ chosen = cand; break; }
+      }
+    }
+    map.set(ch, chosen || CHANNEL_PALETTE[0]);
+  }
+  _chColorMap = map;
+  return map;
+}
+function entityChannelColor(e){
+  if (!e || !CHANNEL_KINDS.has(e.type)) return null;
+  const ch = String(e.params?.channel || '').trim();
+  if (!ch) return null;
+  return channelColorMap().get(ch) || CHANNEL_PALETTE[0];
+}
+
+function drawOneWayBar(e, px, py, pw, ph, s, isEditor){
+  const face = Number(e.params.solid_face ?? 0) | 0; // 0:顶(↑穿) 1:底(↓穿) 2:左(←穿) 3:右(→穿)
+  const horiz = face === 0 || face === 1;
+  const barT = horiz
+    ? Math.min(ph, clamp(6 * s, 4, 9))
+    : Math.min(pw, clamp(6 * s, 4, 9));
+  const rimT = Math.max(1.8, Math.min(2.6, barT * 0.36));
+
+  // 计算紧贴实体碰撞面的纤细条状矩形
+  let bx = px, by = py, bw = pw, bh = ph;
+  if (face === 0){ bh = barT; }
+  else if (face === 1){ by = py + ph - barT; bh = barT; }
+  else if (face === 2){ bw = barT; }
+  else { bx = px + pw - barT; bw = barT; }
+
+  // 编辑模式下在占位格内画极淡的网格边界，方便点选与对齐；试玩/正式版只显示纤细条
+  if (isEditor){
+    ctx.strokeStyle = 'rgba(130, 224, 210, 0.14)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.strokeRect(px + 0.5, py + 0.5, Math.max(0, pw - 1), Math.max(0, ph - 1));
+    ctx.setLineDash([]);
+  }
+
+  // 1. 可穿过侧的柔和能量尾光（直接提示可穿过方向）
+  const glowDepth = clamp(8 * s, 5, 13);
+  ctx.save();
+  let grad;
+  if (face === 0){
+    grad = ctx.createLinearGradient(0, by + bh, 0, by + bh + glowDepth);
+    grad.addColorStop(0, 'rgba(126, 242, 206, 0.24)');
+    grad.addColorStop(1, 'rgba(126, 242, 206, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(bx + 1, by + bh, Math.max(0, bw - 2), glowDepth);
+  } else if (face === 1){
+    grad = ctx.createLinearGradient(0, by, 0, by - glowDepth);
+    grad.addColorStop(0, 'rgba(126, 242, 206, 0.24)');
+    grad.addColorStop(1, 'rgba(126, 242, 206, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(bx + 1, by - glowDepth, Math.max(0, bw - 2), glowDepth);
+  } else if (face === 2){
+    grad = ctx.createLinearGradient(bx + bw, 0, bx + bw + glowDepth, 0);
+    grad.addColorStop(0, 'rgba(126, 242, 206, 0.24)');
+    grad.addColorStop(1, 'rgba(126, 242, 206, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(bx + bw, by + 1, glowDepth, Math.max(0, bh - 2));
+  } else {
+    grad = ctx.createLinearGradient(bx, 0, bx - glowDepth, 0);
+    grad.addColorStop(0, 'rgba(126, 242, 206, 0.24)');
+    grad.addColorStop(1, 'rgba(126, 242, 206, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(bx - glowDepth, by + 1, glowDepth, Math.max(0, bh - 2));
+  }
+
+  // 2. 条状金属主梁 + 端头铆钉
+  const rad = Math.min(2.2, barT * 0.4);
+  ctx.fillStyle = '#1b3442';
+  ctx.beginPath();
+  ctx.roundRect(bx, by, bw, bh, rad);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(110, 198, 202, 0.55)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // 3. 实体碰撞面亮条（清晰标出哪一面能站立/阻挡）
+  ctx.fillStyle = '#8ef0d8';
+  if (face === 0) ctx.fillRect(bx + 0.5, by, Math.max(0, bw - 1), rimT);
+  else if (face === 1) ctx.fillRect(bx + 0.5, by + bh - rimT, Math.max(0, bw - 1), rimT);
+  else if (face === 2) ctx.fillRect(bx, by + 0.5, rimT, Math.max(0, bh - 1));
+  else ctx.fillRect(bx + bw - rimT, by + 0.5, rimT, Math.max(0, bh - 1));
+
+  // 4. 沿条长度分布的轻巧单向穿行小箭头（指向允许穿过的方向）
+  const span = horiz ? bw : bh;
+  const step = clamp(24 * s, 16, 36);
+  const count = Math.max(1, Math.min(18, Math.floor((span - 6) / step) + 1));
+  const chev = clamp(2.8 * s, 2.2, 4.2);
+  ctx.strokeStyle = 'rgba(154, 246, 224, 0.62)';
+  ctx.lineWidth = Math.max(1.1, Math.min(1.6, 1.2 * s));
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (let i = 0; i < count; i++){
+    const frac = count === 1 ? 0.5 : (i + 0.5) / count;
+    ctx.beginPath();
+    if (face === 0){
+      const cx = bx + bw * frac, cy = by + bh + chev * 1.15;
+      ctx.moveTo(cx - chev, cy + chev * 0.55);
+      ctx.lineTo(cx, cy - chev * 0.45);
+      ctx.lineTo(cx + chev, cy + chev * 0.55);
+    } else if (face === 1){
+      const cx = bx + bw * frac, cy = by - chev * 1.15;
+      ctx.moveTo(cx - chev, cy - chev * 0.55);
+      ctx.lineTo(cx, cy + chev * 0.45);
+      ctx.lineTo(cx + chev, cy - chev * 0.55);
+    } else if (face === 2){
+      const cx = bx + bw + chev * 1.15, cy = by + bh * frac;
+      ctx.moveTo(cx + chev * 0.55, cy - chev);
+      ctx.lineTo(cx - chev * 0.45, cy);
+      ctx.lineTo(cx + chev * 0.55, cy + chev);
+    } else {
+      const cx = bx - chev * 1.15, cy = by + bh * frac;
+      ctx.moveTo(cx - chev * 0.55, cy - chev);
+      ctx.lineTo(cx + chev * 0.45, cy);
+      ctx.lineTo(cx - chev * 0.55, cy + chev);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawEntity(e, roomIdx, index, isSel, runtime){
   const def = KINDS[e.type];
   const r = runtime?.motion ? runtime.rect : entityRect(e,roomIdx);
@@ -5258,19 +5448,54 @@ function drawBreakGauge(entity,roomIdx,reading){
 
 function drawComponent(e, def, px, py, pw, ph, runtime, rect){
   const s = view.scale;
+  // 已碎裂的可破碎板彻底消失，不留任何虚影或框线
+  if (e.type === 'breakable' && runtime?.broken) return;
+  // 单向平台独立绘制为纤细条状（兼顾横向顶/底与竖向左/右）
+  if (e.type === 'one_way'){
+    drawOneWayBar(e, px, py, pw, ph, s, !playing);
+    return;
+  }
   const medium = isDampingMedium(e);
-  const edge = medium ? '#8fd7ff' : def.sw;
+  const chCol = entityChannelColor(e);
+  const edge = chCol || (medium ? '#8fd7ff' : def.sw);
   if (!playing && hasMotion(e)){
     const travel = vscale(motionTravel(e),s);
-    ctx.strokeStyle = hexA(edge,0.55); ctx.setLineDash([5,4]);
+    ctx.strokeStyle = hexA(edge,0.65); ctx.setLineDash([5,4]);
     ctx.beginPath(); ctx.moveTo(px+pw/2,py+ph/2);
     ctx.lineTo(px+pw/2+travel.x,py+ph/2+travel.y); ctx.stroke();
     ctx.strokeRect(px+travel.x,py+travel.y,pw,ph); ctx.setLineDash([]);
   }
-  ctx.fillStyle = hexA(edge,medium ? 0.13 : 0.85); ctx.fillRect(px,py,pw,ph);
-  ctx.strokeStyle = hexA(edge,medium ? 0.45 : 1); ctx.strokeRect(px+0.5,py+0.5,pw-1,ph-1);
+  if (medium){
+    ctx.fillStyle = hexA(edge, chCol ? 0.18 : 0.13); ctx.fillRect(px,py,pw,ph);
+    ctx.strokeStyle = hexA(edge, chCol ? 0.85 : 0.45);
+    ctx.lineWidth = chCol ? 1.5 : 1;
+    ctx.strokeRect(px+0.5,py+0.5,pw-1,ph-1);
+    ctx.lineWidth = 1;
+  } else if (e.type === 'impact_plate'){
+    // 开关底座：有通道时用统一通道色做高辨识度外框与面板配色
+    const col = chCol || '#7ef2ce';
+    ctx.fillStyle = '#12202b';
+    ctx.fillRect(px, py, pw, ph);
+    ctx.strokeStyle = hexA(col, chCol ? 0.92 : 0.65);
+    ctx.lineWidth = chCol ? 1.5 : 1;
+    ctx.strokeRect(px+0.5, py+0.5, pw-1, ph-1);
+    ctx.lineWidth = 1;
+  } else if (chCol && (e.type === 'moving_platform' || e.type === 'piston' || e.type === 'conveyor' || e.type === 'breakable')){
+    // 保留各类机关本身材质底色，叠加柔和通道色内光与清晰外框，一眼识别归属
+    ctx.fillStyle = hexA(def.sw, 0.88); ctx.fillRect(px,py,pw,ph);
+    ctx.fillStyle = hexA(chCol, e.type === 'breakable' ? 0.14 : 0.22); ctx.fillRect(px,py,pw,ph);
+    ctx.strokeStyle = hexA(chCol, 0.95);
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(px+0.8,py+0.8,Math.max(0,pw-1.6),Math.max(0,ph-1.6));
+    ctx.lineWidth = 1;
+  } else {
+    ctx.fillStyle = hexA(def.sw, 0.85); ctx.fillRect(px,py,pw,ph);
+    ctx.strokeStyle = hexA(def.sw, 1); ctx.strokeRect(px+0.5,py+0.5,pw-1,ph-1);
+  }
   ctx.fillStyle = '#e2f0ef'; ctx.font = '10px system-ui';
-  if (pw > 36 && ph > 16 && e.type !== 'breakable' && e.type !== 'finale_pad') ctx.fillText(def.name.slice(0,6), px+3, py+ph-3);
+  if (!playing && pw > 36 && ph > 16 && e.type !== 'breakable' && e.type !== 'finale_pad' && e.type !== 'impact_plate'){
+    ctx.fillText(def.name.slice(0,6), px+3, py+ph-3);
+  }
   switch (e.type){
     case 'ice':
       ctx.strokeStyle='rgba(255,255,255,.7)';
@@ -5281,7 +5506,8 @@ function drawComponent(e, def, px, py, pw, ph, runtime, rect){
       const dir = Number(e.params.direction??1);
       const flip = runtime?.flipped ? -1 : 1;
       const dx = [-1,1,0,0][dir]*flip, dy=[0,0,-1,1][dir]*flip;
-      ctx.fillStyle='#7ef2ce';
+      const convCol = chCol || '#7ef2ce';
+      ctx.fillStyle = convCol;
       ctx.font='bold 10px Consolas,monospace';
       for (let x = px+8; x < px+pw-6; x += 18){
         const y = py + ph/2;
@@ -5289,7 +5515,7 @@ function drawComponent(e, def, px, py, pw, ph, runtime, rect){
         ctx.moveTo(x-4*dx-3*dy*0, y-3);
         ctx.lineTo(x+4*dx, y+3*dy);
         ctx.lineTo(x-3, y+3);
-        ctx.strokeStyle='#7ef2ce'; ctx.stroke();
+        ctx.strokeStyle = convCol; ctx.stroke();
       }
       break;
     }
@@ -5344,40 +5570,68 @@ function drawComponent(e, def, px, py, pw, ph, runtime, rect){
       }
       break;
     }
-    case 'one_way':
-      ctx.fillStyle='rgba(255,255,255,.55)'; ctx.font='9px system-ui';
-      if (pw > 24) ctx.fillText(['↑穿','↓穿','←穿','→穿'][Number(e.params.solid_face??0)], px+3, py+10);
-      break;
     case 'breakable':
-      if (runtime?.broken){
-        ctx.strokeStyle='rgba(255,180,118,.25)'; ctx.setLineDash([4,4]);
-        ctx.strokeRect(px+0.5,py+0.5,pw-1,Math.max(ph-1,2)); ctx.setLineDash([]);
-      } else {
-        for (let i=0;i<Math.min(runtime?.cracks||0,3);i++){
-          const x = px+pw*(0.25+0.22*i);
-          ctx.strokeStyle='#291e25'; ctx.beginPath(); ctx.moveTo(x,py+2); ctx.lineTo(x-4,py+8); ctx.lineTo(x+2,py+12); ctx.stroke();
+      for (let i=0;i<Math.min(runtime?.cracks||0,3);i++){
+        const x = px+pw*(0.25+0.22*i);
+        ctx.strokeStyle='#291e25'; ctx.beginPath(); ctx.moveTo(x,py+2); ctx.lineTo(x-4,py+8); ctx.lineTo(x+2,py+12); ctx.stroke();
+      }
+      if (chCol){
+        // 通道控制的可破碎板：四角通道色微光铆点
+        const pip = Math.max(2, Math.min(4, Math.min(pw, ph) * 0.24));
+        ctx.fillStyle = chCol;
+        ctx.fillRect(px+2, py+2, pip, pip);
+        ctx.fillRect(px+pw-pip-2, py+2, pip, pip);
+      }
+      break;
+    case 'moving_platform': {
+      const mCol = chCol || '#8fd7ff';
+      const powered = !!runtime?.motion?.powered;
+      ctx.fillStyle = mCol;
+      ctx.fillRect(px + 1, py + 1, Math.max(0, pw - 2), Math.min(3.5, Math.max(2, ph * 0.25)));
+      if (chCol){
+        // 两侧或上下端通道色能量指示灯条，便于玩家一眼锁定与开关的对应关系
+        const dotW = Math.max(2.5, Math.min(5, pw * 0.12));
+        const dotH = Math.max(2.5, Math.min(6, ph * 0.36));
+        ctx.fillStyle = hexA(mCol, powered ? 1 : 0.78);
+        ctx.fillRect(px + 2.5, py + ph * 0.5 - dotH * 0.5, dotW, dotH);
+        if (pw > dotW * 3 + 4){
+          ctx.fillRect(px + pw - dotW - 2.5, py + ph * 0.5 - dotH * 0.5, dotW, dotH);
+        }
+        if (powered){
+          ctx.strokeStyle = hexA(mCol, 0.5);
+          ctx.lineWidth = 2;
+          ctx.strokeRect(px - 1, py - 1, pw + 2, ph + 2);
+          ctx.lineWidth = 1;
         }
       }
       break;
-    case 'moving_platform':
-      ctx.fillStyle = '#8fd7ff';
-      ctx.fillRect(px,py,pw,Math.min(3,ph));
-      break;
+    }
     case 'impact_plate': {
       const pressed = !!runtime?.triggered;
       const weightMode = Number(e.params.trigger_mode ?? 0) === 1;
-      ctx.fillStyle = pressed ? '#7ef2ce' : '#365651';
-      const inset = Math.min(4,pw*0.12);
-      ctx.fillRect(px+inset, py+(pressed?7:3), Math.max(0,pw-2*inset), Math.max(0,ph-10));
+      const col = chCol || '#7ef2ce';
+      const inset = Math.min(4, pw * 0.12);
+      const padX = px + inset, padW = Math.max(2, pw - 2 * inset);
+      const padY = py + (pressed ? Math.min(6, ph * 0.38) : 2.5);
+      const padH = Math.max(2, ph - (pressed ? Math.min(8, ph * 0.5) : 5.5));
+      if (pressed){
+        ctx.fillStyle = hexA(col, 0.26);
+        ctx.fillRect(px - 2, py - 2, pw + 4, ph + 4);
+      }
+      ctx.fillStyle = pressed ? col : hexA(col, chCol ? 0.36 : 0.28);
+      ctx.fillRect(padX, padY, padW, padH);
+      // 顶面高亮通道色压条，即使未踩下也清晰呈现对应通道颜色
+      ctx.fillStyle = col;
+      ctx.fillRect(padX, padY, padW, Math.max(2, Math.min(3.5, padH * 0.45)));
       if (pw >= 44){
-        ctx.fillStyle = pressed ? '#0d3028' : '#e2f0ef';
+        ctx.fillStyle = pressed ? '#091a1c' : '#eef8f7';
         let label = pressed ? '通电' : '踩踏';
         if (weightMode){
           const need = Number(e.params.min_mass ?? 0);
           const load = Number(runtime?.weightLoad ?? 0);
           label = need > 0 ? `${load.toFixed(1)}/${need.toFixed(1)}` : `${load.toFixed(1)}`;
         }
-        ctx.fillText(label, px+inset+3, py+ph*0.66);
+        ctx.fillText(label, padX + 3, py + ph * 0.72);
       }
       break;
     }
@@ -5388,16 +5642,33 @@ function drawComponent(e, def, px, py, pw, ph, runtime, rect){
       const ext = runtime?.pistonExtension ?? (playing?0:1);
       const rod = pistonRodRect(runtime ?? {e,rect,pistonExtension:ext});
       const [rx,ry] = w2s(rod.x,rod.y);
+      const rw = rod.w * s, rh = rod.h * s;
+      const pCol = chCol || (ext > 0.6 ? '#7ef2ce' : '#6f95a6');
       ctx.fillStyle = playing ? '#466774' : 'rgba(94,132,146,.42)';
-      ctx.fillRect(rx,ry,rod.w*s,rod.h*s);
-      ctx.strokeStyle = ext>0.6 ? '#7ef2ce' : '#6f95a6';
-      ctx.strokeRect(rx,ry,rod.w*s,rod.h*s);
+      ctx.fillRect(rx, ry, rw, rh);
+      if (chCol){
+        ctx.fillStyle = hexA(chCol, ext > 0.1 ? 0.28 : 0.16);
+        ctx.fillRect(rx, ry, rw, rh);
+      }
+      ctx.strokeStyle = pCol;
+      ctx.lineWidth = chCol ? 1.4 : 1;
+      ctx.strokeRect(rx, ry, rw, rh);
+      ctx.lineWidth = 1;
+      if (chCol){
+        // 活塞本体中心能量色芯
+        const coreW = Math.max(3, Math.min(pw - 6, pw * 0.45));
+        const coreH = Math.max(3, Math.min(ph - 6, ph * 0.45));
+        ctx.fillStyle = hexA(chCol, ext > 0.2 ? 0.95 : 0.68);
+        ctx.fillRect(px + (pw - coreW) * 0.5, py + (ph - coreH) * 0.5, coreW, coreH);
+      }
       break;
     }
-    case 'damping': case 'moving_damping':
-      ctx.fillStyle='rgba(143,215,255,.13)';
+    case 'damping': case 'moving_damping': {
+      const dCol = chCol || '#8fd7ff';
+      ctx.fillStyle = hexA(dCol, chCol ? 0.26 : 0.13);
       for (let i=1;i<4;i++) ctx.fillRect(px,py+ph*i/4,pw,2);
       break;
+    }
     case 'goal':
       ctx.fillStyle='#7ef2ce'; ctx.fillRect(px+3,py+2,pw-6,Math.max(2,ph-4));
       if (runtime?.lit){ ctx.strokeStyle='#ffb476'; ctx.strokeRect(px-1,py-1,pw+2,ph+2); }
@@ -5415,9 +5686,16 @@ function drawComponent(e, def, px, py, pw, ph, runtime, rect){
       for (let x=px+4;x<px+pw-4;x+=10){ ctx.beginPath(); ctx.arc(x,py+ph/2,2,0,7); ctx.fill(); }
       break;
   }
-  if (e.params.channel){
-    ctx.fillStyle = '#7ef2ce'; ctx.font = '9px Consolas';
-    ctx.fillText('→'+e.params.channel, px+3, py+10);
+  // 仅在编辑态展示通道名文本（并采用同色），试玩与正式版完全以颜色直观传达对应关系
+  if (!playing && e.params.channel){
+    const tagCol = chCol || '#7ef2ce';
+    const label = '→' + e.params.channel;
+    ctx.font = 'bold 9px Consolas,monospace';
+    const tw = ctx.measureText(label).width;
+    ctx.fillStyle = 'rgba(7,14,22,0.78)';
+    ctx.fillRect(px + 2, py + 1, tw + 4, 11);
+    ctx.fillStyle = tagCol;
+    ctx.fillText(label, px + 4, py + 9.5);
   }
 }
 function drawBlockShape(px,py,pw,ph,e,runtime){
@@ -5675,7 +5953,7 @@ function drawPlay(){
     if (e.type === 'spawn') return;
     if (e.type === 'pushable') return;
     const runtime = (e.type === 'gate' ? sim.gates : sim.comps).find(item=>item.e===e);
-    if ((e.type === 'gate' && runtime?.broken) || runtime?.retired) return;
+    if (((e.type === 'gate' || e.type === 'breakable') && runtime?.broken) || runtime?.retired) return;
     drawEntity(e,i,-1,false,runtime);
   }));
   for (const gate of sim.gates){
@@ -7983,6 +8261,7 @@ window.__COILFALL_EDITOR = {
   entityRect, roomLayout, effectiveCamera, setWorldMode, moveRoomOrder, nextRoomPlacement, updatePlayCamera,
   flipRoom, flipSelection, syncSelection, clearSelection, duplicateSelected, deleteSelected, copySelectionToClipboard, pasteClipboard, fitView, zoomEditorAt,
   startPlay, stopPlay, skipToPlayRoom, skipNextPlayRoom, resetPlayFull, setPlayPaused,
+  channelColorMap, entityChannelColor, CHANNEL_PALETTE,
   get keybinds(){return {...KEYBINDS};}, setKeybind, resetKeybinds, keyCodeLabel,
 };
 
@@ -8521,10 +8800,30 @@ function drawWorldEntity(g, e, roomIdx){
     }
     return;
   }
+  const chCol = entityChannelColor(e);
+  if (e.type === 'one_way'){
+    const face = Number(e.params.solid_face ?? 0) | 0;
+    const horiz = face === 0 || face === 1;
+    const barT = horiz ? Math.min(ph, Math.max(2, 5 * s)) : Math.min(pw, Math.max(2, 5 * s));
+    let bx = px, by = py, bw = pw, bh = ph;
+    if (face === 0) bh = barT;
+    else if (face === 1){ by = py + ph - barT; bh = barT; }
+    else if (face === 2) bw = barT;
+    else { bx = px + pw - barT; bw = barT; }
+    g.fillStyle = '#1b3442';
+    g.fillRect(bx, by, bw, bh);
+    g.fillStyle = '#8ef0d8';
+    const rim = Math.max(1.2, barT * 0.42);
+    if (face === 0) g.fillRect(bx, by, bw, rim);
+    else if (face === 1) g.fillRect(bx, by + bh - rim, bw, rim);
+    else if (face === 2) g.fillRect(bx, by, rim, bh);
+    else g.fillRect(bx + bw - rim, by, rim, bh);
+    return;
+  }
   if (hasMotion(e)){
     const tr = vscale(motionTravel(e), s);
     g.save();
-    g.strokeStyle = 'rgba(143,215,255,.5)';
+    g.strokeStyle = chCol ? hexA(chCol, 0.72) : 'rgba(143,215,255,.5)';
     g.setLineDash([4, 3]);
     g.beginPath(); g.moveTo(px + pw/2, py + ph/2); g.lineTo(px + pw/2 + tr.x, py + ph/2 + tr.y); g.stroke();
     g.strokeRect(px + tr.x, py + tr.y, pw, ph);
@@ -8533,11 +8832,15 @@ function drawWorldEntity(g, e, roomIdx){
   if (e.type === 'piston'){
     const rod = pistonRodRect({e, rect:r, pistonExtension:1});
     const [rx, ry] = wWorld2Screen(rod.x, rod.y);
-    g.fillStyle = 'rgba(94,132,146,.42)';
+    g.fillStyle = chCol ? hexA(chCol, 0.35) : 'rgba(94,132,146,.42)';
     g.fillRect(rx, ry, Math.max(rod.w * s, 1.5), Math.max(rod.h * s, 1.5));
+    if (chCol){
+      g.strokeStyle = chCol;
+      g.strokeRect(rx, ry, Math.max(rod.w * s, 1.5), Math.max(rod.h * s, 1.5));
+    }
   }
   const medium = isDampingMedium(e);
-  g.fillStyle = medium ? 'rgba(143,215,255,.16)' : (e.type === 'talk' ? 'rgba(68,100,117,.22)' : def.sw);
+  g.fillStyle = medium ? hexA(chCol || '#8fd7ff', chCol ? 0.22 : 0.16) : (e.type === 'talk' ? 'rgba(68,100,117,.22)' : def.sw);
   g.fillRect(px, py, pw, ph);
   if (e.type === 'gate'){
     g.strokeStyle = '#ffb476'; g.lineWidth = Math.max(1, 1.5 * s); g.strokeRect(px, py, pw, ph); g.lineWidth = 1;
@@ -8549,7 +8852,13 @@ function drawWorldEntity(g, e, roomIdx){
     g.fillStyle = '#ffd466'; g.fillRect(px, py, pw, Math.max(3, 4 * s));
     g.strokeStyle = '#fff3c4'; g.strokeRect(px, py, pw, ph);
   } else if (e.type === 'moving_platform'){
-    g.fillStyle = '#8fd7ff'; g.fillRect(px, py, pw, Math.max(2, 2.5 * s));
+    g.fillStyle = chCol || '#8fd7ff'; g.fillRect(px, py, pw, Math.max(2, 2.5 * s));
+    if (chCol){ g.strokeStyle = chCol; g.strokeRect(px, py, pw, ph); }
+  } else if (e.type === 'impact_plate'){
+    g.fillStyle = chCol || '#7ef2ce'; g.fillRect(px, py, pw, Math.max(2, 3 * s));
+    g.strokeStyle = chCol || '#7ef2ce'; g.strokeRect(px, py, pw, ph);
+  } else if (chCol){
+    g.strokeStyle = chCol; g.lineWidth = Math.max(1, 1.4 * s); g.strokeRect(px, py, pw, ph); g.lineWidth = 1;
   } else if (e.type === 'ice'){
     g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(px, py, pw, Math.max(1.5, 2 * s));
   } else if (medium || e.type === 'talk'){
