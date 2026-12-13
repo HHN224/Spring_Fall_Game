@@ -184,17 +184,42 @@
   }
   #playWinOverlay.on{display:flex;}
   .playWinCard{
-    width:min(480px, 90%); background:rgba(12,23,34,0.94); border:1px solid var(--line);
-    border-radius:14px; padding:24px 26px; box-shadow:0 22px 64px rgba(0,0,0,0.65); text-align:center;
+    width:min(520px, 92%); max-height:88%; overflow:auto;
+    background:rgba(12,23,34,0.95); border:1px solid var(--line);
+    border-radius:14px; padding:22px 26px; box-shadow:0 22px 64px rgba(0,0,0,0.65); text-align:center;
   }
-  .playWinCard .winBadge{font-size:32px; margin-bottom:6px; color:#ffd466;}
+  .playWinCard .winBadge{font-size:32px; margin-bottom:4px; color:#ffd466;}
   .playWinCard h2{color:#ffd466; font-size:24px; margin-bottom:6px;}
   .playWinCard .winTime{
-    display:inline-block; margin:6px 0 14px; padding:4px 14px; border-radius:999px;
+    display:inline-block; margin:4px 0 12px; padding:4px 14px; border-radius:999px;
     background:rgba(255,212,102,0.12); border:1px solid rgba(255,212,102,0.45);
     color:#ffe99f; font-family:Consolas,monospace; font-size:13.5px;
   }
-  .playWinCard .btnRow{display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:10px;}
+  .playWinCard .btnRow{display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:12px;}
+  .creditsBox{
+    margin:10px 0 6px; padding:12px 14px; text-align:left;
+    background:rgba(6,13,21,0.74); border:1px solid rgba(255,212,102,0.28); border-radius:10px;
+  }
+  .creditsHead{
+    display:flex; align-items:center; justify-content:space-between; margin-bottom:9px;
+    padding-bottom:6px; border-bottom:1px solid var(--line);
+    color:#ffd466; font-size:12px; font-weight:700; letter-spacing:.06em;
+  }
+  .creditsCount{color:var(--muted); font-weight:500; font-size:11px;}
+  .creditsList{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px;}
+  .creditItem{
+    display:flex; align-items:center; justify-content:space-between; gap:6px;
+    background:rgba(16,30,44,0.72); border:1px solid var(--line); border-radius:7px; padding:6px 9px;
+    animation:creditFadeUp .45s ease both;
+  }
+  .creditItem.lead{border-color:rgba(126,242,206,0.48); background:rgba(16,38,44,0.78);}
+  .creditName{color:#eef7f5; font-size:12px; font-weight:600;}
+  .creditRole{
+    color:var(--mint); font-size:10.5px; padding:1px 6px; border-radius:999px;
+    background:rgba(126,242,206,0.10); border:1px solid rgba(126,242,206,0.28); white-space:nowrap;
+  }
+  .creditsFoot{margin-top:9px; text-align:center; color:var(--muted); font-size:11px;}
+  @keyframes creditFadeUp{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);}}
   #playPauseOverlay{
     position:absolute; inset:0; z-index:32; display:none; align-items:center; justify-content:center;
     background:radial-gradient(circle at center, rgba(6,13,22,0.62), rgba(4,9,16,0.9));
@@ -490,6 +515,7 @@
           <div class="winBadge">✦</div>
           <h2 id="playWinHeadline">恭喜通关！</h2>
           <div class="winTime" id="playWinTime">用时 00:00.0</div>
+          <div id="playWinCredits"></div>
           <div class="btnRow">
             <button id="btnPlayWinReplay" class="primary">▶ 再玩一次</button>
             <button id="btnPlayWinContinue">继续自由探索</button>
@@ -609,6 +635,8 @@ const TUNING = [
   {k:'walkSpeed', label:'步行速度', min:60, max:600, step:5, def:235, unit:'px/s', group:'移动'},
   {k:'airBoostLimit', label:'连跳额外速度上限', min:0, max:FIXED.airHorizontal, step:5, def:325, unit:'px/s', group:'移动', live:true,
     note:'限制空中左右输入在步行速度之上能额外增加多少。设为 0 时仍能加速到步行速度。'},
+  {k:'airDrag', label:'空中松键减速', min:0, max:15, step:0.1, def:3.2, unit:'/s', group:'移动', live:true,
+    note:'空中松开方向键时的横向空气阻力，越大越容易精准控制落点（按住同方向键不会减速）。'},
   {k:'splitImpulse', label:'分体弹射速度', min:80, max:1200, step:10, def:420, unit:'px/s', group:'分体上半身', live:true,
     note:'按 F 分体时赋予上身向上、下身垂直向下的弹射速度。'},
   {k:'splitWalkSpeed', label:'上身步行速度', min:60, max:600, step:5, def:235, unit:'px/s', group:'分体上半身', live:true,
@@ -679,7 +707,10 @@ const KINDS = {
                params:[{k:'ascent_speed',label:'升空速度(px/s)',min:120,max:1200,step:10,def:420},
                        {k:'ascent_height',label:'升空高度(格,0=飞越全图)',min:0,max:600,step:5,def:0},
                        {k:'charge_time',label:'蓄力演出(秒)',min:0,max:2,step:0.05,def:0.55},
+                       {k:'cam_cols',label:'升空视野宽(格)',min:16,max:120,step:1,def:48},
+                       {k:'cam_rows',label:'升空视野高(格)',min:10,max:80,step:1,def:28},
                        {k:'camera_zoom',label:'升空视野倍率',min:0.8,max:2.5,step:0.05,def:1.25},
+                       {k:'cam_lead_y',label:'镜头向上前瞻(格)',min:-10,max:20,step:1,def:3},
                        {k:'finish_at_top',label:'抵达顶点通关',type:'bool',def:true},
                        {k:'banner_text',label:'通关字幕',type:'text',def:'冲破井底，重返地面！'}]},
   one_way:    {name:'单向平台', group:'comp', sw:'#1d3440', desc:'单面碰撞', scene:'components/单向平台/one_way_platform.tscn', defCells:[3,1],
@@ -998,6 +1029,29 @@ function sortedRoomIndices(project = proj){
     if (dx !== 0) return dx;
     return a - b;
   });
+}
+
+/* ── 游戏团队与致谢名单（开场动画与终局通关界面共用） ─────────────────────── */
+const GAME_TEAM = 'ZFeogame';
+const GAME_CREDITS = [
+  {name:'余逸浩', role:'音乐与音效'},
+  {name:'qwqeee（队长）', role:'程序', lead:true},
+  {name:'与枫长眠', role:'程序'},
+  {name:'Zkkk', role:'策划'},
+  {name:'ymz', role:'程序'},
+  {name:'ZQY', role:'程序'},
+];
+function buildCreditsHtml(){
+  return `<div class="creditsBox">
+    <div class="creditsHead"><span>✦ 制作团队 · ${escapeHtml(GAME_TEAM)}</span><span class="creditsCount">成员 ${GAME_CREDITS.length} 人</span></div>
+    <div class="creditsList">${GAME_CREDITS.map((m, i) =>
+      `<div class="creditItem ${m.lead ? 'lead' : ''}" style="animation-delay:${(0.12 + i * 0.08).toFixed(2)}s">
+        <span class="creditName">${escapeHtml(m.name)}</span>
+        <span class="creditRole">${escapeHtml(m.role)}</span>
+      </div>`
+    ).join('')}</div>
+    <div class="creditsFoot">感谢每一位参与试玩与支持的伙伴！</div>
+  </div>`;
 }
 
 /* ── 自定义键位系统（编辑器试玩与生成正式版共用） ─────────────────────────── */
@@ -1917,6 +1971,9 @@ class Sim {
   isRoomFrozen(ri){
     return ri !== this.activeRoom && this.clearedRooms.has(ri);
   }
+  isRoomCompFrozen(ri){
+    return ri !== this.activeRoom && (this.clearedRooms.has(ri) || this.pendingFreezes.has(ri));
+  }
   captureRoomState(ri){
     const comps = [];
     for (const c of this.comps){
@@ -1940,7 +1997,7 @@ class Sim {
     }
     return {comps, blocks};
   }
-  restoreRoomState(ri){
+  restoreRoomState(ri, restoreBlocks = true){
     const snap = this.roomSnapshots.get(ri);
     if (!snap) return;
     for (const s of snap.comps){
@@ -1955,6 +2012,7 @@ class Sim {
       c.rect = {...s.rect};
       if (c.motion && s.motion) Object.assign(c.motion, s.motion);
     }
+    if (!restoreBlocks) return;
     for (const s of snap.blocks){
       const b = s.b;
       // 若该箱子已被玩家带进了当前活跃房间，不把它强行拉回上一关
@@ -1967,7 +2025,9 @@ class Sim {
     this.activeRoom = nextRoom;
     this.pendingFreezes.delete(nextRoom);
     if (!this.rig?.finale && prevRoom >= 0 && prevRoom !== nextRoom && !this.clearedRooms.has(prevRoom)){
-      // 延迟 5 秒后再拍快照并冻结上一关，给玩家留出时间把箱子等物体从上一关带进下一关
+      // 离房瞬间立刻锁定并快照上一关的机关/碎板状态（防止进下一关瞬间按 R 丢失或限时开关回弹），
+      // 同时给箱子留出 5 秒物理缓冲期，让玩家把箱子从上一关顺利带下来，5 秒后再最终冻结箱子。
+      this.roomSnapshots.set(prevRoom, this.captureRoomState(prevRoom));
       this.pendingFreezes.set(prevRoom, this.roomFreezeDelay);
     }
   }
@@ -2006,7 +2066,11 @@ class Sim {
     this.resetBlocks(full ? null : this.activeRoom);
     if (!full){
       for (const ri of this.clearedRooms){
-        if (ri !== this.activeRoom) this.restoreRoomState(ri);
+        if (ri !== this.activeRoom) this.restoreRoomState(ri, true);
+      }
+      // 处于 5 秒缓冲期的上一关：机关/碎板立刻按快照保底恢复，箱子仍保留下落/携带状态
+      for (const ri of this.pendingFreezes.keys()){
+        if (ri !== this.activeRoom) this.restoreRoomState(ri, false);
       }
     }
     this.placePlayer(this.activeRoom);
@@ -2642,7 +2706,15 @@ class Sim {
 
   airSteer(vx,steer,limit,dt,accel = 440){
     const cap = Math.max(limit,Math.abs(vx));
-    return clamp(vx+steer*accel*dt,-cap,cap)*(1-0.25*dt);
+    if (steer === 0){
+      const drag = Math.max(0, Number(this.tuning?.airDrag ?? 3.2));
+      return vx * Math.exp(-drag * dt);
+    }
+    // 反向按方向键时提供更灵敏的空中刹车，方便微调落点；顺向按键仍完整保留惯性与连跳加速
+    const reversing = steer * vx < -1;
+    const effAccel = reversing ? accel * 2.2 : accel;
+    const next = clamp(vx + steer * effAccel * dt, -cap, cap);
+    return next * (1 - 0.25 * dt);
   }
 
   rigStep(dt, steer, hold, retract, previousSplitOffset){
@@ -2839,9 +2911,11 @@ class Sim {
         holdHeadStopped = true;
       }
     } else if (!radialLaunch){
-      const speed = this.airSteer(rig.foot.vel.x, steer, t.airSteerSpeedLimit, dt);
-      if (!isStuck(rig.head)) rig.head.vel.x += (speed - rig.foot.vel.x) * 0.55;
-      rig.foot.vel.x = speed;
+      const footVx = this.airSteer(rig.foot.vel.x, steer, t.airSteerSpeedLimit, dt);
+      rig.foot.vel.x = footVx;
+      if (!isStuck(rig.head)){
+        rig.head.vel.x = this.airSteer(rig.head.vel.x, steer, t.airSteerSpeedLimit, dt);
+      }
     }
 
     const wasFootGrounded = rig.foot.grounded;
@@ -3079,7 +3153,10 @@ class Sim {
     const padTop = c.rect.y;
     const speed = clamp(Number(p.ascent_speed ?? 420), 120, 1200);
     const chargeTime = clamp(Number(p.charge_time ?? 0.55), 0, 2);
+    const camCols = clamp(Math.round(Number(p.cam_cols ?? 48)), 16, 120);
+    const camRows = clamp(Math.round(Number(p.cam_rows ?? 28)), 10, 80);
     const camZoom = clamp(Number(p.camera_zoom ?? 1.25), 0.8, 2.5);
+    const camLeadY = clamp(Number(p.cam_lead_y ?? 3), -10, 20);
     const targetY = this.finaleTargetY(c);
     this.releaseBody(rig.head, 0.18, 'finale');
     this.releaseBody(rig.foot, 0.18, 'finale');
@@ -3100,7 +3177,10 @@ class Sim {
       targetY,
       centerX: cx,
       padTop,
+      camCols,
+      camRows,
       camZoom,
+      camLeadY,
       finishAtTop: p.finish_at_top !== false,
       bannerText: String(p.banner_text || '冲破井底，重返地面！'),
       blockedTime: 0,
@@ -3246,7 +3326,7 @@ class Sim {
   }
   fireChannel(name, on){
     for (const o of this.comps){
-      if (o.channel !== name || !o.active || o.retired || this.isRoomFrozen(o.roomIdx)) continue;
+      if (o.channel !== name || !o.active || o.retired || this.isRoomCompFrozen(o.roomIdx)) continue;
       if (o.type === 'breakable' && on && !o.broken) this.breakComp(o);
       if (o.type === 'conveyor' && (o.e.params.reverse_on_channel ?? true)) o.flipped = on;
       if (o.motion){
@@ -3602,11 +3682,11 @@ class Sim {
     const t = this.tuning, rig = this.rig;
     for (const gate of this.gates) if (gate.meter) gate.meter.remaining -= dt;
     for (const c of this.comps){
-      if (c.motion && c.active && !c.retired && !this.isRoomFrozen(c.roomIdx)) this.tickMotion(c,dt);
+      if (c.motion && c.active && !c.retired && !this.isRoomCompFrozen(c.roomIdx)) this.tickMotion(c,dt);
     }
     for (const c of this.comps){
       c.clock += dt;
-      if (this.isRoomFrozen(c.roomIdx)) continue;
+      if (this.isRoomCompFrozen(c.roomIdx)) continue;
       const p = c.e.params || {};
       if (!c.active || c.retired){
         if (c.type === 'talk') c.near = false;
@@ -6000,13 +6080,11 @@ function updatePlayCamera(dt, instant = false){
   const finale = sim?.rig?.finale;
 
   if (finale){
-    // 剧情升空：拉远全景视野，顺滑跟随玩家穿越上方所有关卡。
-    const baseW = Math.max(roomW, cam.w, 42 * CELL);
-    const baseH = Math.max(roomH, cam.h, 24 * CELL);
-    viewW = baseW * finale.camZoom;
-    viewH = baseH * finale.camZoom;
-    tx = sim.rig.head.pos.x;
-    ty = sim.rig.head.pos.y - 48;
+    // 剧情升空：全程统一采用最终跳板专属摄像机参数，不再受途经各关不同摄像机/尺寸影响而抽搐
+    viewW = (finale.camCols || 48) * CELL * finale.camZoom;
+    viewH = (finale.camRows || 28) * CELL * finale.camZoom;
+    tx = finale.centerX;
+    ty = sim.rig.head.pos.y - (finale.camLeadY ?? 3) * CELL;
   } else if (cam.mode === 2){
     viewW = roomW; viewH = roomH;
     tx = rx0 + roomW * 0.5;
@@ -6317,8 +6395,10 @@ function startPlay(){
       if (sim.completed && !playWinDismissed){
         const winEl = document.getElementById('playWinOverlay');
         if (winEl && !winEl.classList.contains('on')){
-          document.getElementById('playWinHeadline').textContent = sim.finaleBanner || '已抵达终点，恭喜通关！';
+          document.getElementById('playWinHeadline').textContent = sim.finaleBanner || '冲破井底，重返地面！';
           document.getElementById('playWinTime').textContent = '总用时 ' + formatPlayTime(playElapsed);
+          const credEl = document.getElementById('playWinCredits');
+          if (credEl) credEl.innerHTML = buildCreditsHtml();
           winEl.classList.add('on');
         }
       }
@@ -7056,11 +7136,103 @@ function buildReleaseHtml(opts = {}, scriptSource = null){
     border-color:var(--mint); color:var(--mint); background:rgba(126,242,206,0.2);
     box-shadow:0 0 0 2px rgba(126,242,206,0.25);
   }
-  .winBadge{font-size:34px; margin-bottom:6px;}
+  .winBadge{font-size:34px; margin-bottom:4px; color:var(--gold);}
   .winTime{
-    display:inline-block; margin:6px 0 14px; padding:4px 14px; border-radius:999px;
+    display:inline-block; margin:4px 0 12px; padding:4px 14px; border-radius:999px;
     background:rgba(255,212,102,0.12); border:1px solid rgba(255,212,102,0.45);
     color:#ffe99f; font-family:Consolas,monospace; font-size:14px;
+  }
+  .creditsBox{
+    margin:10px 0 8px; padding:12px 14px; text-align:left;
+    background:rgba(6,13,21,0.74); border:1px solid rgba(255,212,102,0.30); border-radius:10px;
+  }
+  .creditsHead{
+    display:flex; align-items:center; justify-content:space-between; margin-bottom:9px;
+    padding-bottom:6px; border-bottom:1px solid var(--line);
+    color:var(--gold); font-size:12px; font-weight:700; letter-spacing:.06em;
+  }
+  .creditsCount{color:var(--muted); font-weight:500; font-size:11px;}
+  .creditsList{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px;}
+  .creditItem{
+    display:flex; align-items:center; justify-content:space-between; gap:6px;
+    background:rgba(16,30,44,0.72); border:1px solid var(--line); border-radius:7px; padding:6px 9px;
+    animation:creditFadeUp .45s ease both;
+  }
+  .creditItem.lead{border-color:rgba(126,242,206,0.48); background:rgba(16,38,44,0.78);}
+  .creditName{color:#eef7f5; font-size:12px; font-weight:600;}
+  .creditRole{
+    color:var(--mint); font-size:10.5px; padding:1px 6px; border-radius:999px;
+    background:rgba(126,242,206,0.10); border:1px solid rgba(126,242,206,0.28); white-space:nowrap;
+  }
+  .creditsFoot{margin-top:9px; text-align:center; color:var(--muted); font-size:11px;}
+  @keyframes creditFadeUp{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);}}
+
+  /* ── ZFeogame 启动开场动画 ─────────────────────────────────────────────── */
+  #introOverlay{
+    position:fixed; inset:0; z-index:60; display:flex; align-items:center; justify-content:center;
+    background:radial-gradient(circle at 50% 48%, #0e1d2b 0%, #050a12 68%, #02050a 100%);
+    opacity:1; transition:opacity .48s ease; cursor:pointer; overflow:hidden;
+  }
+  #introOverlay.leaving{opacity:0; pointer-events:none;}
+  #introOverlay.done{display:none;}
+  .introStage{position:relative; text-align:center; padding:24px;}
+  .introGlow{
+    position:absolute; left:50%; top:42%; width:300px; height:300px; border-radius:50%;
+    transform:translate(-50%,-50%) scale(.4); opacity:0;
+    background:radial-gradient(circle, rgba(126,242,206,.24), rgba(255,180,118,.08) 45%, transparent 72%);
+    animation:introGlowPop 2.4s cubic-bezier(.22,1,.36,1) forwards;
+  }
+  .introRing{
+    position:absolute; left:50%; top:38%; width:84px; height:84px; border-radius:50%;
+    border:2px solid rgba(126,242,206,.75); transform:translate(-50%,-50%) scale(.3); opacity:0;
+    animation:introRingBlast .9s .58s cubic-bezier(.16,1,.3,1) forwards;
+  }
+  .introCoil{
+    width:72px; height:92px; margin:0 auto 14px; display:block; transform-origin:50% 90%;
+    animation:introCoilBounce 1.25s cubic-bezier(.22,1,.36,1) forwards;
+  }
+  .introTeam{
+    font-size:40px; font-weight:900; letter-spacing:.18em; opacity:0;
+    background:linear-gradient(100deg, #7ef2ce 0%, #ffffff 42%, #ffd466 78%, #7ef2ce 100%);
+    background-size:220% 100%; -webkit-background-clip:text; background-clip:text; color:transparent;
+    animation:introTeamIn .9s .62s cubic-bezier(.22,1,.36,1) forwards, introShimmer 1.8s .9s ease forwards;
+  }
+  .introSub{
+    margin-top:8px; font-size:12px; letter-spacing:.34em; color:var(--muted); text-transform:uppercase;
+    opacity:0; animation:introSubIn .75s 1.05s ease forwards;
+  }
+  .introSkip{
+    position:fixed; right:20px; bottom:18px; font-size:11.5px; color:rgba(143,169,179,.72);
+    letter-spacing:.05em; pointer-events:none;
+  }
+  @keyframes introCoilBounce{
+    0%{opacity:0; transform:translateY(-30px) scaleY(1.15);}
+    22%{opacity:1; transform:translateY(0) scaleY(1);}
+    46%{opacity:1; transform:translateY(8px) scaleX(1.18) scaleY(0.56);}
+    68%{opacity:1; transform:translateY(-20px) scaleX(0.92) scaleY(1.14);}
+    86%{opacity:1; transform:translateY(2px) scaleX(1.03) scaleY(0.96);}
+    100%{opacity:1; transform:translateY(0) scale(1);}
+  }
+  @keyframes introRingBlast{
+    0%{opacity:.95; transform:translate(-50%,-50%) scale(.35);}
+    100%{opacity:0; transform:translate(-50%,-50%) scale(3.4);}
+  }
+  @keyframes introGlowPop{
+    0%{opacity:0; transform:translate(-50%,-50%) scale(.35);}
+    35%{opacity:1; transform:translate(-50%,-50%) scale(1.1);}
+    100%{opacity:.85; transform:translate(-50%,-50%) scale(1.3);}
+  }
+  @keyframes introTeamIn{
+    0%{opacity:0; transform:translateY(14px) scale(.94); letter-spacing:.32em;}
+    100%{opacity:1; transform:translateY(0) scale(1); letter-spacing:.14em;}
+  }
+  @keyframes introShimmer{
+    0%{background-position:100% 0;}
+    100%{background-position:0% 0;}
+  }
+  @keyframes introSubIn{
+    0%{opacity:0; transform:translateY(6px);}
+    100%{opacity:.9; transform:translateY(0);}
   }
 </style>
 </head>
@@ -7084,11 +7256,29 @@ function buildReleaseHtml(opts = {}, scriptSource = null){
 
 <div id="toast"></div>
 
+<div id="introOverlay" role="presentation" aria-label="ZFeogame 开场动画">
+  <div class="introStage">
+    <div class="introGlow"></div>
+    <div class="introRing"></div>
+    <svg class="introCoil" viewBox="0 0 72 92" fill="none" aria-hidden="true">
+      <rect x="18" y="8" width="36" height="18" rx="4" fill="#d9f7ed" stroke="#263e4a" stroke-width="2.5"/>
+      <rect x="27" y="13" width="5" height="5" rx="1" fill="#263e4a"/>
+      <rect x="40" y="13" width="5" height="5" rx="1" fill="#263e4a"/>
+      <path d="M36 26 L24 34 L48 42 L24 50 L48 58 L36 66" stroke="#7ef2ce" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="18" y="66" width="36" height="18" rx="4" fill="#adcac7" stroke="#263e4a" stroke-width="2.5"/>
+      <rect x="23" y="76" width="26" height="4" rx="1.5" fill="#263e4a"/>
+    </svg>
+    <div class="introTeam">ZFeogame</div>
+    <div class="introSub">GAME JAM PRESENTS</div>
+  </div>
+  <div class="introSkip">点击或按任意键跳过</div>
+</div>
+
 <div id="titleOverlay" class="overlay on">
   <div class="card">
-    <div class="brandTag">↯ COILFALL · RELEASE</div>
+    <div class="brandTag">↯ COILFALL · ZFeogame</div>
     <h1 id="titleHeading">${escapeHtml(gameTitle)}</h1>
-    <div class="sub" id="titleMeta">共 ${safeProj.rooms.length} 关</div>
+    <div class="sub" id="titleMeta">ZFeogame 出品 · 共 ${safeProj.rooms.length} 关</div>
     <div class="btnRow">
       <button id="btnStartGame" class="primary btnBig">▶ 开始游戏</button>
       <button id="btnTitleFs" class="btnBig">⛶ 全屏</button>
@@ -7124,11 +7314,11 @@ function buildReleaseHtml(opts = {}, scriptSource = null){
 </div>
 
 <div id="winOverlay" class="overlay">
-  <div class="card">
+  <div class="card" style="width:min(540px, 94vw);">
     <div class="winBadge">✦</div>
-    <h1 id="winHeadline" style="color:var(--gold); font-size:26px;">恭喜通关！</h1>
-    <div class="winTime" id="winTime">用时 00:00.0</div>
-    <div class="sub">感谢游玩 ${escapeHtml(gameTitle)}</div>
+    <h1 id="winHeadline" style="color:var(--gold); font-size:26px;">冲破井底，重返地面！</h1>
+    <div class="winTime" id="winTime">总用时 00:00.0</div>
+    <div id="winCredits"></div>
     <div class="btnRow">
       <button id="btnWinReplay" class="gold btnBig">▶ 再玩一次</button>
       <button id="btnWinContinue" class="btnBig">继续自由探索</button>
@@ -7170,6 +7360,21 @@ let acc = 0;
 let toastTimer = null;
 let rebindingAction = null;
 let keybindPanelOpen = false;
+let introActive = true;
+let introTimer = null;
+
+function dismissIntro(immediate = false){
+  if (!introActive) return;
+  introActive = false;
+  clearTimeout(introTimer);
+  const el = document.getElementById('introOverlay');
+  if (!el) return;
+  if (immediate){ el.classList.add('done'); return; }
+  el.classList.add('leaving');
+  setTimeout(() => el.classList.add('done'), 480);
+}
+introTimer = setTimeout(() => dismissIntro(false), 2650);
+document.getElementById('introOverlay')?.addEventListener('click', () => dismissIntro(false));
 
 function formatTime(sec){
   const s = Math.max(0, sec);
@@ -7298,6 +7503,7 @@ function skipNextRoom(){
 }
 
 function startGame(){
+  dismissIntro(true);
   gameState = 'playing';
   runElapsed = 0;
   document.getElementById('titleOverlay').classList.remove('on');
@@ -7400,6 +7606,11 @@ window.addEventListener('keydown', e => {
     renderKeybinds();
     return;
   }
+  if (introActive){
+    e.preventDefault();
+    dismissIntro(false);
+    return;
+  }
   if (gameState === 'title'){
     if (e.code === 'Enter' || e.code === 'Space'){ e.preventDefault(); startGame(); }
     return;
@@ -7492,8 +7703,10 @@ function frame(now){
       if (sim.completed && !winDismissed){
         const winEl = document.getElementById('winOverlay');
         if (!winEl.classList.contains('on')){
-          document.getElementById('winHeadline').textContent = sim.finaleBanner || '已抵达终点，恭喜通关！';
+          document.getElementById('winHeadline').textContent = sim.finaleBanner || '冲破井底，重返地面！';
           document.getElementById('winTime').textContent = '总用时 ' + formatTime(runElapsed);
+          const credEl = document.getElementById('winCredits');
+          if (credEl) credEl.innerHTML = buildCreditsHtml();
           winEl.classList.add('on');
         }
       }
@@ -7511,8 +7724,9 @@ window.__COILFALL_RELEASE = {
   get activeRoom(){ return activeRoom; },
   get roomOrder(){ return ROOM_ORDER; },
   get gameState(){ return gameState; },
+  get introActive(){ return introActive; },
   get keybinds(){ return {...KEYBINDS}; },
-  startGame, skipNextRoom, skipToRoom, setPaused, initSim, setKeybind, resetKeybinds, keyCodeLabel,
+  startGame, dismissIntro, skipNextRoom, skipToRoom, setPaused, initSim, setKeybind, resetKeybinds, keyCodeLabel,
 };
 ${closeScript}
 </body>
