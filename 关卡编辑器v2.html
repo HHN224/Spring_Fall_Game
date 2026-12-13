@@ -4621,8 +4621,8 @@ function renderInspector(){
       html += '<div class="insNote">板面常驻力度条使用统一刻度。金色占比越大，所需力度越大。绿色是可破碎区间，上限设 0 表示不限。</div>';
     }
     if (canChannel){
-      const chCol = entityChannelColor(e);
-      const swatch = chCol ? `<span title="同通道自动配色" style="display:inline-block;width:11px;height:11px;border-radius:50%;background:${chCol};box-shadow:0 0 6px ${chCol};vertical-align:middle;margin-right:6px;"></span>` : '';
+      const meta = entityChannelMeta(e, activeRoom);
+      const swatch = meta ? `<span title="同通道自动色标编号" style="display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;border-radius:4px;background:${meta.color};color:#071119;font:700 11px/1 Consolas,monospace;vertical-align:middle;margin-right:6px;">${meta.num}</span>` : '';
       html += `<div class="insRow"><label>${swatch}通道</label><input type="text" data-e="channel" value="${escapeHtml(e.params.channel||'')}" style="width:120px"></div>`;
     }
     if (def.scene){
@@ -4891,6 +4891,7 @@ function drawEditor(){
   proj.rooms.forEach((room,i) => room.entities.forEach(e => {
     if (e.type === 'gate' || e.type === 'breakable') drawBreakGauge(e,i);
   }));
+  drawChannelOverlay(true);
   // 批量多选外框提示
   if (selection.size > 1){
     const r0 = proj.rooms[activeRoom];
@@ -4977,18 +4978,18 @@ function drawEditor(){
 }
 
 /* @RELEASE_BLOCK:RENDER_START */
-/* ── 同通道防撞色配色表（贴合深蓝灰工业风，高区分度且不刺眼） ───────────────── */
+/* ── 同通道防撞色 + 空间顺序编号徽标（色标 + 数字双重编码，零常驻杂乱连线） ────── */
 const CHANNEL_PALETTE = [
-  '#4ce8b8', // 薄荷青
-  '#ffaa5c', // 琥珀橙
-  '#6ec8ff', // 天际蓝
-  '#f4729e', // 珊瑚玫
-  '#c8e858', // 酸橙绿
-  '#b78cff', // 电光紫
-  '#ff6b6b', // 朱砂红
-  '#ffd859', // 暖金黄
-  '#5ae0e0', // 冰晶青
-  '#e891ff', // 兰花紫
+  '#56e3be', // 1 薄荷青
+  '#ffab5c', // 2 暖琥珀
+  '#6ec6ff', // 3 天际蓝
+  '#f4749d', // 4 珊瑚粉
+  '#b7e65c', // 5 嫩叶绿
+  '#b78cff', // 6 柔电紫
+  '#ff7676', // 7 朱砂红
+  '#ffd966', // 8 暖金黄
+  '#5adbe0', // 9 冰晶青
+  '#e794f7', // 10 兰花紫
 ];
 function hslToHex(h, s, l){
   s /= 100; l /= 100;
@@ -4997,36 +4998,58 @@ function hslToHex(h, s, l){
   const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
   return '#' + [f(0), f(8), f(4)].map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
 }
-let _chColorSig = '';
-let _chColorMap = new Map();
-function channelColorMap(){
-  if (!proj || !proj.rooms) return _chColorMap;
-  // 轻量签名：房间数 + 所有带通道的实体签名，变化时才重算图着色
-  const parts = [];
-  const chRooms = new Map(); // ch -> Set<roomIdx>
-  const chOrder = [];
+let _chMetaSig = '';
+let _chMetaCache = { colors: new Map(), roomNums: [] };
+function channelMetaCache(){
+  if (!proj || !proj.rooms) return _chMetaCache;
+  const sigParts = [];
+  const chRooms = new Map();
+  const roomAnchors = [];
   for (let ri = 0; ri < proj.rooms.length; ri++){
+    const anchors = new Map(); // ch -> { hasPlate, x, y }
     const ents = proj.rooms[ri]?.entities || [];
     for (let ei = 0; ei < ents.length; ei++){
       const e = ents[ei];
       if (!CHANNEL_KINDS.has(e.type)) continue;
       const ch = String(e.params?.channel || '').trim();
       if (!ch) continue;
-      parts.push(ri + ':' + ch);
-      if (!chRooms.has(ch)){ chRooms.set(ch, new Set()); chOrder.push(ch); }
+      const isPlate = e.type === 'impact_plate';
+      sigParts.push(`${ri}:${ch}:${isPlate ? 1 : 0}:${e.cx},${e.cy}`);
+      if (!chRooms.has(ch)) chRooms.set(ch, new Set());
       chRooms.get(ch).add(ri);
+      const prev = anchors.get(ch);
+      if (!prev || (isPlate && !prev.hasPlate) || (isPlate === prev.hasPlate && (e.cx < prev.x || (e.cx === prev.x && e.cy < prev.y)))){
+        anchors.set(ch, { hasPlate: isPlate, x: e.cx, y: e.cy });
+      }
+    }
+    roomAnchors.push(anchors);
+  }
+  const sig = sigParts.join('|');
+  if (sig === _chMetaSig) return _chMetaCache;
+  _chMetaSig = sig;
+
+  // 1. 按房间内开关空间位置（从左到右、从上到下）自动排连续序号 1, 2, 3...
+  const roomNums = roomAnchors.map(anchors => {
+    const sorted = [...anchors.entries()].sort((a, b) => (a[1].x - b[1].x) || (a[1].y - b[1].y) || a[0].localeCompare(b[0]));
+    const m = new Map();
+    sorted.forEach(([ch], idx) => m.set(ch, idx + 1));
+    return m;
+  });
+
+  // 2. 贪心图着色分配高区分度颜色：同一房间绝不撞色，同名通道全图颜色一致
+  const chOrder = [];
+  const seen = new Set();
+  for (const m of roomNums){
+    for (const ch of m.keys()){
+      if (!seen.has(ch)){ seen.add(ch); chOrder.push(ch); }
     }
   }
-  const sig = parts.join('|');
-  if (sig === _chColorSig) return _chColorMap;
-  _chColorSig = sig;
-  const map = new Map();
-  // 贪心图着色：同一房间内不同通道绝不撞色，且尽量避免相邻房间撞色；同名通道全图颜色一致
+  const colors = new Map();
   for (const ch of chOrder){
     const myRooms = chRooms.get(ch);
     const sameUsed = new Set();
     const adjUsed = new Set();
-    for (const [other, col] of map.entries()){
+    for (const [other, col] of colors.entries()){
       const oRooms = chRooms.get(other);
       let same = false, adj = false;
       for (const r of myRooms){
@@ -5040,54 +5063,231 @@ function channelColorMap(){
     if (!chosen) chosen = CHANNEL_PALETTE.find(c => !sameUsed.has(c));
     if (!chosen){
       for (let k = CHANNEL_PALETTE.length; k < CHANNEL_PALETTE.length + 64; k++){
-        const cand = hslToHex((k * 137.508) % 360, 76, 67);
+        const cand = hslToHex((k * 137.508) % 360, 74, 68);
         if (!sameUsed.has(cand)){ chosen = cand; break; }
       }
     }
-    map.set(ch, chosen || CHANNEL_PALETTE[0]);
+    colors.set(ch, chosen || CHANNEL_PALETTE[0]);
   }
-  _chColorMap = map;
-  return map;
+  _chMetaCache = { colors, roomNums };
+  return _chMetaCache;
 }
-function entityChannelColor(e){
+function channelColorMap(){ return channelMetaCache().colors; }
+function entityChannelMeta(e, roomIdx){
   if (!e || !CHANNEL_KINDS.has(e.type)) return null;
   const ch = String(e.params?.channel || '').trim();
   if (!ch) return null;
-  return channelColorMap().get(ch) || CHANNEL_PALETTE[0];
+  const cache = channelMetaCache();
+  const color = cache.colors.get(ch) || CHANNEL_PALETTE[0];
+  let num = cache.roomNums[roomIdx]?.get(ch);
+  if (num === undefined){
+    // 跨房兜底：取该通道首次出现房间的序号
+    for (const m of cache.roomNums){
+      if (m.has(ch)){ num = m.get(ch); break; }
+    }
+  }
+  return { ch, color, num: num || 1 };
+}
+function entityChannelColor(e){ return entityChannelMeta(e, activeRoom)?.color || null; }
+
+// 计算当前聚焦的单个通道（靠近最近开关 / 编辑器选中）和已通电通道
+function computeChannelFocus(isEditor){
+  const focused = new Set();
+  const powered = new Set();
+  if (isEditor){
+    const r0 = proj?.rooms?.[activeRoom];
+    if (r0 && typeof selection !== 'undefined'){
+      for (const idx of selection){
+        const e = r0.entities[idx];
+        const ch = e && CHANNEL_KINDS.has(e.type) ? String(e.params?.channel || '').trim() : '';
+        if (ch) focused.add(ch);
+      }
+    }
+    return { focused, powered };
+  }
+  if (!sim || !sim.rig) return { focused, powered };
+  const rig = sim.rig;
+  const probe = rig.split ? rig.head.pos : vscale(vadd(rig.head.pos, rig.foot.pos), 0.5);
+  let bestDist = 3.8 * CELL;
+  let bestCh = '';
+  for (const c of sim.comps){
+    if (!c.active || c.retired || !c.channel) continue;
+    const ch = c.channel.trim();
+    if (!ch) continue;
+    if (c.type === 'impact_plate'){
+      if (c.triggered) powered.add(ch);
+      const cx = c.rect.x + c.rect.w * 0.5, cy = c.rect.y + c.rect.h * 0.5;
+      const d = Math.hypot(probe.x - cx, probe.y - cy);
+      if (d < bestDist){ bestDist = d; bestCh = ch; }
+    }
+  }
+  if (bestCh) focused.add(bestCh);
+  return { focused, powered };
 }
 
-// 统一的嵌入式通道信号灯标：不改变组件本身材质与色彩，仅用精致色标直观建立开关↔机关对应关系
-function drawChannelPip(cx, cy, chCol, active, s, maxR = 5.2){
-  const r = clamp(3.6 * Math.min(Math.max(s, 0.75), 1.35), 2.8, maxR);
+// 绘制清晰可读的「通道彩色编号徽标」：保留组件原貌，用色标 + 数字双重编码一眼匹配
+function drawChannelBadge(cx, cy, meta, highlighted, s){
+  if (!meta) return;
+  const text = String(meta.num);
+  const h = clamp(Math.round(13.5 + Math.min(s, 1.5) * 1.4), 14, 17);
+  const w = text.length > 1 ? h + 5 : h;
+  const rad = 4;
   ctx.save();
-  if (active){
-    const glow = ctx.createRadialGradient(cx, cy, r * 0.4, cx, cy, r * 2.5);
-    glow.addColorStop(0, hexA(chCol, 0.52));
-    glow.addColorStop(1, hexA(chCol, 0));
+  if (highlighted){
+    const glow = ctx.createRadialGradient(cx, cy, h * 0.3, cx, cy, h * 1.35);
+    glow.addColorStop(0, hexA(meta.color, 0.55));
+    glow.addColorStop(1, hexA(meta.color, 0));
     ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r * 2.5, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, h * 1.35, 0, Math.PI * 2); ctx.fill();
   }
-  // 深色嵌槽底座，保证在任何组件底色上都清晰克制
-  ctx.fillStyle = '#071018';
+  const bx = Math.round(cx - w * 0.5), by = Math.round(cy - h * 0.5);
+  // 1px 深色衬边，确保徽标压在任何组件边缘都干脆利落
+  ctx.fillStyle = '#060d15';
   ctx.beginPath();
-  ctx.arc(cx, cy, r + 1.8, 0, Math.PI * 2);
+  ctx.roundRect(bx - 1.5, by - 1.5, w + 3, h + 3, rad + 1);
   ctx.fill();
-  ctx.strokeStyle = active ? hexA(chCol, 0.85) : 'rgba(220,242,245,0.22)';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  // 中心通道色灯珠
-  ctx.fillStyle = chCol;
+  // 通道色主体（饱和克制、一眼识别）
+  ctx.fillStyle = meta.color;
   ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.roundRect(bx, by, w, h, rad);
   ctx.fill();
-  // 细微高光点，呈现工业指示灯质感
-  ctx.fillStyle = 'rgba(255,255,255,0.58)';
+  // 顶部极淡高光条，呈现物理按键/铭牌质感
+  ctx.fillStyle = 'rgba(255,255,255,0.24)';
   ctx.beginPath();
-  ctx.arc(cx - r * 0.3, cy - r * 0.3, Math.max(0.8, r * 0.3), 0, Math.PI * 2);
+  ctx.roundRect(bx + 1, by + 1, w - 2, Math.max(2, h * 0.28), rad - 1);
   ctx.fill();
+  if (highlighted){
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.roundRect(bx - 1.5, by - 1.5, w + 3, h + 3, rad + 1);
+    ctx.stroke();
+  }
+  // 深色粗体编号
+  ctx.fillStyle = '#071119';
+  ctx.font = `800 ${Math.round(h * 0.72)}px Consolas, "Segoe UI", system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, cx, cy + 0.6);
   ctx.restore();
+}
+
+// 顶层通道叠加层：1) 仅对当前靠近/踩下/选中的单个通道画轻盈弧形信号脉冲（绝不常驻一团乱线）；2) 在所有绑定组件上绘制清晰色标编号
+function drawChannelOverlay(isEditor){
+  if (!proj || !proj.rooms) return;
+  const s = view.scale;
+  const dpr = window.devicePixelRatio || 1;
+  const cvW = cv.width / dpr, cvH = cv.height / dpr;
+  const layouts = roomLayout();
+  const { focused, powered } = computeChannelFocus(isEditor);
+  const now = performance.now() * 0.001;
+
+  const badgeItems = [];
+  const groups = new Map(); // key = ch -> { meta, switches:[], targets:[] }
+
+  proj.rooms.forEach((room, ri) => {
+    const [rx, ry] = w2s(layouts[ri].x0 * CELL, layouts[ri].y0 * CELL);
+    const rw = room.cols * CELL * s, rh = room.rows * CELL * s;
+    if (rx + rw < -160 || rx > cvW + 160 || ry + rh < -160 || ry > cvH + 160) return;
+    room.entities.forEach((e, ei) => {
+      const meta = entityChannelMeta(e, ri);
+      if (!meta) return;
+      const runtime = (!isEditor && sim) ? sim.comps.find(c => c.e === e) : null;
+      if (runtime && (runtime.retired || (e.type === 'breakable' && runtime.broken))) return;
+      const r = runtime?.motion ? runtime.rect : entityRect(e, ri);
+      const [px, py] = w2s(r.x, r.y);
+      const pw = r.w * s, ph = Math.max(r.h * s, 3);
+      // 徽标落点：尽量居中，避开称重数字或破碎能量条
+      let bx = px + pw * 0.5, by = py + ph * 0.5;
+      if (e.type === 'impact_plate'){
+        const hasMass = Number(e.params.trigger_mode ?? 0) === 1 && Number(e.params.min_mass ?? 0) > 0;
+        if (hasMass && pw >= 44) bx = px + pw - 11;
+      } else if (e.type === 'breakable'){
+        bx = px + Math.min(11, pw * 0.5);
+        by = py + Math.max(ph - 8, ph * 0.5);
+      } else if (e.type === 'moving_damping'){
+        bx = px + Math.min(13, pw * 0.5);
+        by = py + Math.min(13, ph * 0.5);
+      } else if (e.type === 'conveyor'){
+        bx = px + Math.min(12, pw * 0.5);
+      }
+      const isSel = isEditor && ri === activeRoom && typeof selection !== 'undefined' && selection.has(ei);
+      const isLit = focused.has(meta.ch) || powered.has(meta.ch);
+      const item = { e, ri, meta, bx, by, px, py, pw, ph, isSel, isLit };
+      badgeItems.push(item);
+
+      let g = groups.get(meta.ch);
+      if (!g){ g = { meta, switches: [], targets: [] }; groups.set(meta.ch, g); }
+      if (e.type === 'impact_plate') g.switches.push(item);
+      else g.targets.push(item);
+    });
+  });
+
+  // 1. 仅当玩家靠近/触发某个开关（或编辑态选中某个绑定项）时，只为该通道画一条轻盈半透明的弧线指向脉冲
+  ctx.save();
+  for (const [ch, g] of groups.entries()){
+    const isFocus = focused.has(ch);
+    const isActive = powered.has(ch);
+    if (!isFocus && !isActive) continue;
+    if (g.switches.length === 0 || g.targets.length === 0) continue;
+    const col = g.meta.color;
+    for (const sw of g.switches){
+      for (const tg of g.targets){
+        const dx = tg.bx - sw.bx, dy = tg.by - sw.by;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 10) continue;
+        // 柔和单弯贝塞尔弧线，轻盈不杂乱
+        const bend = clamp(dist * 0.14, 14, 52) * (dx >= 0 ? -1 : 1);
+        const nx = -dy / dist, ny = dx / dist;
+        const cpx = (sw.bx + tg.bx) * 0.5 + nx * bend;
+        const cpy = (sw.by + tg.by) * 0.5 + ny * bend;
+
+        ctx.strokeStyle = hexA(col, isActive ? 0.62 : 0.42);
+        ctx.lineWidth = isActive ? 2.0 : 1.5;
+        ctx.setLineDash(isActive ? [] : [5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(sw.bx, sw.by);
+        ctx.quadraticCurveTo(cpx, cpy, tg.bx, tg.by);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 2~3 颗沿弧线流向目标的光点，一眼看清“谁控制谁”
+        const pulseCount = dist > 160 ? 3 : 2;
+        const speed = isActive ? 1.05 : 0.65;
+        for (let k = 0; k < pulseCount; k++){
+          const t = (now * speed + k / pulseCount) % 1;
+          const mt = 1 - t;
+          const x = mt * mt * sw.bx + 2 * mt * t * cpx + t * t * tg.bx;
+          const y = mt * mt * sw.by + 2 * mt * t * cpy + t * t * tg.by;
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(x, y, isActive ? 2.6 : 2.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+  }
+  ctx.restore();
+
+  // 2. 绘制所有通道色标编号徽标（在机关最上层，绝不被邻格裁切）
+  for (const it of badgeItems){
+    drawChannelBadge(it.bx, it.by, it.meta, it.isLit, s);
+    // 编辑态仅在选中该实体时显示原始通道名小提示，避免满屏文字重叠
+    if (it.isSel){
+      const label = `${it.meta.num} · ${it.meta.ch}`;
+      ctx.save();
+      ctx.font = 'bold 10px Consolas,monospace';
+      const tw = ctx.measureText(label).width + 8;
+      const tx = Math.round(it.bx - tw * 0.5), ty = Math.round(it.by - 22);
+      ctx.fillStyle = 'rgba(7,14,22,0.92)';
+      ctx.beginPath(); ctx.roundRect(tx, ty, tw, 15, 3); ctx.fill();
+      ctx.strokeStyle = it.meta.color; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = it.meta.color;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, it.bx, ty + 7.8);
+      ctx.restore();
+    }
+  }
 }
 
 function drawOneWayBar(e, px, py, pw, ph, s, isEditor){
@@ -5526,7 +5726,6 @@ function drawComponent(e, def, px, py, pw, ph, runtime, rect){
         ctx.lineTo(x-3, y+3);
         ctx.strokeStyle='#7ef2ce'; ctx.stroke();
       }
-      if (chCol) drawChannelPip(px + Math.min(10, pw * 0.5), py + ph * 0.5, chCol, !!runtime?.flipped, s, Math.max(2.8, ph * 0.34));
       break;
     }
     case 'trampoline':
@@ -5585,43 +5784,28 @@ function drawComponent(e, def, px, py, pw, ph, runtime, rect){
         const x = px+pw*(0.25+0.22*i);
         ctx.strokeStyle='#291e25'; ctx.beginPath(); ctx.moveTo(x,py+2); ctx.lineTo(x-4,py+8); ctx.lineTo(x+2,py+12); ctx.stroke();
       }
-      if (chCol){
-        drawChannelPip(px + Math.min(9, pw * 0.5), py + Math.max(ph - 6, ph * 0.5), chCol, false, s, 4.0);
-      }
       break;
     case 'moving_platform': {
       ctx.fillStyle = '#8fd7ff';
       ctx.fillRect(px, py, pw, Math.min(3, ph));
-      if (chCol){
-        const maxR = Math.max(2.8, Math.min(5.0, Math.min(pw, ph) * 0.34));
-        drawChannelPip(px + pw * 0.5, py + ph * 0.5 + (ph > 12 ? 1 : 0), chCol, !!runtime?.motion?.powered, s, maxR);
-      }
       break;
     }
     case 'impact_plate': {
       const pressed = !!runtime?.triggered;
       const weightMode = Number(e.params.trigger_mode ?? 0) === 1;
+      const need = Number(e.params.min_mass ?? 0);
       ctx.fillStyle = pressed ? '#7ef2ce' : '#365651';
       const inset = Math.min(4, pw * 0.12);
       ctx.fillRect(px + inset, py + (pressed ? 7 : 3), Math.max(0, pw - 2 * inset), Math.max(0, ph - 10));
-      let hasText = false;
-      if (pw >= 44){
-        hasText = true;
+      // 仅在需要展示重量门槛或未绑定通道的宽开关上绘制文字，避免 "0.0" 杂乱文字与色标重叠
+      if (pw >= 44 && ((weightMode && need > 0) || !chCol)){
         ctx.fillStyle = pressed ? '#0d3028' : '#e2f0ef';
         let label = pressed ? '通电' : '踩踏';
-        if (weightMode){
-          const need = Number(e.params.min_mass ?? 0);
+        if (weightMode && need > 0){
           const load = Number(runtime?.weightLoad ?? 0);
-          label = need > 0 ? `${load.toFixed(1)}/${need.toFixed(1)}` : `${load.toFixed(1)}`;
+          label = `${load.toFixed(1)}/${need.toFixed(1)}`;
         }
         ctx.fillText(label, px + inset + 3, py + ph * 0.66);
-      }
-      if (chCol){
-        // 精致嵌入式通道信号灯标：窄板居中，宽板有文字时置右避免遮挡数字
-        const maxR = Math.max(2.8, Math.min(4.8, ph * 0.34));
-        const pipX = hasText ? (px + pw - inset - maxR - 3) : (px + pw * 0.5);
-        const pipY = py + ph * 0.5;
-        drawChannelPip(pipX, pipY, chCol, pressed, s, maxR);
       }
       break;
     }
@@ -5636,18 +5820,11 @@ function drawComponent(e, def, px, py, pw, ph, runtime, rect){
       ctx.fillRect(rx, ry, rod.w * s, rod.h * s);
       ctx.strokeStyle = ext > 0.6 ? '#7ef2ce' : '#6f95a6';
       ctx.strokeRect(rx, ry, rod.w * s, rod.h * s);
-      if (chCol){
-        const maxR = Math.max(2.8, Math.min(5.2, Math.min(pw, ph) * 0.34));
-        drawChannelPip(px + pw * 0.5, py + ph * 0.5, chCol, ext > 0.25, s, maxR);
-      }
       break;
     }
     case 'damping': case 'moving_damping': {
       ctx.fillStyle = 'rgba(143,215,255,.13)';
       for (let i=1;i<4;i++) ctx.fillRect(px,py+ph*i/4,pw,2);
-      if (chCol){
-        drawChannelPip(px + Math.min(10, pw * 0.5), py + Math.min(10, ph * 0.5), chCol, !!runtime?.motion?.powered, s, 4.6);
-      }
       break;
     }
     case 'goal':
@@ -5666,17 +5843,6 @@ function drawComponent(e, def, px, py, pw, ph, runtime, rect){
       ctx.fillStyle='rgba(255,180,118,.5)';
       for (let x=px+4;x<px+pw-4;x+=10){ ctx.beginPath(); ctx.arc(x,py+ph/2,2,0,7); ctx.fill(); }
       break;
-  }
-  // 仅在编辑态展示通道名文本（并采用同色），试玩与正式版完全以颜色直观传达对应关系
-  if (!playing && e.params.channel){
-    const tagCol = chCol || '#7ef2ce';
-    const label = '→' + e.params.channel;
-    ctx.font = 'bold 9px Consolas,monospace';
-    const tw = ctx.measureText(label).width;
-    ctx.fillStyle = 'rgba(7,14,22,0.78)';
-    ctx.fillRect(px + 2, py + 1, tw + 4, 11);
-    ctx.fillStyle = tagCol;
-    ctx.fillText(label, px + 4, py + 9.5);
   }
 }
 function drawBlockShape(px,py,pw,ph,e,runtime){
@@ -5943,6 +6109,7 @@ function drawPlay(){
   for (const c of sim.comps){
     if (c.type === 'breakable' && c.active && !c.broken && !c.retired) drawBreakGauge(c.e,c.roomIdx,c.meter);
   }
+  drawChannelOverlay(false);
   for (const b of sim.blocks){
     const [x,y] = w2s(b.x,b.y);
     drawBlockShape(x,y,b.w*s,b.h*s,b.e,{});
@@ -8242,7 +8409,7 @@ window.__COILFALL_EDITOR = {
   entityRect, roomLayout, effectiveCamera, setWorldMode, moveRoomOrder, nextRoomPlacement, updatePlayCamera,
   flipRoom, flipSelection, syncSelection, clearSelection, duplicateSelected, deleteSelected, copySelectionToClipboard, pasteClipboard, fitView, zoomEditorAt,
   startPlay, stopPlay, skipToPlayRoom, skipNextPlayRoom, resetPlayFull, setPlayPaused,
-  channelColorMap, entityChannelColor, CHANNEL_PALETTE,
+  channelColorMap, entityChannelColor, entityChannelMeta, computeChannelFocus, CHANNEL_PALETTE,
   get keybinds(){return {...KEYBINDS};}, setKeybind, resetKeybinds, keyCodeLabel,
 };
 
