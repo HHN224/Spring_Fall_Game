@@ -5056,6 +5056,40 @@ function entityChannelColor(e){
   return channelColorMap().get(ch) || CHANNEL_PALETTE[0];
 }
 
+// 统一的嵌入式通道信号灯标：不改变组件本身材质与色彩，仅用精致色标直观建立开关↔机关对应关系
+function drawChannelPip(cx, cy, chCol, active, s, maxR = 5.2){
+  const r = clamp(3.6 * Math.min(Math.max(s, 0.75), 1.35), 2.8, maxR);
+  ctx.save();
+  if (active){
+    const glow = ctx.createRadialGradient(cx, cy, r * 0.4, cx, cy, r * 2.5);
+    glow.addColorStop(0, hexA(chCol, 0.52));
+    glow.addColorStop(1, hexA(chCol, 0));
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // 深色嵌槽底座，保证在任何组件底色上都清晰克制
+  ctx.fillStyle = '#071018';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + 1.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = active ? hexA(chCol, 0.85) : 'rgba(220,242,245,0.22)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  // 中心通道色灯珠
+  ctx.fillStyle = chCol;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  // 细微高光点，呈现工业指示灯质感
+  ctx.fillStyle = 'rgba(255,255,255,0.58)';
+  ctx.beginPath();
+  ctx.arc(cx - r * 0.3, cy - r * 0.3, Math.max(0.8, r * 0.3), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawOneWayBar(e, px, py, pw, ph, s, isEditor){
   const face = Number(e.params.solid_face ?? 0) | 0; // 0:顶(↑穿) 1:底(↓穿) 2:左(←穿) 3:右(→穿)
   const horiz = face === 0 || face === 1;
@@ -5457,41 +5491,17 @@ function drawComponent(e, def, px, py, pw, ph, runtime, rect){
   }
   const medium = isDampingMedium(e);
   const chCol = entityChannelColor(e);
-  const edge = chCol || (medium ? '#8fd7ff' : def.sw);
+  const edge = medium ? '#8fd7ff' : def.sw;
   if (!playing && hasMotion(e)){
     const travel = vscale(motionTravel(e),s);
-    ctx.strokeStyle = hexA(edge,0.65); ctx.setLineDash([5,4]);
+    ctx.strokeStyle = hexA(chCol || edge, 0.58); ctx.setLineDash([5,4]);
     ctx.beginPath(); ctx.moveTo(px+pw/2,py+ph/2);
     ctx.lineTo(px+pw/2+travel.x,py+ph/2+travel.y); ctx.stroke();
     ctx.strokeRect(px+travel.x,py+travel.y,pw,ph); ctx.setLineDash([]);
   }
-  if (medium){
-    ctx.fillStyle = hexA(edge, chCol ? 0.18 : 0.13); ctx.fillRect(px,py,pw,ph);
-    ctx.strokeStyle = hexA(edge, chCol ? 0.85 : 0.45);
-    ctx.lineWidth = chCol ? 1.5 : 1;
-    ctx.strokeRect(px+0.5,py+0.5,pw-1,ph-1);
-    ctx.lineWidth = 1;
-  } else if (e.type === 'impact_plate'){
-    // 开关底座：有通道时用统一通道色做高辨识度外框与面板配色
-    const col = chCol || '#7ef2ce';
-    ctx.fillStyle = '#12202b';
-    ctx.fillRect(px, py, pw, ph);
-    ctx.strokeStyle = hexA(col, chCol ? 0.92 : 0.65);
-    ctx.lineWidth = chCol ? 1.5 : 1;
-    ctx.strokeRect(px+0.5, py+0.5, pw-1, ph-1);
-    ctx.lineWidth = 1;
-  } else if (chCol && (e.type === 'moving_platform' || e.type === 'piston' || e.type === 'conveyor' || e.type === 'breakable')){
-    // 保留各类机关本身材质底色，叠加柔和通道色内光与清晰外框，一眼识别归属
-    ctx.fillStyle = hexA(def.sw, 0.88); ctx.fillRect(px,py,pw,ph);
-    ctx.fillStyle = hexA(chCol, e.type === 'breakable' ? 0.14 : 0.22); ctx.fillRect(px,py,pw,ph);
-    ctx.strokeStyle = hexA(chCol, 0.95);
-    ctx.lineWidth = 1.6;
-    ctx.strokeRect(px+0.8,py+0.8,Math.max(0,pw-1.6),Math.max(0,ph-1.6));
-    ctx.lineWidth = 1;
-  } else {
-    ctx.fillStyle = hexA(def.sw, 0.85); ctx.fillRect(px,py,pw,ph);
-    ctx.strokeStyle = hexA(def.sw, 1); ctx.strokeRect(px+0.5,py+0.5,pw-1,ph-1);
-  }
+  // 完整保留每个组件原本的材质与外观，不整块染色
+  ctx.fillStyle = hexA(edge, medium ? 0.13 : 0.85); ctx.fillRect(px,py,pw,ph);
+  ctx.strokeStyle = hexA(edge, medium ? 0.45 : 1); ctx.strokeRect(px+0.5,py+0.5,pw-1,ph-1);
   ctx.fillStyle = '#e2f0ef'; ctx.font = '10px system-ui';
   if (!playing && pw > 36 && ph > 16 && e.type !== 'breakable' && e.type !== 'finale_pad' && e.type !== 'impact_plate'){
     ctx.fillText(def.name.slice(0,6), px+3, py+ph-3);
@@ -5506,8 +5516,7 @@ function drawComponent(e, def, px, py, pw, ph, runtime, rect){
       const dir = Number(e.params.direction??1);
       const flip = runtime?.flipped ? -1 : 1;
       const dx = [-1,1,0,0][dir]*flip, dy=[0,0,-1,1][dir]*flip;
-      const convCol = chCol || '#7ef2ce';
-      ctx.fillStyle = convCol;
+      ctx.fillStyle='#7ef2ce';
       ctx.font='bold 10px Consolas,monospace';
       for (let x = px+8; x < px+pw-6; x += 18){
         const y = py + ph/2;
@@ -5515,8 +5524,9 @@ function drawComponent(e, def, px, py, pw, ph, runtime, rect){
         ctx.moveTo(x-4*dx-3*dy*0, y-3);
         ctx.lineTo(x+4*dx, y+3*dy);
         ctx.lineTo(x-3, y+3);
-        ctx.strokeStyle = convCol; ctx.stroke();
+        ctx.strokeStyle='#7ef2ce'; ctx.stroke();
       }
+      if (chCol) drawChannelPip(px + Math.min(10, pw * 0.5), py + ph * 0.5, chCol, !!runtime?.flipped, s, Math.max(2.8, ph * 0.34));
       break;
     }
     case 'trampoline':
@@ -5576,62 +5586,42 @@ function drawComponent(e, def, px, py, pw, ph, runtime, rect){
         ctx.strokeStyle='#291e25'; ctx.beginPath(); ctx.moveTo(x,py+2); ctx.lineTo(x-4,py+8); ctx.lineTo(x+2,py+12); ctx.stroke();
       }
       if (chCol){
-        // 通道控制的可破碎板：四角通道色微光铆点
-        const pip = Math.max(2, Math.min(4, Math.min(pw, ph) * 0.24));
-        ctx.fillStyle = chCol;
-        ctx.fillRect(px+2, py+2, pip, pip);
-        ctx.fillRect(px+pw-pip-2, py+2, pip, pip);
+        drawChannelPip(px + Math.min(9, pw * 0.5), py + Math.max(ph - 6, ph * 0.5), chCol, false, s, 4.0);
       }
       break;
     case 'moving_platform': {
-      const mCol = chCol || '#8fd7ff';
-      const powered = !!runtime?.motion?.powered;
-      ctx.fillStyle = mCol;
-      ctx.fillRect(px + 1, py + 1, Math.max(0, pw - 2), Math.min(3.5, Math.max(2, ph * 0.25)));
+      ctx.fillStyle = '#8fd7ff';
+      ctx.fillRect(px, py, pw, Math.min(3, ph));
       if (chCol){
-        // 两侧或上下端通道色能量指示灯条，便于玩家一眼锁定与开关的对应关系
-        const dotW = Math.max(2.5, Math.min(5, pw * 0.12));
-        const dotH = Math.max(2.5, Math.min(6, ph * 0.36));
-        ctx.fillStyle = hexA(mCol, powered ? 1 : 0.78);
-        ctx.fillRect(px + 2.5, py + ph * 0.5 - dotH * 0.5, dotW, dotH);
-        if (pw > dotW * 3 + 4){
-          ctx.fillRect(px + pw - dotW - 2.5, py + ph * 0.5 - dotH * 0.5, dotW, dotH);
-        }
-        if (powered){
-          ctx.strokeStyle = hexA(mCol, 0.5);
-          ctx.lineWidth = 2;
-          ctx.strokeRect(px - 1, py - 1, pw + 2, ph + 2);
-          ctx.lineWidth = 1;
-        }
+        const maxR = Math.max(2.8, Math.min(5.0, Math.min(pw, ph) * 0.34));
+        drawChannelPip(px + pw * 0.5, py + ph * 0.5 + (ph > 12 ? 1 : 0), chCol, !!runtime?.motion?.powered, s, maxR);
       }
       break;
     }
     case 'impact_plate': {
       const pressed = !!runtime?.triggered;
       const weightMode = Number(e.params.trigger_mode ?? 0) === 1;
-      const col = chCol || '#7ef2ce';
+      ctx.fillStyle = pressed ? '#7ef2ce' : '#365651';
       const inset = Math.min(4, pw * 0.12);
-      const padX = px + inset, padW = Math.max(2, pw - 2 * inset);
-      const padY = py + (pressed ? Math.min(6, ph * 0.38) : 2.5);
-      const padH = Math.max(2, ph - (pressed ? Math.min(8, ph * 0.5) : 5.5));
-      if (pressed){
-        ctx.fillStyle = hexA(col, 0.26);
-        ctx.fillRect(px - 2, py - 2, pw + 4, ph + 4);
-      }
-      ctx.fillStyle = pressed ? col : hexA(col, chCol ? 0.36 : 0.28);
-      ctx.fillRect(padX, padY, padW, padH);
-      // 顶面高亮通道色压条，即使未踩下也清晰呈现对应通道颜色
-      ctx.fillStyle = col;
-      ctx.fillRect(padX, padY, padW, Math.max(2, Math.min(3.5, padH * 0.45)));
+      ctx.fillRect(px + inset, py + (pressed ? 7 : 3), Math.max(0, pw - 2 * inset), Math.max(0, ph - 10));
+      let hasText = false;
       if (pw >= 44){
-        ctx.fillStyle = pressed ? '#091a1c' : '#eef8f7';
+        hasText = true;
+        ctx.fillStyle = pressed ? '#0d3028' : '#e2f0ef';
         let label = pressed ? '通电' : '踩踏';
         if (weightMode){
           const need = Number(e.params.min_mass ?? 0);
           const load = Number(runtime?.weightLoad ?? 0);
           label = need > 0 ? `${load.toFixed(1)}/${need.toFixed(1)}` : `${load.toFixed(1)}`;
         }
-        ctx.fillText(label, padX + 3, py + ph * 0.72);
+        ctx.fillText(label, px + inset + 3, py + ph * 0.66);
+      }
+      if (chCol){
+        // 精致嵌入式通道信号灯标：窄板居中，宽板有文字时置右避免遮挡数字
+        const maxR = Math.max(2.8, Math.min(4.8, ph * 0.34));
+        const pipX = hasText ? (px + pw - inset - maxR - 3) : (px + pw * 0.5);
+        const pipY = py + ph * 0.5;
+        drawChannelPip(pipX, pipY, chCol, pressed, s, maxR);
       }
       break;
     }
@@ -5642,31 +5632,22 @@ function drawComponent(e, def, px, py, pw, ph, runtime, rect){
       const ext = runtime?.pistonExtension ?? (playing?0:1);
       const rod = pistonRodRect(runtime ?? {e,rect,pistonExtension:ext});
       const [rx,ry] = w2s(rod.x,rod.y);
-      const rw = rod.w * s, rh = rod.h * s;
-      const pCol = chCol || (ext > 0.6 ? '#7ef2ce' : '#6f95a6');
       ctx.fillStyle = playing ? '#466774' : 'rgba(94,132,146,.42)';
-      ctx.fillRect(rx, ry, rw, rh);
+      ctx.fillRect(rx, ry, rod.w * s, rod.h * s);
+      ctx.strokeStyle = ext > 0.6 ? '#7ef2ce' : '#6f95a6';
+      ctx.strokeRect(rx, ry, rod.w * s, rod.h * s);
       if (chCol){
-        ctx.fillStyle = hexA(chCol, ext > 0.1 ? 0.28 : 0.16);
-        ctx.fillRect(rx, ry, rw, rh);
-      }
-      ctx.strokeStyle = pCol;
-      ctx.lineWidth = chCol ? 1.4 : 1;
-      ctx.strokeRect(rx, ry, rw, rh);
-      ctx.lineWidth = 1;
-      if (chCol){
-        // 活塞本体中心能量色芯
-        const coreW = Math.max(3, Math.min(pw - 6, pw * 0.45));
-        const coreH = Math.max(3, Math.min(ph - 6, ph * 0.45));
-        ctx.fillStyle = hexA(chCol, ext > 0.2 ? 0.95 : 0.68);
-        ctx.fillRect(px + (pw - coreW) * 0.5, py + (ph - coreH) * 0.5, coreW, coreH);
+        const maxR = Math.max(2.8, Math.min(5.2, Math.min(pw, ph) * 0.34));
+        drawChannelPip(px + pw * 0.5, py + ph * 0.5, chCol, ext > 0.25, s, maxR);
       }
       break;
     }
     case 'damping': case 'moving_damping': {
-      const dCol = chCol || '#8fd7ff';
-      ctx.fillStyle = hexA(dCol, chCol ? 0.26 : 0.13);
+      ctx.fillStyle = 'rgba(143,215,255,.13)';
       for (let i=1;i<4;i++) ctx.fillRect(px,py+ph*i/4,pw,2);
+      if (chCol){
+        drawChannelPip(px + Math.min(10, pw * 0.5), py + Math.min(10, ph * 0.5), chCol, !!runtime?.motion?.powered, s, 4.6);
+      }
       break;
     }
     case 'goal':
@@ -8823,7 +8804,7 @@ function drawWorldEntity(g, e, roomIdx){
   if (hasMotion(e)){
     const tr = vscale(motionTravel(e), s);
     g.save();
-    g.strokeStyle = chCol ? hexA(chCol, 0.72) : 'rgba(143,215,255,.5)';
+    g.strokeStyle = chCol ? hexA(chCol, 0.55) : 'rgba(143,215,255,.5)';
     g.setLineDash([4, 3]);
     g.beginPath(); g.moveTo(px + pw/2, py + ph/2); g.lineTo(px + pw/2 + tr.x, py + ph/2 + tr.y); g.stroke();
     g.strokeRect(px + tr.x, py + tr.y, pw, ph);
@@ -8832,15 +8813,11 @@ function drawWorldEntity(g, e, roomIdx){
   if (e.type === 'piston'){
     const rod = pistonRodRect({e, rect:r, pistonExtension:1});
     const [rx, ry] = wWorld2Screen(rod.x, rod.y);
-    g.fillStyle = chCol ? hexA(chCol, 0.35) : 'rgba(94,132,146,.42)';
+    g.fillStyle = 'rgba(94,132,146,.42)';
     g.fillRect(rx, ry, Math.max(rod.w * s, 1.5), Math.max(rod.h * s, 1.5));
-    if (chCol){
-      g.strokeStyle = chCol;
-      g.strokeRect(rx, ry, Math.max(rod.w * s, 1.5), Math.max(rod.h * s, 1.5));
-    }
   }
   const medium = isDampingMedium(e);
-  g.fillStyle = medium ? hexA(chCol || '#8fd7ff', chCol ? 0.22 : 0.16) : (e.type === 'talk' ? 'rgba(68,100,117,.22)' : def.sw);
+  g.fillStyle = medium ? 'rgba(143,215,255,.16)' : (e.type === 'talk' ? 'rgba(68,100,117,.22)' : def.sw);
   g.fillRect(px, py, pw, ph);
   if (e.type === 'gate'){
     g.strokeStyle = '#ffb476'; g.lineWidth = Math.max(1, 1.5 * s); g.strokeRect(px, py, pw, ph); g.lineWidth = 1;
@@ -8852,18 +8829,21 @@ function drawWorldEntity(g, e, roomIdx){
     g.fillStyle = '#ffd466'; g.fillRect(px, py, pw, Math.max(3, 4 * s));
     g.strokeStyle = '#fff3c4'; g.strokeRect(px, py, pw, ph);
   } else if (e.type === 'moving_platform'){
-    g.fillStyle = chCol || '#8fd7ff'; g.fillRect(px, py, pw, Math.max(2, 2.5 * s));
-    if (chCol){ g.strokeStyle = chCol; g.strokeRect(px, py, pw, ph); }
-  } else if (e.type === 'impact_plate'){
-    g.fillStyle = chCol || '#7ef2ce'; g.fillRect(px, py, pw, Math.max(2, 3 * s));
-    g.strokeStyle = chCol || '#7ef2ce'; g.strokeRect(px, py, pw, ph);
-  } else if (chCol){
-    g.strokeStyle = chCol; g.lineWidth = Math.max(1, 1.4 * s); g.strokeRect(px, py, pw, ph); g.lineWidth = 1;
+    g.fillStyle = '#8fd7ff'; g.fillRect(px, py, pw, Math.max(2, 2.5 * s));
   } else if (e.type === 'ice'){
     g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(px, py, pw, Math.max(1.5, 2 * s));
   } else if (medium || e.type === 'talk'){
     g.strokeStyle = medium ? 'rgba(143,215,255,.55)' : 'rgba(126,242,206,.45)';
     g.strokeRect(px, py, pw, ph);
+  }
+  if (chCol){
+    const dotR = clamp(3.2 * Math.max(s, 0.7), 2.3, 4.4);
+    const dx = medium ? (px + Math.min(7, pw * 0.5)) : (px + pw * 0.5);
+    const dy = medium ? (py + Math.min(7, ph * 0.5)) : (py + ph * 0.5);
+    g.fillStyle = '#071018';
+    g.beginPath(); g.arc(dx, dy, dotR + 1.2, 0, Math.PI * 2); g.fill();
+    g.fillStyle = chCol;
+    g.beginPath(); g.arc(dx, dy, dotR, 0, Math.PI * 2); g.fill();
   }
 }
 
