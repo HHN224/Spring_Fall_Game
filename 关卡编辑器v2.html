@@ -1500,7 +1500,7 @@ function pistonAxisDir(c){
 function pistonRodRect(c, extension = c.pistonExtension, minThickness = 2){
   const r = c.rect;
   const dir = pistonAxisDir(c);
-  const travel = Math.max(Number(c.e.params.stroke)||12,1)*CELL*Math.max(extension||0,0);
+  const travel = Math.max(Number(c.e.params.stroke)||12,1)*CELL*clamp(extension||0, 0, 1);
   const t = Math.max(travel, minThickness);
   if (Math.abs(dir.y) > 0.5){
     const width = Math.min(r.w,46);
@@ -1814,10 +1814,9 @@ class Sim {
           c.rect = {...c.motion.home};
         }
       } else if (c.type === 'piston'){
-        const strokePx = Math.max(0, Number(c.e.params.stroke ?? 12)) * CELL;
         const pMode = Number(c.e.params.mode ?? 0) | 0;
         const savedExt = c.pistonExtension;
-        c.pistonExtension = strokePx;
+        c.pistonExtension = 1;
         const endRects = compCollisionRects(c);
         c.pistonExtension = savedExt;
         const endHits = endRects.some(r => this.rectHitsFinaleShaft(r, shafts));
@@ -1826,9 +1825,10 @@ class Sim {
         else if (skipMode === 2) goEnd = false;
         else if (pMode === 2 && !endHits) goEnd = true;
         if (goEnd){
-          c.pistonExtension = strokePx;
-          c.pistonLastExtension = strokePx;
-          c.pistonTarget = strokePx;
+          c.pistonExtension = 1;
+          c.pistonLastExtension = 1;
+          c.pistonTarget = 1;
+          c.pistonCycle = 1;
           c.pistonPowered = true;
           const ch = String(c.e.params.channel || '').trim();
           if (ch) activatedChannels.add(ch);
@@ -1836,6 +1836,7 @@ class Sim {
           c.pistonExtension = 0;
           c.pistonLastExtension = 0;
           c.pistonTarget = 0;
+          c.pistonCycle = 0;
           c.pistonPowered = false;
         }
       } else if (c.type === 'goal'){
