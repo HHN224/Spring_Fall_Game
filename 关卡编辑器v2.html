@@ -196,30 +196,6 @@
     color:#ffe99f; font-family:Consolas,monospace; font-size:13.5px;
   }
   .playWinCard .btnRow{display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:12px;}
-  .creditsBox{
-    margin:10px 0 6px; padding:12px 14px; text-align:left;
-    background:rgba(6,13,21,0.74); border:1px solid rgba(255,212,102,0.28); border-radius:10px;
-  }
-  .creditsHead{
-    display:flex; align-items:center; justify-content:space-between; margin-bottom:9px;
-    padding-bottom:6px; border-bottom:1px solid var(--line);
-    color:#ffd466; font-size:12px; font-weight:700; letter-spacing:.06em;
-  }
-  .creditsCount{color:var(--muted); font-weight:500; font-size:11px;}
-  .creditsList{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px;}
-  .creditItem{
-    display:flex; align-items:center; justify-content:space-between; gap:6px;
-    background:rgba(16,30,44,0.72); border:1px solid var(--line); border-radius:7px; padding:6px 9px;
-    animation:creditFadeUp .45s ease both;
-  }
-  .creditItem.lead{border-color:rgba(126,242,206,0.48); background:rgba(16,38,44,0.78);}
-  .creditName{color:#eef7f5; font-size:12px; font-weight:600;}
-  .creditRole{
-    color:var(--mint); font-size:10.5px; padding:1px 6px; border-radius:999px;
-    background:rgba(126,242,206,0.10); border:1px solid rgba(126,242,206,0.28); white-space:nowrap;
-  }
-  .creditsFoot{margin-top:9px; text-align:center; color:var(--muted); font-size:11px;}
-  @keyframes creditFadeUp{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);}}
   #playPauseOverlay{
     position:absolute; inset:0; z-index:32; display:none; align-items:center; justify-content:center;
     background:radial-gradient(circle at center, rgba(6,13,22,0.62), rgba(4,9,16,0.9));
@@ -515,7 +491,6 @@
           <div class="winBadge">✦</div>
           <h2 id="playWinHeadline">恭喜通关！</h2>
           <div class="winTime" id="playWinTime">用时 00:00.0</div>
-          <div id="playWinCredits"></div>
           <div class="btnRow">
             <button id="btnPlayWinReplay" class="primary">▶ 再玩一次</button>
             <button id="btnPlayWinContinue">继续自由探索</button>
@@ -1029,29 +1004,6 @@ function sortedRoomIndices(project = proj){
     if (dx !== 0) return dx;
     return a - b;
   });
-}
-
-/* ── 游戏团队与致谢名单（开场动画与终局通关界面共用） ─────────────────────── */
-const GAME_TEAM = 'ZFeogame';
-const GAME_CREDITS = [
-  {name:'余逸浩', role:'音乐与音效'},
-  {name:'qwqeee（队长）', role:'程序', lead:true},
-  {name:'与枫长眠', role:'程序'},
-  {name:'Zkkk', role:'策划'},
-  {name:'ymz', role:'程序'},
-  {name:'ZQY', role:'程序'},
-];
-function buildCreditsHtml(){
-  return `<div class="creditsBox">
-    <div class="creditsHead"><span>✦ 制作团队 · ${escapeHtml(GAME_TEAM)}</span><span class="creditsCount">成员 ${GAME_CREDITS.length} 人</span></div>
-    <div class="creditsList">${GAME_CREDITS.map((m, i) =>
-      `<div class="creditItem ${m.lead ? 'lead' : ''}" style="animation-delay:${(0.12 + i * 0.08).toFixed(2)}s">
-        <span class="creditName">${escapeHtml(m.name)}</span>
-        <span class="creditRole">${escapeHtml(m.role)}</span>
-      </div>`
-    ).join('')}</div>
-    <div class="creditsFoot">感谢每一位参与试玩与支持的伙伴！</div>
-  </div>`;
 }
 
 /* ── 自定义键位系统（编辑器试玩与生成正式版共用） ─────────────────────────── */
@@ -6314,7 +6266,8 @@ function drawPlayHud(){
     const alpha = toast.age < 0.18 ? toast.age / 0.18 : (toast.age > 1.3 ? clamp((1.8 - toast.age) / 0.5, 0, 1) : 1);
     const stepNo = toast.orderNo ?? (sortedRoomIndices(proj).indexOf(toast.idx) + 1 || toast.idx + 1);
     const total = toast.total ?? proj.rooms.length;
-    const text = `↑ 飞跃 · 第 ${stepNo} / ${total} 关`;
+    const text = typeof RELEASE_CONFIG !== 'undefined' && RELEASE_CONFIG.reserveEarlierRooms
+      ? `↑ 飞跃 · ${toast.title}` : `↑ 飞跃 · 第 ${stepNo} / ${total} 关`;
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.font = 'bold 13px system-ui';
@@ -6740,8 +6693,6 @@ function startPlay(){
         if (winEl && !winEl.classList.contains('on')){
           document.getElementById('playWinHeadline').textContent = sim.finaleBanner || '冲破井底，重返地面！';
           document.getElementById('playWinTime').textContent = '总用时 ' + formatPlayTime(playElapsed);
-          const credEl = document.getElementById('playWinCredits');
-          if (credEl) credEl.innerHTML = buildCreditsHtml();
           winEl.classList.add('on');
         }
       }
@@ -7357,12 +7308,15 @@ function buildReleaseHtml(opts = {}, scriptSource = null){
   const startRoomIdx = Number.isInteger(opts.startRoomIdx) && opts.startRoomIdx >= 0 && opts.startRoomIdx < safeProj.rooms.length
     ? opts.startRoomIdx : (order[0] ?? 0);
   const gameTitle = String(opts.title || safeProj.world?.title || safeProj.rooms[startRoomIdx]?.title || 'COILFALL').trim() || 'COILFALL';
+  const reserveEarlierRooms = opts.reserveEarlierRooms === true;
+  const levelCount = reserveEarlierRooms ? order.length - order.indexOf(startRoomIdx) : order.length;
   const enableNextLevel = opts.enableNextLevel !== false;
   const enableRoomPicker = opts.enableRoomPicker !== false;
 
   const payload = {
     title: gameTitle,
     startRoomIdx,
+    reserveEarlierRooms,
     enableNextLevel,
     enableRoomPicker,
     proj: safeProj,
@@ -7378,7 +7332,7 @@ function buildReleaseHtml(opts = {}, scriptSource = null){
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${escapeHtml(gameTitle)} · COILFALL</title>
+<title>${escapeHtml(gameTitle)}</title>
 <style>
   :root{
     --bg:#060c13; --panel:rgba(12,23,34,0.92); --line:#21394a;
@@ -7485,30 +7439,6 @@ function buildReleaseHtml(opts = {}, scriptSource = null){
     background:rgba(255,212,102,0.12); border:1px solid rgba(255,212,102,0.45);
     color:#ffe99f; font-family:Consolas,monospace; font-size:14px;
   }
-  .creditsBox{
-    margin:10px 0 8px; padding:12px 14px; text-align:left;
-    background:rgba(6,13,21,0.74); border:1px solid rgba(255,212,102,0.30); border-radius:10px;
-  }
-  .creditsHead{
-    display:flex; align-items:center; justify-content:space-between; margin-bottom:9px;
-    padding-bottom:6px; border-bottom:1px solid var(--line);
-    color:var(--gold); font-size:12px; font-weight:700; letter-spacing:.06em;
-  }
-  .creditsCount{color:var(--muted); font-weight:500; font-size:11px;}
-  .creditsList{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px;}
-  .creditItem{
-    display:flex; align-items:center; justify-content:space-between; gap:6px;
-    background:rgba(16,30,44,0.72); border:1px solid var(--line); border-radius:7px; padding:6px 9px;
-    animation:creditFadeUp .45s ease both;
-  }
-  .creditItem.lead{border-color:rgba(126,242,206,0.48); background:rgba(16,38,44,0.78);}
-  .creditName{color:#eef7f5; font-size:12px; font-weight:600;}
-  .creditRole{
-    color:var(--mint); font-size:10.5px; padding:1px 6px; border-radius:999px;
-    background:rgba(126,242,206,0.10); border:1px solid rgba(126,242,206,0.28); white-space:nowrap;
-  }
-  .creditsFoot{margin-top:9px; text-align:center; color:var(--muted); font-size:11px;}
-  @keyframes creditFadeUp{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);}}
 
   /* ── ZFeogame 启动开场动画 ─────────────────────────────────────────────── */
   #introOverlay{
@@ -7580,7 +7510,7 @@ function buildReleaseHtml(opts = {}, scriptSource = null){
 </style>
 </head>
 <body>
-<div id="canvasWrap"><canvas id="cv" tabindex="0" aria-label="COILFALL 游戏画布"></canvas></div>
+<div id="canvasWrap"><canvas id="cv" tabindex="0" aria-label="${escapeHtml(gameTitle)} 游戏画布"></canvas></div>
 
 <div id="hudTop" style="display:none;">
   <div class="hudPill">
@@ -7619,9 +7549,9 @@ function buildReleaseHtml(opts = {}, scriptSource = null){
 
 <div id="titleOverlay" class="overlay on">
   <div class="card">
-    <div class="brandTag">↯ COILFALL · ZFeogame</div>
+    <div class="brandTag">↯ ZFeogame</div>
     <h1 id="titleHeading">${escapeHtml(gameTitle)}</h1>
-    <div class="sub" id="titleMeta">ZFeogame 出品 · 共 ${safeProj.rooms.length} 关</div>
+    <div class="sub" id="titleMeta">共 ${levelCount} 关</div>
     <div class="btnRow">
       <button id="btnStartGame" class="primary btnBig">▶ 开始游戏</button>
       <button id="btnTitleFs" class="btnBig">⛶ 全屏</button>
@@ -7661,7 +7591,6 @@ function buildReleaseHtml(opts = {}, scriptSource = null){
     <div class="winBadge">✦</div>
     <h1 id="winHeadline" style="color:var(--gold); font-size:26px;">冲破井底，重返地面！</h1>
     <div class="winTime" id="winTime">总用时 00:00.0</div>
-    <div id="winCredits"></div>
     <div class="btnRow">
       <button id="btnWinReplay" class="gold btnBig">▶ 再玩一次</button>
       <button id="btnWinContinue" class="btnBig">继续自由探索</button>
@@ -7690,8 +7619,9 @@ ${renderCode}
 
 /* ── 独立发布版运行时 ─────────────────────────────────────────────────────── */
 proj = readProject(RELEASE_CONFIG.proj);
-const ROOM_ORDER = sortedRoomIndices(proj);
-const START_ROOM = clamp(RELEASE_CONFIG.startRoomIdx ?? ROOM_ORDER[0] ?? 0, 0, proj.rooms.length - 1);
+const MAP_ORDER = sortedRoomIndices(proj);
+const START_ROOM = clamp(RELEASE_CONFIG.startRoomIdx ?? MAP_ORDER[0] ?? 0, 0, proj.rooms.length - 1);
+const ROOM_ORDER = RELEASE_CONFIG.reserveEarlierRooms ? MAP_ORDER.slice(MAP_ORDER.indexOf(START_ROOM)) : MAP_ORDER;
 activeRoom = START_ROOM;
 playing = true;
 
@@ -7774,10 +7704,9 @@ function renderKeybinds(){
 }
 function updateHud(){
   const pos = ROOM_ORDER.indexOf(activeRoom);
-  const stepNo = pos >= 0 ? pos + 1 : activeRoom + 1;
   const r = proj.rooms[activeRoom];
-  document.getElementById('hudRoomIdx').textContent = stepNo + '/' + proj.rooms.length;
-  document.getElementById('hudRoomName').textContent = r?.title || ('房间' + stepNo);
+  document.getElementById('hudRoomIdx').textContent = pos >= 0 ? (pos + 1) + '/' + ROOM_ORDER.length : '';
+  document.getElementById('hudRoomName').textContent = r?.title || ('房间' + (activeRoom + 1));
   document.getElementById('hudTimer').textContent = formatTime(runElapsed);
   const talkBtn = document.getElementById('btnTalkHud');
   if (talkBtn) talkBtn.classList.toggle('primary', !!(sim && (sim.dialogOpen || sim.talkTarget)));
@@ -7790,7 +7719,9 @@ function renderRoomPicker(){
   grid.innerHTML = ROOM_ORDER.map((ri, ord) => {
     const r = proj.rooms[ri];
     const cur = ri === activeRoom ? 'cur' : '';
-    return '<button class="' + cur + '" data-jump="' + ri + '">' + (ord + 1) + ' · ' + escapeHtml(r.title || ('房间' + (ord + 1))) + '</button>';
+    const title = r.title || ('房间' + (ord + 1));
+    const label = RELEASE_CONFIG.reserveEarlierRooms ? title : (ord + 1) + ' · ' + title;
+    return '<button class="' + cur + '" data-jump="' + ri + '">' + escapeHtml(label) + '</button>';
   }).join('');
   grid.querySelectorAll('[data-jump]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -7816,7 +7747,7 @@ function initSim(roomIdx = START_ROOM){
 }
 
 function skipToRoom(targetIdx, showBanner = true){
-  if (!sim || !proj.rooms[targetIdx]) return;
+  if (!sim || !ROOM_ORDER.includes(targetIdx)) return;
   activeRoom = targetIdx;
   winDismissed = false;
   document.getElementById('winOverlay').classList.remove('on');
@@ -7828,12 +7759,12 @@ function skipToRoom(targetIdx, showBanner = true){
   updateHud();
   if (showBanner){
     const ord = ROOM_ORDER.indexOf(targetIdx) + 1;
-    showToast('⏭ 第 ' + ord + '/' + proj.rooms.length + ' 关 · ' + (proj.rooms[targetIdx].title || ('房间' + ord)));
+    showToast('⏭ 第 ' + ord + '/' + ROOM_ORDER.length + ' 关 · ' + (proj.rooms[targetIdx].title || ('房间' + ord)));
   }
 }
 
 function skipNextRoom(){
-  if (proj.rooms.length <= 1){
+  if (ROOM_ORDER.length <= 1 && activeRoom === ROOM_ORDER[0]){
     if (sim){ sim.respawn(false); updatePlayCamera(0, true); }
     showToast('当前只有 1 关，已重置本关');
     return activeRoom;
@@ -7867,8 +7798,9 @@ function setPaused(on){
   overlay.classList.toggle('on', on);
   if (on){
     const ord = ROOM_ORDER.indexOf(activeRoom) + 1;
+    const progress = ord > 0 ? '第 ' + ord + '/' + ROOM_ORDER.length + ' 关 · ' : '';
     document.getElementById('pauseRoomInfo').textContent =
-      '当前位置：第 ' + ord + '/' + proj.rooms.length + ' 关 · ' + (proj.rooms[activeRoom]?.title || '') + ' · 用时 ' + formatTime(runElapsed);
+      '当前位置：' + progress + (proj.rooms[activeRoom]?.title || '') + ' · 用时 ' + formatTime(runElapsed);
     refreshKeybindUiLabels();
     renderKeybinds();
     renderRoomPicker();
@@ -8048,8 +7980,6 @@ function frame(now){
         if (!winEl.classList.contains('on')){
           document.getElementById('winHeadline').textContent = sim.finaleBanner || '冲破井底，重返地面！';
           document.getElementById('winTime').textContent = '总用时 ' + formatTime(runElapsed);
-          const credEl = document.getElementById('winCredits');
-          if (credEl) credEl.innerHTML = buildCreditsHtml();
           winEl.classList.add('on');
         }
       }
@@ -8094,6 +8024,9 @@ function openExportGameModal(){
     <label for="relStartRoom">起始关卡（已按地图从上到下自动排序）</label>
     <select id="relStartRoom" style="width:100%;margin-bottom:10px">${roomOptions}</select>
     <label style="display:flex;align-items:center;gap:8px;margin-bottom:6px;cursor:pointer">
+      <input type="checkbox" id="relReserveEarlier"> 将起始关卡上方的房间留给结局，跳关时略过
+    </label>
+    <label style="display:flex;align-items:center;gap:8px;margin-bottom:6px;cursor:pointer">
       <input type="checkbox" id="relNextBtn" checked> 显示「一键下一关」按钮（快捷键 N，按地图顺序切关）
     </label>
     <label style="display:flex;align-items:center;gap:8px;margin-bottom:6px;cursor:pointer">
@@ -8112,10 +8045,11 @@ function openExportGameModal(){
     try {
       const title = box.querySelector('#relTitle').value.trim() || 'COILFALL';
       const startRoomIdx = Number(box.querySelector('#relStartRoom').value) || 0;
+      const reserveEarlierRooms = box.querySelector('#relReserveEarlier').checked;
       const enableNextLevel = box.querySelector('#relNextBtn').checked;
       const enableRoomPicker = box.querySelector('#relRoomPicker').checked;
       const finishOnDockContact = box.querySelector('#relDockWin').checked;
-      const htmlText = buildReleaseHtml({title, startRoomIdx, enableNextLevel, enableRoomPicker, finishOnDockContact});
+      const htmlText = buildReleaseHtml({title, startRoomIdx, reserveEarlierRooms, enableNextLevel, enableRoomPicker, finishOnDockContact});
       const safeFile = title.replace(/[^\w\u4e00-\u9fa5-]/g, '_') || 'COILFALL';
       const fileName = `${safeFile}_完整可玩版.html`;
       download(fileName, htmlText, 'text/html;charset=utf-8');
