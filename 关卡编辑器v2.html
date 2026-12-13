@@ -1541,6 +1541,15 @@ function compDeepestContact(c, body, skin=0){
   return best;
 }
 
+function landsOnFinalePad(body, from, rect){
+  const fall = body.pos.y - from.y;
+  const gap = rect.y - (from.y + body.hh);
+  if (body.vel.y <= 0 || fall <= 0 || gap < -0.0001 || gap > fall) return false;
+  // 用穿过顶面时的身体中心判定，避免侧边浅重叠触发吸附。
+  const x = lerp(from.x, body.pos.x, Math.max(gap, 0) / fall);
+  return x > rect.x && x < rect.x + rect.w;
+}
+
 /* ── 身体 ────────────────────────────────────────────────────────────────── */
 function makeBody(x, y, width, height, mass){
   return {
@@ -2888,6 +2897,7 @@ class Sim {
       }
       const minY = body.trampolineRise ? Math.min(-2200,body.vel.y) : -2200;
       body.vel = vclamp(body.vel, v(-FIXED.airHorizontal,minY), v(FIXED.airHorizontal,2400));
+      const wasSupported = body.grounded || body.support;
       body.grounded = false;
       body.contactNormal = v(0,0);
       body.support = false;
@@ -2907,7 +2917,7 @@ class Sim {
       let next = vadd(from, vscale(vadd(body.vel,transport),dt));
       if (!rig.split) next = this.springBlock(body, from, next);
       body.pos = next;
-      this.collide(body, true, from);
+      this.collide(body, true, from, wasSupported);
     }
     if (!wasFootGrounded && rig.foot.grounded) {
       // 小跳的伸长峰值可能出现在触地回弹时，因此落地后继续短暂限位。
@@ -2980,13 +2990,18 @@ class Sim {
   }
 
   /* ── 碰撞主入口：组件 → 物块 → 地形 ── */
-  collide(body, allowImpact, from){
+  collide(body, allowImpact, from, wasSupported=false){
     if (allowImpact){
       body.speedScale = 1;
       body.carried = v(0,0); body.surface = ''; body.drag = 0; body.gscale = 1;
     }
     for (const c of this.comps){
       if (!this.blocksBodies(c)) continue;
+      if (c.type === 'finale_pad' && allowImpact && !wasSupported && !this.rig.finale
+          && landsOnFinalePad(body,from,c.rect)){
+        this.startFinaleAscent(c);
+        continue;
+      }
       const info = c.type === 'one_way'
         ? oneWayContact(c,bodyRect(body,from),vsub(body.pos,from))
         : compDeepestContact(c,body,this.compSkin(c));
@@ -3009,10 +3024,6 @@ class Sim {
         if (allowImpact && incoming <= 0) this.launchFromTrampoline(c,body);
         // 已向上弹离时，贴着垫面的约束检查不能重新标记为着地。
         if (body.trampolineRise && body.vel.y < 0) continue;
-      }
-      if (c.type === 'finale_pad' && normal.y === -1 && allowImpact && incoming <= 0 && !this.rig.finale){
-        this.startFinaleAscent(c);
-        continue;
       }
       if (normal.y < -0.65){
         body.grounded = true;
