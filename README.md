@@ -2,47 +2,54 @@
 
 # COILFALL · 下坠协议
 
-一款基于双体弹簧物理的 2D 平台解谜游戏 —— 压缩、释放、分体与回收，一路砸穿 15 层深井。
+一款单文件 HTML5 双体弹簧物理平台解谜游戏 —— 压缩、蓄力、分体与路径回收，一路砸穿 15 层深井。
 
-![Godot 4.4+](https://img.shields.io/badge/Godot-4.4%2B-478cbf?style=for-the-badge&logo=godotengine&logoColor=white)
-![GDScript](https://img.shields.io/badge/GDScript-100%25-355570?style=for-the-badge)
-![Level Editor](https://img.shields.io/badge/Web-关卡工作台_v2-20865F?style=for-the-badge)
+![HTML5 Canvas](https://img.shields.io/badge/HTML5-Canvas_2D-E34F26?style=for-the-badge&logo=html5&logoColor=white)
+![Single File](https://img.shields.io/badge/Single_File-Zero_Deps-20865F?style=for-the-badge)
+![Windows EXE](https://img.shields.io/badge/Windows-EXE_Packager-0078D4?style=for-the-badge)
 ![Game Jam](https://img.shields.io/badge/Game_Jam-Fall_主题-ffb476?style=for-the-badge)
 
 </div>
 
-![COILFALL 最新实机画面 — 分体回收与机关解谜](docs/screenshot.png)
+![COILFALL 最新 HTML 版实机画面 — 分体回收与机关解谜](docs/screenshot.png)
 
-## 实机与工具预览
+## 实机与工作台预览
 
-| 弹簧蓄力砸击与圆弧轨道 | 内置单文件关卡工作台 v2 |
+| 终局跳板与木箱解谜 | 单文件本体 · 关卡工作台 v2 |
 | :---: | :---: |
-| ![蓄力下坠与冰面蹦床机关](docs/gameplay-drop.png) | ![COILFALL 关卡工作台 v2 界面](docs/editor-preview.png) |
+| ![COILFALL HTML 版终局关卡实机画面](docs/gameplay-drop.png) | ![COILFALL 关卡工作台 v2 界面](docs/editor-preview.png) |
 
 ## 这是什么
 
-**COILFALL（下坠协议）** 是围绕「Fall / 下坠」主题打造的校内 Game Jam 2D 平台解谜作品。主角不是传统意义上的跳跃角色，而是由一根弹簧连接起来的**双体结构（头部 + 脚部）**：通过压缩蓄力、弹性释放、分体移动与路径回收，利用真实的下落冲击能量击碎橙色裂纹地板、穿越机关向深井底部推进。
+**COILFALL（下坠协议）** 是围绕「Fall / 下坠」主题制作的校内 Game Jam 2D 平台解谜作品。游戏本体为**单文件零依赖 HTML5 应用**（内置 240 Hz 双体弹簧物理引擎与关卡工作台），并支持一键导出独立可玩 HTML 或封装为 Windows 可执行文件（`.exe`）。
 
-- **15 个递增关卡 + 13 种以上机关组件**：涵盖粘性平台、蹦床、冰面、传送带、单向平台、半透膜、冲击压力板、活塞、可推木箱、圆弧轨道与终局弹射板，支持对话点、即时重生与自定义键位。
-- **开箱即用的浏览器关卡工作台（`关卡编辑器v2.html`）**：单文件零依赖，内置 240 Hz 物理试玩、整体关卡编排、实时参数调节，并支持一键导出独立可玩 HTML 游戏或 Godot `.tscn` 关卡。
+- **独特的双体弹簧手感**：主角由弹簧连接头部与脚部，通过蓄力弹射、收杆、分体移动与沿路径收回，利用真实下落冲击能量砸穿裂纹地板。
+- **丰富的机关与关卡工具**：涵盖粘性平台、蹦床、冰面、传送带、单向平台、半透膜、冲击压力板、活塞、可推木箱、圆弧轨道与终局弹射板，内置对话系统、暂停自定义键位与整关编排。
 
-## 基本操作
+## 默认操作（支持游戏内自定义改键）
 
 | 按键 | 功能 |
 | :--- | :--- |
 | `A` / `D` 或 `←` / `→` | 左右移动 |
-| `S` / `↓`（按住蓄力，松开释放） | 压缩弹簧并弹射 / 下砸 |
-| `C`（按住） | 回收弹簧，将头脚拉拢合体 |
-| `E` | 与场景中的机械构件对话 |
-| `R` / `P` | 重置当前房间 / 暂停与改键 |
+| `S` / `↓` | 蓄力 / 发射 |
+| `Space` | 小跳 |
+| `C` | 收杆 |
+| `F` | 分体 / 沿路径收回下半身 |
+| `E` | 对话 / 交互 |
+| `R` / `N` | 本关重生 / 跳到下一关 |
 
 ## 快速开始
 
-| 方式 | 说明 |
+| 方式 | 操作 |
 | :--- | :--- |
-| **直接打开关卡工作台（推荐体验）** | 浏览器直接双击打开根目录 [`关卡编辑器v2.html`](关卡编辑器v2.html)，无需安装引擎即可编辑并试玩 |
-| **Windows 一键启动 Godot 版** | 安装 Godot 4.4+ 后双击 [`试玩.cmd`](试玩.cmd)（自动完成首次资源导入并运行） |
-| **Godot 编辑器打开** | 导入 [`project.godot`](project.godot)，按 `F5` 运行主流程，或运行 `lab/lab.tscn` 体验组件实验室 |
+| **直接游玩 / 编辑（单文件 HTML 本体）** | 浏览器直接双击打开 [`关卡编辑器v2.html`](关卡编辑器v2.html)，点击顶部「试玩当前房间」或「生成当前完整游戏」导出独立可玩 HTML |
+| **打包为 Windows `.exe` 二进制** | 对导出的完整游戏 HTML 运行下方 PowerShell 命令（利用系统自带 `.NET csc.exe` 封装，无需额外运行库） |
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/pack_windows_exe.ps1 .\COILFALL.html
+```
+
+> 注：仓库内早期的 Godot 原型文件（`project.godot`、`试玩.cmd` 等）已停止维护并归档，当前正式本体均为单文件 HTML 及其打包生成的二进制文件。
 
 ## 贡献者 · Contributors
 
@@ -56,7 +63,7 @@
           <img src="https://avatars.githubusercontent.com/u/150521675?v=4&s=100" width="72" alt="HHN224" /><br />
           <sub><b>HHN224</b></sub>
         </a><br />
-        <sub>核心程序 · 编辑器与主线集成</sub>
+        <sub>核心程序 · 工作台与主线集成</sub>
       </td>
       <td align="center" valign="top" width="25%">
         <a href="https://github.com/Uenhe">
@@ -82,7 +89,3 @@
     </tr>
   </tbody>
 </table>
-
-## 进阶文档
-
-- [组件参数与接线手册](docs/COMPONENTS.md) · [Godot 关卡制作指南](docs/LEVEL.md) · [Windows 打包脚本](tools/build_release.ps1)
