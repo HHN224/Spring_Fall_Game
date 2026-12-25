@@ -2,299 +2,87 @@
 
 # COILFALL · 下坠协议
 
-A two-body spring platformer about falling down a shaft and breaking through it.
+一款基于双体弹簧物理的 2D 平台解谜游戏 —— 压缩、释放、分体与回收，一路砸穿 15 层深井。
 
-![Godot](https://img.shields.io/badge/Godot-4.4%2B-478cbf?style=for-the-badge&logo=godotengine&logoColor=white)
+![Godot 4.4+](https://img.shields.io/badge/Godot-4.4%2B-478cbf?style=for-the-badge&logo=godotengine&logoColor=white)
 ![GDScript](https://img.shields.io/badge/GDScript-100%25-355570?style=for-the-badge)
-![Release](https://img.shields.io/badge/release-v1.0.0-7ef2ce?style=for-the-badge)
-![Status](https://img.shields.io/badge/status-playable%20prototype-ffb476?style=for-the-badge)
+![Level Editor](https://img.shields.io/badge/Web-关卡工作台_v2-20865F?style=for-the-badge)
+![Game Jam](https://img.shields.io/badge/Game_Jam-Fall_主题-ffb476?style=for-the-badge)
 
 </div>
 
-![COILFALL gameplay](docs/screenshot.png)
+![COILFALL 最新实机画面 — 分体回收与机关解谜](docs/screenshot.png)
 
-## What is this?
+## 实机与工具预览
 
-COILFALL is a game-jam prototype built in Godot 4. Instead of controlling one body, you control **two**: a head and a foot joined by a spring. Compress the coil, release it, and the stored energy throws the foot downward or the head upward. Gravity does the rest.
+| 弹簧蓄力砸击与圆弧轨道 | 内置单文件关卡工作台 v2 |
+| :---: | :---: |
+| ![蓄力下坠与冰面蹦床机关](docs/gameplay-drop.png) | ![COILFALL 关卡工作台 v2 界面](docs/editor-preview.png) |
 
-The goal is to descend a five-room shaft. Each room is sealed by orange **cracked plates** that only give way when you land on them with enough impact energy, so every floor is a timing puzzle: charge, let go, and arrive at the right speed.
+## 这是什么
 
-## Controls
+**COILFALL（下坠协议）** 是围绕「Fall / 下坠」主题打造的校内 Game Jam 2D 平台解谜作品。主角不是传统意义上的跳跃角色，而是由一根弹簧连接起来的**双体结构（头部 + 脚部）**：通过压缩蓄力、弹性释放、分体移动与路径回收，利用真实的下落冲击能量击碎橙色裂纹地板、穿越机关向深井底部推进。
 
-| Key | Action |
-|-----|--------|
-| `A` / `D` or `←` / `→` | Move left / right |
-| `S` / `↓` (hold, then release) | Compress the spring, release to fire |
-| `C` (hold) | Retract — pull the head and foot together |
-| `R` | Restart the current room |
-| `Shift` + `R` | Restart the whole shaft |
-| `E` | Talk to a nearby talk point (dialogue) |
-| `F` | Split (coil becomes a rope) · **short press** switches control between upper/lower body · **hold** reels the uncontrolled half in |
-| `Space` | Small hop — no spring charge, half the normal jump height (~64 px) |
-| `1` – `5` | Jump to a room for practice |
-| `P` | Pause |
-| `L` | Switch between the shaft and the component lab |
+- **15 个递增关卡 + 13 种以上机关组件**：涵盖粘性平台、蹦床、冰面、传送带、单向平台、半透膜、冲击压力板、活塞、可推木箱、圆弧轨道与终局弹射板，支持对话点、即时重生与自定义键位。
+- **开箱即用的浏览器关卡工作台（`关卡编辑器v2.html`）**：单文件零依赖，内置 240 Hz 物理试玩、整体关卡编排、实时参数调节，并支持一键导出独立可玩 HTML 游戏或 Godot `.tscn` 关卡。
 
-The physics rig matches the Web prototype: 66 px natural spring length, 30 px compressed length, and 230 px maximum stretch. Under gravity it stands about 84 px tall and compresses to about 59 px, so a 64 px gap (four cells on the fine grid) requires charging while you walk. Tile size does not redefine the spring lengths. The window auto-pauses whenever it loses focus.
+## 基本操作
 
-## Play the release
+| 按键 | 功能 |
+| :--- | :--- |
+| `A` / `D` 或 `←` / `→` | 左右移动 |
+| `S` / `↓`（按住蓄力，松开释放） | 压缩弹簧并弹射 / 下砸 |
+| `C`（按住） | 回收弹簧，将头脚拉拢合体 |
+| `E` | 与场景中的机械构件对话 |
+| `R` / `P` | 重置当前房间 / 暂停与改键 |
 
-The release build is **one self-contained executable** — the whole game (scripts and scenes) is embedded inside it, so there is nothing to install and no `Godot` needed on the target machine.
+## 快速开始
 
-1. Take `build/COILFALL-1.0.0-win64.zip` (or the folder of the same name next to it).
-2. Unzip it anywhere — Desktop, a USB stick, another PC.
-3. Double-click **`COILFALL.exe`**.
+| 方式 | 说明 |
+| :--- | :--- |
+| **直接打开关卡工作台（推荐体验）** | 浏览器直接双击打开根目录 [`关卡编辑器v2.html`](关卡编辑器v2.html)，无需安装引擎即可编辑并试玩 |
+| **Windows 一键启动 Godot 版** | 安装 Godot 4.4+ 后双击 [`试玩.cmd`](试玩.cmd)（自动完成首次资源导入并运行） |
+| **Godot 编辑器打开** | 导入 [`project.godot`](project.godot)，按 `F5` 运行主流程，或运行 `lab/lab.tscn` 体验组件实验室 |
 
-| | |
-|---|---|
-| Size | ~104 MB exe, ~36 MB zipped |
-| Requirements | Windows 10 / 11, 64-bit, GPU with OpenGL 3.3 (~anything from 2010 on) |
-| Installer / registry / save files | none — delete the folder to remove it |
-| Integrity | `SHA256SUMS.txt` ships next to the exe |
+## 贡献者 · Contributors
 
-The exe also carries its own icon, product name and version, so it looks right in Explorer, the taskbar and the Start menu shortcut you might make for it.
+感谢每一位为本项目提交过代码、机制与关卡的团队成员：
 
-## Map components (jam build)
+<table>
+  <tbody>
+    <tr>
+      <td align="center" valign="top" width="25%">
+        <a href="https://github.com/HHN224">
+          <img src="https://avatars.githubusercontent.com/u/150521675?v=4&s=100" width="72" alt="HHN224" /><br />
+          <sub><b>HHN224</b></sub>
+        </a><br />
+        <sub>核心程序 · 编辑器与主线集成</sub>
+      </td>
+      <td align="center" valign="top" width="25%">
+        <a href="https://github.com/Uenhe">
+          <img src="https://avatars.githubusercontent.com/u/119563256?v=4&s=100" width="72" alt="KochiyaUenehaaa" /><br />
+          <sub><b>KochiyaUenehaaa</b><br />(@Uenhe)</sub>
+        </a><br />
+        <sub>冲击进度条 · 可破碎反馈 · 手感回归</sub>
+      </td>
+      <td align="center" valign="top" width="25%">
+        <a href="https://github.com/qwqeee555-svg">
+          <img src="https://avatars.githubusercontent.com/u/366108465?v=4&s=100" width="72" alt="qwqeee555-svg" /><br />
+          <sub><b>qwqeee555-svg</b></sub>
+        </a><br />
+        <sub>合体姿态 · 分体对话 · 关卡设计</sub>
+      </td>
+      <td align="center" valign="top" width="25%">
+        <a href="https://github.com/zqyyyyy1">
+          <img src="https://avatars.githubusercontent.com/u/351791748?v=4&s=100" width="72" alt="zqyyyyy1" /><br />
+          <sub><b>zqyyyyy1</b></sub>
+        </a><br />
+        <sub>单文件关卡编辑器 · 机关逻辑</sub>
+      </td>
+    </tr>
+  </tbody>
+</table>
 
-The jam build adds fifteen reusable pieces of level furniture on top of the shaft:
-sticky panels, trampolines, one-way platforms, membranes, fully solid blocks,
-breakable plates, impact pressure plates, pushable crates, ice, conveyor belts,
-damping volumes, pistons, the lab-only goal pad, analytic **arc tracks**
-(quarter circles and semicircles) and **talk points** (dialogue markers). Each
-one is a **folder** under `components/` holding its script and its scene side by
-side (`components/冰面/ice_floor.tscn`), so dragging that one scene into a room is
-the whole workflow. They snap to the same 16 px grid as the tile rooms, and a
-pressure plate can drive pistons, belts and breakables by sharing an activation
-channel name.
+## 进阶文档
 
-Play them one by one in the lab:
-
-```bash
-godot --path . lab/lab.tscn        # or press L in the shaft
-```
-
-![The thirteen component stations](docs/lab.png)
-
-Every station has a caption, the HUD lists all thirteen, and `TAB` cycles.
-Full parameter reference, wiring rules and the known limitations are in
-**[docs/COMPONENTS.md](docs/COMPONENTS.md)**.
-
-```bash
-godot --headless --path . --script tools/component_test.gd   # component, editor and Web regression checks
-godot --headless --path . --script tools/build_lab_map.gd    # rebuild the lab map
-```
-
-## Web level editor
-
-Open **[关卡编辑器v2.html](关卡编辑器v2.html)** directly in any browser (no server required) — this is the **only** official web level editor for COILFALL.
-
-- **Single-room editing & playtest (16 px / 240 Hz):** drag-to-place terrain and all map components (resizable width & height), live player tuning, single-room JSON export/import, weight pressure plate `min_mass` support, and piston/crate chain physics.
-- **World level arrangement viewport (`🗺 整体关卡编排`):** macro overview of the full shaft, drag-and-drop room reordering, per-room horizontal alignment / shaft gap, and global & per-room Godot camera configuration.
-- **Export:** exports a ready-to-run `Coilfall → Level → Room → entities` `.tscn` scene (including camera settings and split movement parameters) that runs directly in Godot with `F6`.
-- A standalone [gameplay test project](tools/level_editor/gameplay_regression.json) can be loaded with the editor's project JSON button.
-
-## Building a release
-
-Requires **Godot 4.4 or newer** and, one time, the **export templates** for that exact engine version. In the editor: *Editor → Manage Export Templates → Download and Install*. This checkout was built with `4.7.2.stable`; the templates live in `%APPDATA%\Godot\export_templates\<version>\` (or `<godot>\editor_data\export_templates\<version>\` for a portable install).
-
-```powershell
-# Windows: exe + README.txt + SHA256SUMS.txt + zip, all under build/
-powershell -ExecutionPolicy Bypass -File tools/build_release.ps1
-
-# explicit engine, or re-export without a second asset import
-powershell -ExecutionPolicy Bypass -File tools/build_release.ps1 -Godot "C:\Godot\godot.exe" -SkipImport
-```
-
-The script locates Godot, checks the templates *before* doing any work, reads the version from `project.godot`, exports through the `Windows Desktop` preset in `export_presets.cfg`, and writes the player-facing `README.txt` from `tools/release_readme.txt`.
-
-Every export setting that matters lives in `export_presets.cfg`:
-
-| Setting | Value | Why |
-|---|---|---|
-| `binary_format/embed_pck` | `true` | one file instead of exe + `.pck` |
-| `binary_format/architecture` | `x86_64` | the common Windows target |
-| `application/icon` | `res://icon.ico` | icon baked into the exe |
-| `application/modify_resources` | `true` | lets Godot patch version info and icon |
-| `debug/export_console_wrapper` | `0` | no stray `.console.exe` in the release |
-
-Bump `config/version` in `project.godot` and the artifact name follows automatically. Want Linux or Web too? Add a preset for it in the editor, then pass its name to Godot's `--export-release`; the script's structure stays the same.
-
-### Regenerating the icon
-
-`icon.png` (window/taskbar) and `icon.ico` (multi-size, embedded in the exe) are drawn from code in the game's palette — no design tool involved:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File tools/make_icon.ps1
-```
-
-## Running from source
-
-**Windows — just double-click `试玩.cmd`.** It finds Godot on `PATH` or in a common install folder, imports the assets if this is a fresh copy, and launches the project. Extra arguments are forwarded to the engine.
-
-**Any platform — from the command line:**
-
-```bash
-godot --headless --path . --import   # first run only: build the asset cache
-godot --path .                       # or: godot --path /full/path/to/Fall_Game
-```
-
-**In the editor:** open `project.godot` and press `F5` — the editor imports everything on first open.
-
-> **Why the import step?** `.godot/` caches imported assets (the window icon, and any texture you add later) and is intentionally not committed. It is rebuilt on first open; `试玩.cmd` runs it once for you.
-
-There is nothing to install, build, or configure. Nothing is generated at runtime: every visual is a placeholder node and every sound is an empty `AudioStreamPlayer` slot, so the project ships with no external assets at all.
-
-## Project Structure
-
-```
-Fall_Game/
-├── docs/
-│   ├── .gdignore       # keeps the README screenshot out of the asset pipeline
-│   └── screenshot.png
-├── tools/
-│   ├── .gdignore       # build tooling is not a game asset
-│   ├── build_release.ps1   # one-command shippable build
-│   ├── make_icon.ps1       # draws icon.png / icon.ico
-│   ├── build_lab_map.gd    # regenerates lab/lab_map.tscn
-│   ├── component_test.gd   # headless behaviour tests for every component
-│   ├── screenshot.gd       # renders a scene to a PNG, for visual diffs
-│   ├── lab_tour.tscn/.gd   # screenshot driver, walks all 13 stations
-│   ├── level_editor/       # gameplay_regression.json (editor regression fixture)
-│   └── release_readme.txt  # player-facing README text for the zip
-├── 关卡编辑器v2.html       # the single official web level editor & world overview tool
-├── build/              # generated releases, gitignored
-│   ├── .gdignore       # stops build artifacts being packed into the game
-│   └── COILFALL-1.0.0-win64{,.zip}
-├── .gitattributes
-├── .gitignore
-├── README.md
-├── export_presets.cfg  # Windows Desktop preset: single-file exe, custom icon
-├── icon.png            # window icon, generated by tools/make_icon.ps1
-├── icon.ico            # 7 sizes, embedded into the exe at export time
-├── 试玩.cmd            # Windows launcher: finds Godot, imports once, runs
-├── project.godot       # entry point: res://main.tscn, 1140x720, v1.0.0
-├── main.tscn           # root scene: Coilfall + Level
-├── game/               # the loop and the rules around it
-│   ├── game.gd             # orchestrator: per-frame order, run state, public API
-│   ├── shaft_builder.gd    # tile layers -> rectangles + component registry (static)
-│   ├── world_fx.gd         # particles, impact rings, screen shake
-│   ├── room_camera.gd      # fixed camera frame per room + the 0.23 s blend
-│   ├── component_bus.gd    # pressure-plate channels, breakable groups
-│   └── run_state.gd        # gate progress, restart, pause, practice keys
-├── collision/          # one file per collision layer, resolved in a fixed order
-│   ├── solver.gd           # dispatch: components -> blocks -> terrain
-│   ├── layer_components.gd # static components + the spring blocker
-│   ├── layer_blocks.gd     # pushable crates, block impacts and queries
-│   ├── layer_terrain.gd    # baked tiles, cracked gates, landing energy
-│   └── geometry.gd         # segment/rect maths (static, no state)
-├── audio/
-│   └── audio_bank.gd       # binds AudioStreamPlayer nodes by name and plays them
-├── visual/
-│   └── art_slot.gd     # the placeholder art slot: flat colour, or your texture
-├── player/
-│   ├── player.tscn     # Visual / Collision / Animation / Audio sub-nodes
-│   ├── player_view.gd  # copies the two bodies onto the nodes each frame
-│   └── coil_line.gd    # the spring, as a Line2D
-├── rig/
-│   └── coil_rig.gd     # the two-body spring rig and its solver
-├── level/              # the level as a tree of nodes
-│   ├── shaft_level.tscn   # 5 Room nodes, each holding Platform / Gate / Dock
-│   ├── level_template.tscn # copy this to start a new grid level (see docs/LEVEL.md)
-│   ├── spawn_point.tscn   # drag into a room to decide where the player respawns
-│   ├── rooms/room_01.tscn # example room built with the painter; copy it for new rooms
-│   ├── rooms/room_02.tscn # same, with the game runtime scene embedded (F6 to play)
-│   ├── room.tscn/.gd      # camera frame, checkpoint, title
-│   ├── platform.tscn/.gd  # solid / shelf / wall
-│   ├── gate.tscn/.gd      # cracked plate: break energy + hint live on the node
-│   ├── dock.tscn/.gd      # recovery pad
-│   ├── solid_thing.gd     # shared base: cells, thin, body_rect(), art slot
-│   ├── shaft_backdrop.gd  # grid + room labels (the only drawn background)
-│   └── fx_art.gd          # particles, rings (placeholder)
-├── legacy/             # archived tile-based level (.gdignore: hidden from the editor)
-│   ├── .gdignore
-│   ├── shaft_map.tscn  shaft_room.gd  shaft_tiles.png
-│   └── README.txt      how to restore it
-├── gamemod/            # the runnable initialization scene (full node tree)
-│   └── game_mod.tscn      # Coilfall + Level + Viewport/WorldView/World/Camera/Hud — drag a room into Level
-├── ui/
-│   ├── coil_hud.gd     # HUD, telemetry and objective panel (immediate mode)
-│   └── palette.gd      # every colour in the game, single source
-├── components/         # one folder per component (Chinese folder, ascii file names)
-│   ├── map_component.gd    # @tool base: grid snap, collision hooks, art sync
-│   ├── 冰面/
-│   │   ├── ice_floor.gd
-│   │   └── ice_floor.tscn   ← drag this into the level
-│   ├── 粘性平台/  蹦床/  传送带/  活塞/  …  (13 in total)
-├── addons/grid_editor/  # editor-only: cell-snapped drag-to-resize handles
-│   ├── plugin.cfg
-│   ├── grid_editor_plugin.gd
-│   └── grid_resize.gd
-├── lab/
-│   ├── lab.tscn        # component test map (13 stations)
-│   ├── lab.gd          # station switching, inherits game/game.gd
-│   ├── lab_hud.gd      # station index + live telemetry
-│   └── lab_map.tscn    # generated: 13 rooms of components
-└── docs/
-    ├── COMPONENTS.md   # component manual: parameters, wiring, limitations
-    └── LEVEL.md        # step-by-step: build a new grid level in the editor
-```
-
-### How the pieces fit
-
-- **`rig/coil_rig.gd`** is a small physics solver: a head body (mass 1.0) and a foot body (mass 1.35) connected by a damped spring. Charging drives the rest length toward a crouch, releasing applies an impulse along the head→foot axis. Three relaxation passes keep the pair from violating min/max length.
-- **`game/game.gd`** is the orchestrator: it owns the per-frame order and the live state, and forwards the work to the helpers next to it. `shaft_builder.gd` turns the tile layers into flat rectangles (so the level is authored in the editor and read back as a list of boxes), `world_fx.gd` runs the particles, `room_camera.gd` blends the fixed camera frame per room, `run_state.gd` owns gate progress and restarts, and `component_bus.gd` carries the plate channels. `stage.gd` builds the playfield (world renders inside a SubViewport so the Camera2D only moves the world, never the HUD).
-- **`collision/`** is the physics. There is no Godot body anywhere in the game, so every contact is resolved by three layers — static components, pushable blocks, then the baked tiles — run in that order by `solver.gd`: a pressure plate sitting flush in the floor row has to see the landing speed before the floor tile eats it. `layer_components.gd` also owns the rule that the coil may not be dragged through a `solid_block`.
-- **Nothing is generated at runtime any more.** No sound is synthesised and no art is drawn from code as a final look: every visible thing is a node with a `Visual` placeholder (`visual/art_slot.gd`) — a flat colour block (or a circle for the player's bodies) that you replace by dropping a texture on it. **Collision hangs under `Visual`** (`Visual/Collision/Shape`), so moving or replacing the look takes the collider with it. Every sound is an `AudioStreamPlayer` node under `Player/Audio` with an empty `stream`; `audio_bank.gd` binds them by name and stays silent until you fill them.
-- **The player is a scene** (`player/player.tscn`): `Visual/{Coil,Head,Foot}` for the look, `Collision/{HeadShape,FootShape}` for the bodies, plus `Animation` (an `AnimationPlayer` that plays any clip you name after an event) and `Audio`. `player_view.gd` only copies the simulated positions onto those nodes.
-- **Player tuning** lives on the player scene (inspector groups `角色尺寸` / `跳跃与分体` / `伸缩与重力` / `移动`). Current values: standing height 20 px, head 14×7 px, foot 14×8 px (collision circles = height/2 = r3.5 / r4), crouch height 13 px, air max extension 12 px; full-charge jump 84 px (`jump_calibration = 0.765` maps the tiny body to that height), small hop ≈42 px, C-retract rod 6.5 px (clamped to 7.5 px by the no-overlap minimum), split impulse 420 px/s; gravity 960 px/s², slam force 1160, charge rate 3/s, rod settle speed 100 px/s; walk 235 px/s, ground accel 1000 px/s², ground brake 3200 px/s². Physics tests normalise the player back to the 84 px reference body.
-- **Grid + resize handles.** Every map entity sits on the 16 px grid and snaps when dragged. `addons/grid_editor/` is an editor-only plugin that draws eight handles on any node with a `cells` property: dragging an edge resizes in whole cells and keeps the opposite corner pinned. Its maths lives in `grid_resize.gd`, so the headless suite asserts it instead of relying on hand-testing.
-- **Building a new level:** copy `level/level_template.tscn`, move the `Room` wherever you like, drop `platform.tscn` / `gate.tscn` / `dock.tscn` / components under it, then point a copy of `main.tscn` at it. Full walkthrough in [docs/LEVEL.md](docs/LEVEL.md). Room-relative coordinates mean dragging a Room takes its colliders with it (`visual/grid_space.gd`).
-- **The level is a scene tree.** `level/shaft_level.tscn` holds five `Room` nodes; under each are `Platform`, `Gate` and component instances. `shaft_builder.gd` only *reads* that tree — nothing is baked or generated. Gate energy, titles and hints are exports on the `Gate` node, so tuning a room is inspector work. The old tile-based level is archived in `legacy/` (hidden from the editor by a `.gdignore`) so it cannot be mistaken for the real one.
-- **The editor shows what the game shows.** An entity paints only its art slot at runtime *and* in the editor; the editor adds no tint, no grid, no extra box — the only overlay is a 1 px outline and the component label. `Room` additionally draws its bounds, the camera frame and the checkpoint so you can see the framing you will get.
-- Impact energy is always `½·m·v² / 1000`, calculated from the **actual pre-contact velocity**. Whole-cell drop distance is telemetry only and never overwrites velocity. The Godot maps retain their authored energy thresholds; the Web demo uses the different momentum proxy `m·v↓`, so the numerical thresholds are not interchangeable.
-
-### Web feel alignment (ported 2026-12-08)
-
-The modular runtime keeps the existing shaft, components and art; only the base movement rules that the port had changed are restored to the Web prototype. The state lives where it does now — `rig/coil_rig.gd`, `collision/layer_terrain.gd`, `collision/layer_components.gd`, `ui/coil_hud.gd` — not in the old monolithic demo.
-
-1. **Body size and spring length back to the original values.** The old Godot build stretched the spring to fit the grid (natural ≈ 78.05 px, compressed 35 px, spawn 67 px); it is now the Web **66 / 30 / 56 px**. The resting span is whatever gravity and stiffness make it, about 55 px — the rig is no longer forced into 1.5 cells.
-2. **Fall distance no longer rewrites velocity.** The pre-contact `sqrt(2*g*CELL*drop)` speed override and the drop-energy substitution are gone. Charging, damping media and the spring pulling a body back all follow one real trajectory; the HUD reads the same real velocity.
-3. **Component floors break before the collision is resolved.** `map_component.on_impact()` runs as a pre-resolution pass. A board that shatters no longer pushes the body back to its surface or zeroes its speed: it keeps 83% of the normal velocity and keeps falling, matching the Web `break-and-continue`.
-4. **Hard components rebound like the terrain.** They use the same 0.12 restitution; the trampoline keeps its own launch instead of stacking on top of it. The three positional constraint passes only correct contact — they cannot fire an impact, shatter a board or launch a trampoline. Ground surfaces only bite on a supporting contact, not on a side graze.
-5. **Movement parameters that were already right stay put.** 240 Hz, gravity 1050, mass 1/1.35, release impulse 1160, retract stiffness 185 and ground acceleration 650 / brake 2600 were not inflated to hide the problem. Both the shaft HUD and the lab HUD now show each body's downward speed and the live end-to-end distance.
-
-`tools/component_test.gd` gains Web-measured trajectory assertions. Same flat floor and input timeline:
-
-| Observation | Web | Godot before | Godot after |
-|---|---:|---:|---:|
-| Resting span after 2 s | 55.0186 px | 67.0000 px | 55.0185 px |
-| Compressed span (another 0.7 s of S) | 29.9951 px | 34.9951 px | 29.9951 px |
-| Head speed on the first release step | -1147.056 px/s | -1149.847 px/s | -1147.056 px/s |
-| Head apex after the same-time retract | 152.889 px | 142.283 px | 152.889 px |
-| Foot apex after the same-time retract | 191.371 px | 190.674 px | 191.372 px |
-
-Lower y is higher. The reference assertions allow for float32 vs JS double drift and also cover the narrow gap, air reverse release, centre-of-mass momentum, walking brake and 45 s stability. New collision regressions pin down "the same real speed cannot change result because of a drop flag", "a broken plate keeps falling in the same step" and "constraint iterations cannot fire a second impact". Near-impact test fixtures now seed the real fall speed instead of faking it from a grid row.
-
-**Compatibility boundary:** the existing levels keep their Godot energy thresholds. Sticky launches, spring-blocking solids, ice and crate pushing are project extensions and are not claimed to match a Web demo that has no such components. The old `build/` executable was not re-exported; test from source with F5 and export afterwards.
-
-### The shaft
-
-| # | Room | Break energy |
-|---|------|--------------|
-| 01 | 校准层 — Calibration | 250 |
-| 02 | 偏移层 — Offset | 650 |
-| 03 | 加固层 — Reinforced | 790 |
-| 04 | 深井闸门 — Deep gate | 925 |
-| 05 | 回收站 — Recovery (dock, end of run) | — |
-
-## Notes
-
-- The interface text is Chinese; the HUD uses `Microsoft YaHei` with `PingFang SC` and `Noto Sans CJK SC` fallbacks, and a monospace face for numbers. These are system fonts, so no font files are shipped.
-- `.godot/` is intentionally ignored — it caches absolute paths and imported assets per machine and is rebuilt on first open.
-- `build/` is ignored too, but its `.gdignore` is committed: without it Godot would treat previous release artifacts as project resources and pack them back into the next build.
-- This is a prototype: `project.godot` targets the `gl_compatibility` renderer so it runs on almost any GPU.
-- Release builds are not code-signed, so Windows SmartScreen will show "unknown publisher" on first run — expected for a jam prototype. Signing needs a paid certificate and the `codesign/*` keys already present in `export_presets.cfg`.
-
-## License
-
-No license has been chosen for this prototype yet. Ask before reusing it.
+- [组件参数与接线手册](docs/COMPONENTS.md) · [Godot 关卡制作指南](docs/LEVEL.md) · [Windows 打包脚本](tools/build_release.ps1)
